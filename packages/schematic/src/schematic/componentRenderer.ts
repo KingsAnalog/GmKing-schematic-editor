@@ -14,7 +14,7 @@ import { quadraticArcSymbol } from "./symbols/arcSymbols";
 import { polylineFrameSymbol } from "./symbols/polylineSymbols";
 import { circleAxisPoints } from "./circleComponentModel";
 import { isLibraryShapeType, isOpenLibraryShapeType, isVertexLibraryShapeType } from "./libraryShapeStyleModel";
-import { lineEndAttrs } from "./lineDisplay";
+import { accentLineEndAttrs, lineEndAttrs } from "./lineDisplay";
 import { t } from "./schematicI18n";
 import { TRIANGLE_VERTICES } from "./triangleComponentModel";
 import { SCHEMATIC_FONT_STACK } from "./schematicFont";
@@ -211,6 +211,9 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
   }));
   return {
     ...triangleHandleAttrs,
+    ...(isVertexLibraryShapeType(model.def.type) ? {
+      [model.def.type + "Handles"]: { display: model.resizeHandles ? "inline" : "none" }
+    } : {}),
     root: {
       "data-layer": isLibraryShapeType(model.def.type) ? "shape" : "component",
       ...(model.def.type === "sheetBlock" ? { "data-sheet-block": "true" } : {})
@@ -246,7 +249,7 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       transform: symbolTransform,
       stroke: model.accentPath ? model.color : "none",
       strokeWidth: model.accentStrokeWidth,
-      strokeLinecap: model.def.type === "comparator" || model.def.type === "diffComparator" || model.def.type === "slicer" ? "round" : "butt",
+      ...accentLineEndAttrs(model.def.type, model.lineEnds),
       strokeDasharray: "none",
       opacity: model.accentPath ? model.symbolOpacity : 0,
       cursor: model.preview ? "default" : "move",
@@ -261,6 +264,10 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
     symbolTerminalLeads: { d: model.terminalLeadPath, transform: symbolTransform, fill: "none",
       stroke: model.terminalLeadPath ? model.color : "none", strokeWidth: SYMBOL_STROKE_WIDTH / model.artworkScale,
       opacity: model.symbolOpacity, pointerEvents: "none" },
+    ...Object.fromEntries([...model.wireLeads].map(([width, d], index) => ["wireMatchedLead" + index, {
+      d, transform: symbolTransform, fill: "none", stroke: model.color, strokeWidth: width / model.artworkScale,
+      opacity: model.symbolOpacity, pointerEvents: "none"
+    }])),
     symbolPinMarks: {
       d: model.pinMarksPath,
       transform: symbolTransform,
@@ -508,6 +515,9 @@ export function makeComponentCell(
     ...RECTANGLE_RESIZE_HANDLE_SELECTORS,
     ...TRIANGLE_VERTICES.map(vertex => `triangleResize${vertex.toUpperCase()}`)
   ];
+  const wireLeadMarkup = [...model.wireLeads.keys()].map((_, index) => ({
+    tagName: "path", selector: "wireMatchedLead" + index
+  }));
   const cellAttrs = libraryShape
     ? Object.fromEntries(shapeSelectors.map(selector => [selector, attrs[selector]]))
     : attrs;
@@ -552,7 +562,7 @@ export function makeComponentCell(
       stroke: "transparent", strokeWidth: Math.max(12 / model.artworkScale, model.symbolStrokeWidth),
       pointerEvents: model.preview ? "none" : "stroke", cursor: "move"
     };
-    cellAttrs[handlesSelector] = { display: model.resizeHandles ? "inline" : "none" };
+    cellAttrs[handlesSelector] = attrs[handlesSelector];
   }
   const ElementClass = libraryShape ? LibraryShapeElement : SymbolElement;
   const element = new ElementClass({
@@ -560,10 +570,12 @@ export function makeComponentCell(
     position,
     size: { width: frame.width, height: frame.height },
     attrs: cellAttrs,
-    ...(instance.type === "sheetBlock" ? {
-      markup: [...SymbolElement.prototype.markup,
-        ...symbolContentMarkup(model.symbolContentLayout?.runs.length ?? 0).slice(
-          symbolContentMarkup(SYMBOL_CONTENT_RUN_SLOT_COUNT).length)]
+    ...(!libraryShape && (instance.type === "sheetBlock" || wireLeadMarkup.length) ? {
+      markup: [...SymbolElement.prototype.markup, ...wireLeadMarkup,
+        ...(instance.type === "sheetBlock"
+          ? symbolContentMarkup(model.symbolContentLayout?.runs.length ?? 0).slice(
+            symbolContentMarkup(SYMBOL_CONTENT_RUN_SLOT_COUNT).length)
+          : [])]
     } : {}),
     ...(vertexMarkup ? { markup: [
       { tagName: "rect", selector: "frame" },

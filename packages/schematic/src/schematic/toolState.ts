@@ -1,4 +1,4 @@
-import type { WireVariant } from "./types";
+import type { Point, WireVariant } from "./types";
 
 export const TOOL_MODES = ["select", "place", "wire", "label", "delete", "temp-delete", "move", "copy", "rotate"] as const;
 
@@ -46,6 +46,7 @@ export type SchematicKeyboardShortcutIntent =
     })
   | (SchematicKeyboardShortcutIntentBase & { kind: "rotate"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "mirror"; preventDefault: true; axis: "x" | "y" })
+  | (SchematicKeyboardShortcutIntentBase & { kind: "pan"; direction: Point; preventDefault: true; stopPropagation: true })
   | (SchematicKeyboardShortcutIntentBase & { kind: "fit"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "toggle-log"; preventDefault: true; stopPropagation: true });
 
@@ -214,12 +215,22 @@ export function isDeleteToolMode(mode: ToolMode): mode is DeleteToolMode {
   return mode === "delete" || mode === "temp-delete";
 }
 
+const PAN_KEY_DIRECTIONS = new Map<string, Point>([
+  ["arrowleft", { x: -1, y: 0 }],
+  ["arrowup", { x: 0, y: -1 }],
+  ["arrowright", { x: 1, y: 0 }],
+  ["arrowdown", { x: 0, y: 1 }]
+]);
+
 export function projectSchematicKeyboardShortcut(
   snapshot: SchematicKeyboardShortcutSnapshot,
   mode: ToolMode
 ): SchematicKeyboardShortcutIntent {
   const key = snapshot.key.toLowerCase();
   const modifierKey = !!snapshot.ctrlKey || !!snapshot.metaKey;
+
+  const direction = !modifierKey && !snapshot.shiftKey && !snapshot.altKey && PAN_KEY_DIRECTIONS.get(key);
+  if (direction) return { kind: "pan", direction, preventDefault: true, stopPropagation: true };
 
   if (modifierKey && snapshot.shiftKey && key === "l") {
     return { kind: "toggle-log", preventDefault: true, stopPropagation: true };

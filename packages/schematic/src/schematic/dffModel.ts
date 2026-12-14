@@ -1,4 +1,5 @@
 import type { ComponentInstance, PinDef } from "./types";
+import { logicSupplyPins } from "./logicGateModel";
 import { isClockEdge, type ClockEdge } from "./clockModel";
 
 export type DffClockEdge = ClockEdge;
@@ -102,7 +103,7 @@ export function dffPins(settings: DffSettings): PinDef[] {
       ? { id: "reset", label: "RST", role: "reset", x: -60, y: 40 }
       : { id: "reset", label: "RST", role: "reset", x: 0, y: 60 });
   }
-  return pins;
+  return [...pins, ...logicSupplyPins(20, 70)];
 }
 
 export function setDffSetting(

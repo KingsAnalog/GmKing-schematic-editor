@@ -168,14 +168,6 @@ export class SchematicPropertyInteractionController {
     this.run({ kind: "component-pin-mode", pinId, mode });
   }
 
-  private setSelectedComponentPinSymbolVisibility(pinId: string, visible: boolean) {
-    this.run({
-      kind: "component-pin-symbol-visibility",
-      pinId,
-      visible
-    });
-  }
-
   private setSelectedNoteBackground(value: string | null) {
     this.run({ kind: "note-background", color: value });
   }
@@ -243,10 +235,10 @@ export class SchematicPropertyInteractionController {
       onComponentValueVisibilityChange: (visible) => this.setSelectedComponentValueVisibility(visible),
       onComponentGainPolarityChange: (polarity) => this.setSelectedComponentGainPolarity(polarity),
       onComponentDifferentialOutputsChange: (same) => this.setSelectedComponentDifferentialOutputs(same),
-      onVoltageSourceFieldChange: (key, value) => this.run({ kind: "voltage-source-field", key, value }),
+      onVoltageSourceFieldChange: (key, value) => this.run({ kind: key.startsWith("amp:") ? "amplifier-field" : "voltage-source-field", key, value }),
       onVoltageSourceFieldEditStart: key => this.begin(`source-field:${key}`),
       onVoltageSourceFieldCommit: (key, value) => this.commit(
-        `source-field:${key}`, { kind: "voltage-source-field", key, value }
+        `source-field:${key}`, { kind: key.startsWith("amp:") ? "amplifier-field" : "voltage-source-field", key, value }
       ),
       onVoltageSourceFieldCancel: key => this.cancel(`source-field:${key}`),
       onComponentValueChange: (value) => this.setSelectedComponentValue(value),
@@ -302,9 +294,9 @@ export class SchematicPropertyInteractionController {
       onComponentMosViewChange: (patch) => this.setSelectedComponentMosView(patch),
       onComponentTransistorCircleChange: (visible) => this.setSelectedComponentTransistorCircle(visible),
       onComponentMosThickGateChange: (thick) => this.run({ kind: "component-mos-thick-gate", thick }),
+      onSwitchControlPositionChange: position => this.run({ kind: "switch-control-position", position }),
       onComponentPinVisibilityChange: (pinId, visible) => this.setSelectedComponentPinVisibility(pinId, visible),
       onComponentPinModeChange: (pinId, mode) => this.setSelectedComponentPinMode(pinId, mode),
-      onComponentPinSymbolVisibilityChange: (pinId, visible) => this.setSelectedComponentPinSymbolVisibility(pinId, visible),
       onNoteBackgroundChange: (value) => this.setSelectedNoteBackground(value),
       onNoteTextColorChange: color => this.run({ kind: "note-text-color", color }),
       onNoteTextColorEditStart: () => this.begin("note-text-color"),

@@ -283,9 +283,7 @@ describe("schematic placement model", () => {
       "wire-6",
       "wire-7",
       "wire-8",
-      "wire-9",
-      "wire-10",
-      "wire-11"
+      "wire-9"
     ]);
   });
 
@@ -328,9 +326,7 @@ describe("schematic placement model", () => {
       "wire-6",
       "wire-7",
       "wire-8",
-      "wire-9",
-      "wire-10",
-      "wire-11"
+      "wire-9"
     ]);
     expect(transformedCommit.selectedIds).toEqual([
       "component-0",
@@ -347,11 +343,9 @@ describe("schematic placement model", () => {
       "wire-6",
       "wire-7",
       "wire-8",
-      "wire-9",
-      "wire-10",
-      "wire-11"
+      "wire-9"
     ]);
-    expect(transformedCommit.status).toBe("flipped_amp_diff placed as 5 components and 12 wires.");
+    expect(transformedCommit.status).toBe("flipped_amp_diff placed as 5 components and 10 wires.");
   });
 
   it("applies a template placement commit without applying synthetic non-placement fragment fields", () => {
@@ -454,9 +448,7 @@ describe("schematic placement model", () => {
       "preview-template-wire-6",
       "preview-template-wire-7",
       "preview-template-wire-8",
-      "preview-template-wire-9",
-      "preview-template-wire-10",
-      "preview-template-wire-11"
+      "preview-template-wire-9"
     ]);
   });
 

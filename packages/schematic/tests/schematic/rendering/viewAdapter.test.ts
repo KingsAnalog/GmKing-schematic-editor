@@ -70,6 +70,18 @@ describe("schematic view adapter", () => {
     expect(paper.translateCalls).toEqual([[120, -40]]);
   });
 
+  it("applies zoom and translation atomically when the paper supports a viewport matrix", () => {
+    const paper = makePaper();
+    const matrices: unknown[] = [];
+    paper.matrix = matrix => matrices.push(matrix);
+
+    applySchematicView(paper, { zoom: 2, translate: { x: 120, y: -40 } });
+
+    expect(matrices).toEqual([{ a: 2, b: 0, c: 0, d: 2, e: 120, f: -40 }]);
+    expect(paper.scaleCalls).toEqual([]);
+    expect(paper.translateCalls).toEqual([]);
+  });
+
   it("computes centered fit views with padding and minimum zoom clamping", () => {
     const fit = computeFitView({ x: 100, y: 50, width: 200, height: 100 }, { width: 1000, height: 600 }, 50, {
       minZoom: 0.01,

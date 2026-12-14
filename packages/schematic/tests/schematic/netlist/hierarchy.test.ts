@@ -109,7 +109,7 @@ describe("schematic hierarchy", () => {
     expect(mismatch.diagnostics).toContainEqual(expect.objectContaining({ code: "BUS_WIDTH_MISMATCH", componentId: invalid.id }));
     expect(mismatch.instances.find(item => item.componentId === invalid.id)?.nodes[0]).not.toMatch(/^DATA_/);
   });
-  it("prints dependency-first SPICE and Spectre and round-trips the project package", () => {
+  it("prints the top subcircuit first in SPICE and Spectre and round-trips the project package", () => {
     const project = projectFixture();
     const divider = project.sheets[1];
     const middle = instance("mid-x", "X1", "sheetBlock", 300, 300, blockFields(divider));
@@ -121,8 +121,10 @@ describe("schematic hierarchy", () => {
     expect(spice).toMatch(/\.subckt divider IN OUT\n  R1 IN OUT 2k/);
     expect(spice).toMatch(/X1 net\d+ net\d+ divider/);
     expect(spectre).toContain("subckt divider (IN OUT)\n  R1 (IN OUT) resistor r=2k");
-    expect(spectre.indexOf("subckt divider")).toBeLessThan(spectre.indexOf("subckt middle"));
-    expect(spectre.indexOf("subckt middle")).toBeLessThan(spectre.indexOf("subckt top"));
+    for (const netlist of [spice, spectre]) {
+      expect(netlist.indexOf("subckt top")).toBeLessThan(netlist.indexOf("subckt divider"));
+      expect(netlist.indexOf("subckt divider")).toBeLessThan(netlist.indexOf("subckt middle"));
+    }
     expect(print(decodeSchematicProject(JSON.parse(serializeSchematicProject(project))))).toEqual([spice, spectre]);
     expect(canReferenceSheet(project, divider.id, "top")).toBe(false);
   });

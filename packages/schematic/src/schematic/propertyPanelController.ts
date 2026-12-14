@@ -1,3 +1,4 @@
+import type { SwitchControlPosition } from "./switchModel";
 import { NOTE_ANCHORS } from "./types";
 import { COMPONENT_SCALES, type ComponentScale } from "./componentScaleModel";
 import { componentName, messageText, parameterLabel, schematicLanguage, t, uiFormat } from "./schematicI18n";
@@ -156,6 +157,7 @@ export interface SchematicPropertyPanelControllerCallbacks {
   onInductorCouplingSelect?: (couplingId: string) => void;
   onInductorCouplingCreate?: () => void;
   onInductorCouplingCoefficientChange?: (couplingId: string, value: string) => void;
+  onInductorCouplingTurnsChange?: (couplingId: string, ratio: readonly [number, number]) => void;
   onInductorCouplingAutoName?: (couplingId: string) => void;
   onInductorCouplingLabelModeChange?: (couplingId: string, value: "coefficient" | "ratio") => void;
   onInductorCouplingShowLabelChange?: (couplingId: string, visible: boolean) => void;
@@ -163,9 +165,9 @@ export interface SchematicPropertyPanelControllerCallbacks {
   onInductorCouplingShowCoreChange?: (couplingId: string, visible: boolean) => void;
   onInductorCouplingFlip?: (couplingId: string) => void;
   onInductorCouplingColorChange?: (couplingId: string, color: string | null) => void;
+  onSwitchControlPositionChange?: (position: SwitchControlPosition) => void;
   onComponentPinVisibilityChange?: (pinId: string, visible: boolean) => void;
   onComponentPinModeChange?: (pinId: string, mode: OperatorPinMode) => void;
-  onComponentPinSymbolVisibilityChange?: (pinId: string, visible: boolean) => void;
   onNoteTextColorChange?: (value: string | null) => void;
   onNoteTextColorEditStart?: () => void;
   onNoteTextColorInput?: (value: string) => void;
@@ -202,9 +204,9 @@ type PropertyPanelElements = {
   couplingExistingFields: HTMLElement;
   couplingCoefficientInput: HTMLInputElement;
   couplingLabelModeControl: HTMLElement;
-  couplingShowLabelInput: HTMLInputElement;
+  couplingShowLabelControl: HTMLElement;
   couplingShowArcInput: HTMLInputElement;
-  couplingShowCoreInput: HTMLInputElement;
+  couplingShowCoreControl: HTMLElement;
   couplingColorInput: HTMLInputElement;
   couplingColorSwatches: NodeListOf<HTMLButtonElement>;
   couplingCreateButton: HTMLButtonElement;
@@ -417,9 +419,9 @@ export class SchematicPropertyPanelController {
     const couplingExistingFields = this.root.querySelector<HTMLElement>("[data-property-coupling-existing-fields]");
     const couplingCoefficientInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-coefficient]");
     const couplingLabelModeControl = this.root.querySelector<HTMLElement>("[data-property-coupling-label-mode]");
-    const couplingShowLabelInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-show-label]");
+    const couplingShowLabelControl = this.root.querySelector<HTMLElement>("[data-property-coupling-show-label]");
     const couplingShowArcInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-show-arc]");
-    const couplingShowCoreInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-show-core]");
+    const couplingShowCoreControl = this.root.querySelector<HTMLElement>("[data-property-coupling-show-core]");
     const couplingColorInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-color]");
     const couplingColorSwatches = this.root.querySelectorAll<HTMLButtonElement>("[data-coupling-color-swatch]");
     const couplingCreateButton = this.root.querySelector<HTMLButtonElement>("[data-property-coupling-create]");
@@ -531,7 +533,7 @@ export class SchematicPropertyPanelController {
     const noteSwatches = this.root.querySelectorAll<HTMLButtonElement>("[data-note-background-swatch]");
     const componentColorSwatches = this.root.querySelectorAll<HTMLButtonElement>("[data-component-color-swatch]");
     if (!mosThickGateRow || !mosThickGateControl) return null;
-    if (!empty || !componentForm || !couplingForm || !couplingPair || !couplingExistingFields || !couplingCoefficientInput || !couplingLabelModeControl || !couplingShowLabelInput || !couplingShowArcInput || !couplingShowCoreInput || !couplingColorInput || !couplingCreateButton || !noteForm || !cellRow || !cellSelect || !refInput || !labelVisibilityInput || !componentColorRow || !componentColorInput || !gainPolarityRow || !gainPolarityControl || gainPolarityButtons.length !== 3 || !valueRow || !valueLabel || !valueInput || !valueUnit || !inductorFields || !inductorTapControl || !inductorDotControl || !inductorCouplingList || !inductorAddCouplingButton || !timeDomainRow || !timeDomainControl || timeDomainButtons.length !== 2 || !variantRow || !variantLabel || !variantSelect || !variantSegmented || !clockRow || !clockSelect || !clockSegmented || dffRows.length !== 5 || !filterKindRow || !filterKindSelect || !mosPinsRow || !mosPinsSegmented || !mosArrowRow || !mosArrowSegmented || !transistorCircleRow || !transistorCircleControl || transistorCircleButtons.length !== 2 || !pinVisibilityRow || !noteBackgroundRow || !noteBackgroundInput || !noteFontSizeRow || !noteFontSizeInput || !noteAnchor || !noteTextRow || !noteText) {
+    if (!empty || !componentForm || !couplingForm || !couplingPair || !couplingExistingFields || !couplingCoefficientInput || !couplingLabelModeControl || !couplingShowLabelControl || !couplingShowArcInput || !couplingShowCoreControl || !couplingColorInput || !couplingCreateButton || !noteForm || !cellRow || !cellSelect || !refInput || !labelVisibilityInput || !componentColorRow || !componentColorInput || !gainPolarityRow || !gainPolarityControl || gainPolarityButtons.length !== 3 || !valueRow || !valueLabel || !valueInput || !valueUnit || !inductorFields || !inductorTapControl || !inductorDotControl || !inductorCouplingList || !inductorAddCouplingButton || !timeDomainRow || !timeDomainControl || timeDomainButtons.length !== 2 || !variantRow || !variantLabel || !variantSelect || !variantSegmented || !clockRow || !clockSelect || !clockSegmented || dffRows.length !== 5 || !filterKindRow || !filterKindSelect || !mosPinsRow || !mosPinsSegmented || !mosArrowRow || !mosArrowSegmented || !transistorCircleRow || !transistorCircleControl || transistorCircleButtons.length !== 2 || !pinVisibilityRow || !noteBackgroundRow || !noteBackgroundInput || !noteFontSizeRow || !noteFontSizeInput || !noteAnchor || !noteTextRow || !noteText) {
       return null;
     }
     if (identityFields && !cachedIdentity) {
@@ -546,9 +548,9 @@ export class SchematicPropertyPanelController {
       couplingExistingFields,
       couplingCoefficientInput,
       couplingLabelModeControl,
-      couplingShowLabelInput,
+      couplingShowLabelControl,
       couplingShowArcInput,
-      couplingShowCoreInput,
+      couplingShowCoreControl,
       couplingColorInput,
       couplingColorSwatches,
       couplingCreateButton,
@@ -844,14 +846,17 @@ export class SchematicPropertyPanelController {
     if (!container) return;
     container.hidden = !fields;
     if (!fields) return;
-    const signature = JSON.stringify(fields.map(field => [field.key, field.type, field.options]));
+    const signature = JSON.stringify(fields.map(field => [field.key, field.type, field.options, field.segmented]));
     if (container.dataset.fields !== signature) {
       container.replaceChildren(...fields.map(field => {
-        const row = this.root.ownerDocument.createElement("label");
+        const row = this.root.ownerDocument.createElement(field.segmented ? "div" : "label");
         row.className = "property-row";
         const label = this.root.ownerDocument.createElement("span");
-        const input = this.root.ownerDocument.createElement(field.options ? "select" : "input");
-        if (field.options) {
+        const input = this.root.ownerDocument.createElement(field.segmented ? "div" : field.options ? "select" : "input");
+        if (field.segmented) {
+          input.className = "property-segmented";
+          input.role = "group";
+        } else if (field.options) {
           input.dataset.propertyVsourceOption = field.key;
         } else {
           const text = input as HTMLInputElement;
@@ -868,13 +873,16 @@ export class SchematicPropertyPanelController {
       }));
       container.dataset.fields = signature;
     }
-    const inputs = container.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select");
     fields.forEach((field, index) => {
-      const input = inputs[index];
-      const caption = parameterLabel(field.label);
+      const input = container.children[index].children[1] as HTMLElement;
+      const caption = parameterLabel(field.label) + (field.unit ? " (" + field.unit + ")" : "");
       input.setAttribute("aria-label", caption);
       input.previousElementSibling!.textContent = caption;
-      if (field.options) {
+      if (field.segmented && field.options) {
+        this.syncSegmentedButtons(input, field.options.map(value => ({ value, label: value === "dual" ? "Dual tone" : "Single tone" })),
+          field.value, "propertyVsourceSegmentValue");
+        for (const button of Array.from(input.children) as HTMLButtonElement[]) button.dataset.propertyVsourceSegmentField = field.key;
+      } else if (field.options) {
         const select = input as HTMLSelectElement;
         select.replaceChildren(...field.options.map(value => this.createOption(value, value || "Default")));
         this.syncSelectAggregate(select, field.value);
@@ -1029,7 +1037,7 @@ export class SchematicPropertyPanelController {
     if (elements.shortPinRow && elements.shortPinSegmented) {
       elements.shortPinRow.hidden = !component.shortPin;
       if (component.shortPin) this.syncSegmentedButtons(elements.shortPinSegmented,
-        [{ value: "false", label: t("ui.off", "Off") }, { value: "true", label: t("ui.on", "On") }],
+        [{ value: "false", label: t("ui.off", "Off") }, { value: "true", label: t("ui.enable", "On") }],
         aggregateIsUniform(component.shortPin) ? { state: "uniform", value: String(component.shortPin.value) } : component.shortPin,
         "propertyShortPinValue");
     }
@@ -1089,10 +1097,12 @@ export class SchematicPropertyPanelController {
     }
     const pinSettings = component.pinSettings ?? [];
     elements.pinVisibilityRow.hidden = pinSettings.length === 0;
-    const showPinModes = pinSettings.some((pin) => pin.modeEditable);
+    const position = component.switchControlPosition;
     elements.pinVisibilityRow.replaceChildren(
-      ...(pinSettings.length > 0 ? [this.createPinSettingsHeader(showPinModes)] : []),
-      ...pinSettings.map((pin) => this.createPinSettingControl(pin))
+      ...pinSettings.flatMap(pin => this.createPinRows(pin)),
+      ...(position && pinSettings.some(pin => pin.id === "ctrl") ? [this.createSegmentedPropertyRow(t("ui.position", "Position"), [
+        { value: "top", label: t("ui.above", "Above") }, { value: "bottom", label: t("ui.below", "Below") }
+      ], position, "propertySwitchControlPosition")] : [])
     );
   }
 
@@ -1192,8 +1202,7 @@ export class SchematicPropertyPanelController {
       elements.inductorTapControl,
       [
         { value: "none", label: "None" },
-        { value: "top", label: "Top" },
-        { value: "bottom", label: "Bot" }
+        { value: "top", label: "Top" }
       ],
       inductor.tap,
       "propertyInductorTapValue"
@@ -1245,18 +1254,32 @@ export class SchematicPropertyPanelController {
     this.syncSegmentedButtons(
       elements.couplingLabelModeControl,
       [
-        { value: "coefficient", label: "k" },
-        { value: "ratio", label: "Ratio", disabled: !coupling.ratioAvailable }
+        { value: "coefficient", label: "K" },
+        { value: "ratio", label: "Ratio" }
       ],
       uniformValue(coupling.labelMode ?? "coefficient"),
       "propertyCouplingLabelModeValue"
     );
-    elements.couplingShowLabelInput.checked = coupling.showLabel === true;
-    elements.couplingShowLabelInput.dataset.couplingId = coupling.id;
+    const ratioLabel = coupling.labelMode === "ratio";
+    const coefficientRow = this.root.querySelector<HTMLElement>("[data-property-coupling-coefficient-row]");
+    const turnsRow = this.root.querySelector<HTMLElement>("[data-property-coupling-turns-row]");
+    if (coefficientRow) coefficientRow.hidden = ratioLabel;
+    if (turnsRow) {
+      turnsRow.hidden = !ratioLabel;
+      turnsRow.querySelectorAll<HTMLInputElement>("[data-property-coupling-turns]").forEach((input, index) => {
+        this.syncTextAggregate(input, uniformValue(String(coupling.turnsRatio?.[index] ?? 1)));
+      });
+    }
+    const visibilityOptions = [
+      { value: "true", label: t("ui.visible", "Show") },
+      { value: "false", label: t("ui.hidden", "Hide") }
+    ];
+    this.syncSegmentedButtons(elements.couplingShowLabelControl, visibilityOptions,
+      uniformValue(String(coupling.showLabel === true)), "propertyCouplingLabelVisibility");
     elements.couplingShowArcInput.checked = coupling.showArc !== false;
     elements.couplingShowArcInput.dataset.couplingId = coupling.id;
-    elements.couplingShowCoreInput.checked = coupling.showCore === true;
-    elements.couplingShowCoreInput.dataset.couplingId = coupling.id;
+    this.syncSegmentedButtons(elements.couplingShowCoreControl, visibilityOptions,
+      uniformValue(String(coupling.showCore === true)), "propertyCouplingCoreVisibility");
     this.syncColorAggregate(
       elements.couplingColorInput,
       elements.couplingColorSwatches,
@@ -1265,17 +1288,6 @@ export class SchematicPropertyPanelController {
       "couplingColorSwatch",
       "default"
     );
-  }
-
-  private createPinSettingsHeader(showModes: boolean) {
-    const header = this.root.ownerDocument.createElement("div");
-    header.className = `property-pin-header${showModes ? "" : " is-visibility-only"}`;
-    (showModes ? ["Pin", "Show", "Role", "Sign"] : ["Pin", "Show"]).forEach((text) => {
-      const label = this.root.ownerDocument.createElement("span");
-    label.textContent = parameterLabel(text);
-      header.append(label);
-    });
-    return header;
   }
 
   private syncDff(
@@ -1309,46 +1321,45 @@ export class SchematicPropertyPanelController {
     });
   }
 
-  private createPinSettingControl(pin: SchematicPropertyPanelPinSetting) {
+  private createSegmentedPropertyRow(
+    text: string,
+    options: readonly { value: string; label: string; disabled?: boolean }[],
+    selected: AggregateValue<string>,
+    datasetKey: string,
+    pinId?: string
+  ) {
     const row = this.root.ownerDocument.createElement("div");
-    row.className = `property-pin-row${pin.modeEditable ? "" : " is-visibility-only"}`;
+    row.className = "property-row";
     const label = this.root.ownerDocument.createElement("span");
-    label.textContent = parameterLabel(pin.label);
-    const visibilityInput = this.root.ownerDocument.createElement("input");
-    visibilityInput.type = "checkbox";
-    visibilityInput.className = "property-toggle";
-    visibilityInput.ariaLabel = uiFormat("parameter.pinVisibility", "Show {pin} pin", { pin: parameterLabel(pin.label.toLowerCase()) });
-    visibilityInput.dataset.propertyPinVisibilityId = pin.id;
-    this.syncCheckboxAggregate(visibilityInput, pin.visible);
-    if (!pin.modeEditable) {
-      row.append(label, visibilityInput);
-      return row;
+    label.textContent = text;
+    const control = this.root.ownerDocument.createElement("div");
+    control.className = "property-segmented";
+    control.role = "group";
+    control.ariaLabel = text;
+    this.syncSegmentedButtons(control, options, selected, datasetKey);
+    if (pinId) for (const button of Array.from(control.children) as HTMLButtonElement[]) {
+      button.dataset.propertyPinId = pinId;
     }
-    const modeControl = this.root.ownerDocument.createElement("div");
-    modeControl.className = "property-segmented property-segmented-compact";
-    modeControl.ariaLabel = uiFormat("parameter.pinRole", "{pin} pin role", { pin: parameterLabel(pin.label) });
-    this.syncSegmentedButtons(
-      modeControl,
-      [
-        { value: "positive", label: "+" },
-        { value: "negative", label: "−" },
-        { value: "output", label: "Out" }
-      ],
-      pin.mode ?? { state: "mixed" },
-      "propertyPinModeValue"
-    );
-    modeControl.querySelectorAll<HTMLButtonElement>("[data-property-pin-mode-value]").forEach((button) => {
-      button.dataset.propertyPinModeId = pin.id;
-    });
-    const symbolInput = this.root.ownerDocument.createElement("input");
-    symbolInput.type = "checkbox";
-    symbolInput.className = "property-toggle";
-    symbolInput.ariaLabel = uiFormat("parameter.pinSymbol", "Show {pin} pin role symbol", { pin: parameterLabel(pin.label.toLowerCase()) });
-    symbolInput.dataset.propertyPinSymbolVisibilityId = pin.id;
-    this.syncCheckboxAggregate(symbolInput, pin.symbolVisible ?? { state: "mixed" });
-    symbolInput.disabled = pin.symbolEditable === false;
-    row.append(label, visibilityInput, modeControl, symbolInput);
+    row.append(label, control);
     return row;
+  }
+
+  private createPinRows(pin: SchematicPropertyPanelPinSetting) {
+    const name = parameterLabel(pin.label);
+    const label = pin.id === "ctrl" ? t("ui.controlPin", "Ctrl Pin") : uiFormat("parameter.pinLabel", "{pin} pin", { pin: name });
+    const visibility = aggregateIsUniform(pin.visible) ? uniformValue(String(pin.visible.value)) : pin.visible;
+    const rows = [this.createSegmentedPropertyRow(label, [
+      { value: "false", label: t("ui.off", "Off") }, { value: "true", label: t("ui.enable", "On") }
+    ], visibility, "propertyPinVisibleValue", pin.id)];
+    if (pin.modeEditable) {
+      const inputRoleDisabled = pin.symbolEditable === false || (pin.mode?.state === "uniform" && pin.mode.value === "output");
+      rows.push(this.createSegmentedPropertyRow(uiFormat("parameter.operatorRole", "{pin} role", { pin: name }), [
+        { value: "positive", label: "＋", disabled: inputRoleDisabled },
+        { value: "negative", label: "－", disabled: inputRoleDisabled },
+        { value: "output", label: t("ui.outputRole", "Output") }
+      ], pin.mode ?? { state: "mixed" }, "propertyPinModeValue", pin.id));
+    }
+    return rows;
   }
 
   private syncMosView(
@@ -1535,6 +1546,18 @@ export class SchematicPropertyPanelController {
     return this.commitTextInput(input, (value) => {
       this.callbacks.onInductorCouplingCoefficientChange?.(couplingId, value);
     });
+  }
+
+  private commitCouplingTurnsInput(input: HTMLInputElement) {
+    const couplingId = this.couplingIdFromPanel();
+    const fields = this.root.querySelectorAll<HTMLInputElement>("[data-property-coupling-turns]");
+    const first = Number(fields[0]?.value);
+    const second = Number(fields[1]?.value);
+    if (!couplingId || !Number.isFinite(first) || first <= 0 || !Number.isFinite(second) || second <= 0) {
+      this.restoreTextInput(input);
+      return false;
+    }
+    return this.commitTextInput(input, () => this.callbacks.onInductorCouplingTurnsChange?.(couplingId, [first, second]));
   }
 
   private commitColorInput(
@@ -1725,15 +1748,10 @@ export class SchematicPropertyPanelController {
     const variantSelect = this.closestInRoot<HTMLSelectElement>(event, "[data-property-variant]");
     const clockSelect = this.closestInRoot<HTMLSelectElement>(event, "[data-property-clock]");
     const filterKindSelect = this.closestInRoot<HTMLSelectElement>(event, "[data-property-filter-kind]");
-    const pinVisibilityInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-pin-visibility-id]");
-    const pinModeSelect = this.closestInRoot<HTMLSelectElement>(event, "[data-property-pin-mode-id]");
-    const pinSymbolVisibilityInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-pin-symbol-visibility-id]");
     const noteAnchor = this.closestInRoot<HTMLSelectElement>(event, "[data-property-note-anchor]");
     const noteText = this.closestInRoot<HTMLTextAreaElement>(event, "[data-property-note-text]");
     const couplingCoefficientInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-coefficient]");
-    const couplingShowLabelInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-show-label]");
     const couplingShowArcInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-show-arc]");
-    const couplingShowCoreInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-show-core]");
     const couplingColorInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-color]");
     if (libraryShapeLineStyle && isLibraryShapeLineStyle(libraryShapeLineStyle.value)) {
       this.callbacks.onLibraryShapeStyleChange?.("lineStyle", libraryShapeLineStyle.value);
@@ -1775,39 +1793,17 @@ export class SchematicPropertyPanelController {
     if (filterKindSelect && isFilterKind(filterKindSelect.value)) {
       this.callbacks.onComponentFilterKindChange?.(filterKindSelect.value);
     }
-    if (pinVisibilityInput) this.callbacks.onComponentPinVisibilityChange?.(
-      pinVisibilityInput.dataset.propertyPinVisibilityId ?? "",
-      this.checkboxValue(pinVisibilityInput)
-    );
-    if (pinModeSelect) this.callbacks.onComponentPinModeChange?.(pinModeSelect.dataset.propertyPinModeId ?? "", pinModeSelect.value as OperatorPinMode);
-    if (pinSymbolVisibilityInput) this.callbacks.onComponentPinSymbolVisibilityChange?.(
-      pinSymbolVisibilityInput.dataset.propertyPinSymbolVisibilityId ?? "",
-      this.checkboxValue(pinSymbolVisibilityInput)
-    );
+
     if (noteAnchor && NOTE_ANCHORS.includes(noteAnchor.value as SchematicNoteAnchor)) this.callbacks.onNoteAnchorChange?.(noteAnchor.value as SchematicNoteAnchor);
     if (noteText) this.callbacks.onNoteTextChange?.(noteText.value);
-    if (couplingCoefficientInput) {
-      this.commitCouplingCoefficientInput(couplingCoefficientInput);
-    }
-    if (couplingShowLabelInput) {
-      const couplingId = couplingShowLabelInput.dataset.couplingId ?? "";
-      if (couplingId) this.callbacks.onInductorCouplingShowLabelChange?.(
-        couplingId,
-        this.checkboxValue(couplingShowLabelInput)
-      );
-    }
+    if (couplingCoefficientInput) this.commitCouplingCoefficientInput(couplingCoefficientInput);
+    const turns = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-turns]");
+    if (turns) this.commitCouplingTurnsInput(turns);
     if (couplingShowArcInput) {
       const couplingId = couplingShowArcInput.dataset.couplingId ?? "";
       if (couplingId) this.callbacks.onInductorCouplingShowArcChange?.(
         couplingId,
         this.checkboxValue(couplingShowArcInput)
-      );
-    }
-    if (couplingShowCoreInput) {
-      const couplingId = couplingShowCoreInput.dataset.couplingId ?? "";
-      if (couplingId) this.callbacks.onInductorCouplingShowCoreChange?.(
-        couplingId,
-        this.checkboxValue(couplingShowCoreInput)
       );
     }
   };
@@ -1820,8 +1816,8 @@ export class SchematicPropertyPanelController {
       edit.binding.input?.(edit.input.value);
       return;
     }
-    const coefficient = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-coefficient]");
-    if (coefficient) this.dirtyTextInputs.add(coefficient);
+    const couplingInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-coefficient], [data-property-coupling-turns]");
+    if (couplingInput) this.dirtyTextInputs.add(couplingInput);
   };
 
   private readonly handleFocusIn = (event: Event) => {
@@ -1834,6 +1830,12 @@ export class SchematicPropertyPanelController {
   };
 
   private readonly handleClick = (event: Event) => {
+    const sourceMode = this.closestInRoot<HTMLButtonElement>(event, "[data-property-vsource-segment-value]");
+    if (sourceMode) {
+      event.preventDefault();
+      this.callbacks.onVoltageSourceFieldChange?.(sourceMode.dataset.propertyVsourceSegmentField!, sourceMode.dataset.propertyVsourceSegmentValue!);
+      return;
+    }
     const tapButton = this.closestInRoot<HTMLButtonElement>(event, "[data-property-inductor-tap-value]");
     if (tapButton && !tapButton.disabled) {
       event.preventDefault();
@@ -1891,6 +1893,16 @@ export class SchematicPropertyPanelController {
       }
       return;
     }
+    const visibility = this.closestInRoot<HTMLButtonElement>(event,
+      "[data-property-coupling-label-visibility], [data-property-coupling-core-visibility]");
+    if (visibility && !visibility.disabled) {
+      event.preventDefault();
+      const couplingId = this.couplingIdFromPanel();
+      const { propertyCouplingLabelVisibility: label, propertyCouplingCoreVisibility: core } = visibility.dataset;
+      if (couplingId && label !== undefined) this.callbacks.onInductorCouplingShowLabelChange?.(couplingId, label === "true");
+      if (couplingId && core !== undefined) this.callbacks.onInductorCouplingShowCoreChange?.(couplingId, core === "true");
+      return;
+    }
     const couplingFlipButton = this.closestInRoot<HTMLButtonElement>(event, "[data-property-coupling-flip]");
     if (couplingFlipButton && !couplingFlipButton.disabled) {
       event.preventDefault();
@@ -1937,6 +1949,20 @@ export class SchematicPropertyPanelController {
       this.callbacks.onComponentMosThickGateChange?.(thickGateButton.dataset.propertyMosThickGateValue === "true");
       return;
     }
+    const position = this.closestInRoot<HTMLButtonElement>(event, "[data-property-switch-control-position]");
+    if (position && !position.disabled) {
+      event.preventDefault();
+      const side = position.dataset.propertySwitchControlPosition;
+      if (side === "top" || side === "bottom") this.callbacks.onSwitchControlPositionChange?.(side);
+      return;
+    }
+    const pinButton = this.closestInRoot<HTMLButtonElement>(event, "[data-property-pin-visible-value]");
+    if (pinButton && !pinButton.disabled) {
+      event.preventDefault();
+      this.callbacks.onComponentPinVisibilityChange?.(
+        pinButton.dataset.propertyPinId ?? "", pinButton.dataset.propertyPinVisibleValue === "true");
+      return;
+    }
     const shortPinButton = this.closestInRoot<HTMLButtonElement>(event, "[data-property-short-pin-value]");
     if (shortPinButton && !shortPinButton.disabled) {
       event.preventDefault();
@@ -1974,7 +2000,7 @@ export class SchematicPropertyPanelController {
       event.preventDefault();
       const mode = pinModeButton.dataset.propertyPinModeValue;
       if (isOperatorPinMode(mode)) {
-        this.callbacks.onComponentPinModeChange?.(pinModeButton.dataset.propertyPinModeId ?? "", mode);
+        this.callbacks.onComponentPinModeChange?.(pinModeButton.dataset.propertyPinId ?? "", mode);
       }
       return;
     }
@@ -2052,7 +2078,8 @@ export class SchematicPropertyPanelController {
     const key = (event as KeyboardEvent).key;
     const edit = this.propertyEditFromEvent(event);
     const coefficient = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-coefficient]");
-    const input = edit?.input ?? coefficient;
+    const turns = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-turns]");
+    const input = edit?.input ?? coefficient ?? turns;
     if (!input) return;
     if (key === "Escape") {
       event.preventDefault();
@@ -2066,6 +2093,7 @@ export class SchematicPropertyPanelController {
     event.preventDefault();
     if (edit?.binding.kind === "text") this.commitBoundPropertyInput(edit);
     else if (coefficient) this.commitCouplingCoefficientInput(coefficient);
+    else if (turns) this.commitCouplingTurnsInput(turns);
     input.blur();
   };
 

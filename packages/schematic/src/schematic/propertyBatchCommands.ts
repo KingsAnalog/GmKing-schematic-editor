@@ -1,3 +1,6 @@
+import { setAmplifierField } from "./amplifierModel";
+import { setSwitchControlPosition, type SwitchControlPosition } from "./switchModel";
+import { acceptsControlProbe, CONTROL_PROBE_KEY, isControlProbe, probeReference } from "./controlledSourceModel";
 import { setShortPins, shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { setComponentScale, supportsComponentScale, type ComponentScale } from "./componentScaleModel";
 import { setVoltageSourceField } from "./voltageSourceModel";
@@ -139,6 +142,7 @@ export type SchematicPropertyBatchCommand =
   | { kind: "component-ref"; ref: string }
   | { kind: "component-color"; color: string | null }
   | { kind: "component-value"; value: string }
+  | { kind: "amplifier-field"; key: string; value: string }
   | { kind: "voltage-source-field"; key: string; value: string }
   | { kind: "component-time-domain"; timeDomain: FunctionBlockTimeDomain }
   | { kind: "component-filter-kind"; filterKind: FilterKind }
@@ -182,6 +186,7 @@ export type SchematicPropertyBatchCommand =
       patch: Partial<MosViewSettings>;
       moveBehavior: SelectionMoveBehavior;
     }
+  | { kind: "switch-control-position"; position: SwitchControlPosition }
   | { kind: "component-pin-visibility"; pinId: string; visible: boolean }
   | { kind: "component-pin-mode"; pinId: string; mode: OperatorPinMode }
   | { kind: "component-pin-symbol-visibility"; pinId: string; visible: boolean }
@@ -427,6 +432,8 @@ function preflightCommand(
       return preflightComponentMutation(targets, (component) =>
         setComponentColor(cloneComponent(component), command.color)
       );
+    case "amplifier-field":
+      return preflightComponentMutation(targets, component => setAmplifierField(cloneComponent(component), command.key, command.value));
     case "voltage-source-field":
       return preflightComponentMutation(targets, component =>
         setVoltageSourceField(cloneComponent(component), command.key, command.value)
@@ -592,6 +599,9 @@ function preflightCommand(
         return topologyConflict();
       }
       return variantPlan.variantIds.size > 0 ? { kind: "ready" } : { kind: "unchanged" };
+    case "switch-control-position":
+      return preflightComponentGeometryMutation(document, targets, component =>
+        setSwitchControlPosition(component, command.position));
     case "component-pin-visibility":
       if (typeof command.visible !== "boolean") return invalidValue();
       if (!componentPinsCompatible(targets.components, command.pinId, "visibility")) {
@@ -730,11 +740,26 @@ function applyCommand(
       break;
     }
     case "component-ref":
-      applyComponents(targets, changed, (component) => setComponentRef(component, command.ref));
+      applyComponents(targets, changed, (component) => {
+        const previous = component.ref;
+        const outcome = setComponentRef(component, command.ref);
+        if (outcome.kind === "changed" && isControlProbe(component.type)) {
+          for (const source of document.components) {
+            if (acceptsControlProbe(source.type, component.type) && probeReference(source).toLowerCase() === previous.toLowerCase()) {
+              source.values[CONTROL_PROBE_KEY] = component.ref;
+              changed.componentIds.push(source.id);
+            }
+          }
+        }
+        return outcome;
+      });
       rebuildCounters = true;
       break;
     case "component-color":
       applyComponents(targets, changed, (component) => setComponentColor(component, command.color));
+      break;
+    case "amplifier-field":
+      applyComponents(targets, changed, component => setAmplifierField(component, command.key, command.value));
       break;
     case "voltage-source-field":
       applyComponents(targets, changed, component => setVoltageSourceField(component, command.key, command.value));
@@ -880,6 +905,11 @@ function applyCommand(
         runtime
       );
       renderScope = variantPlan.geometryChanged ? "document" : "incremental";
+      break;
+    case "switch-control-position":
+      renderScope = applyComponentGeometryMutation(document, targets,
+        component => setSwitchControlPosition(component, command.position),
+        changed, runtime, true) ? "document" : "incremental";
       break;
     case "component-pin-visibility":
       applyComponentGeometryMutation(document, targets,
@@ -1790,6 +1820,8 @@ function successStatus(command: SchematicPropertyBatchCommand, count: number) {
     case "component-color":
     case "ink-color":
       return `Ink color updated for ${count} object${count === 1 ? "" : "s"}.`;
+    case "amplifier-field":
+      return "Amplifier setting updated.";
     case "voltage-source-field":
       return "Voltage source setting updated.";
     case "component-value":
@@ -1829,6 +1861,7 @@ function successStatus(command: SchematicPropertyBatchCommand, count: number) {
     case "component-variant":
     case "component-mos-view":
       return `${count} component view${count === 1 ? "" : "s"} updated.`;
+    case "switch-control-position":
     case "component-pin-visibility":
     case "component-pin-mode":
     case "component-pin-symbol-visibility":

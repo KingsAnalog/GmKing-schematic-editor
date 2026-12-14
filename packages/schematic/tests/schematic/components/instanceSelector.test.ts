@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { svgPathBounds } from "../../../src/schematic/view-geometry";
 import { findInstancePaletteMatches, InstanceSelector, paletteSymbolPreview } from "../../../src/schematic/instanceSelector";
 
 describe("schematic instance palette search", () => {
@@ -40,6 +41,31 @@ describe("schematic instance palette search", () => {
     const preview = paletteSymbolPreview(type);
     expect(preview).toContain(`viewBox="${viewBox}"`);
     expect(preview).toContain('preserveAspectRatio="xMidYMid meet"');
+  });
+
+  it("lays out the voltage probe thumbnail horizontally", () => {
+    const node = document.createElement("div");
+    node.innerHTML = paletteSymbolPreview("voltageProbe");
+    const path = node.querySelector("path")!.getAttribute("d")!;
+    const bounds = svgPathBounds(path)!;
+    expect(bounds.width).toBe(80);
+    expect(bounds.height).toBeLessThan(bounds.width / 2);
+  });
+
+  it.each([
+    ["opAmp", "diffAmp"], ["ota", "diffOta"], ["comparator", "diffComparator"]
+  ] as const)("fits %s and %s thumbnails to comparable heights", (single, differential) => {
+    function visibleHeight(type: typeof single | typeof differential) {
+      const node = document.createElement("div");
+      node.innerHTML = paletteSymbolPreview(type);
+      const frame = node.querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number);
+      const path = node.querySelector("path")!.getAttribute("d")!;
+      const bounds = svgPathBounds(path)!;
+      return bounds.height * Math.min(66 / frame[2], 36 / frame[3]);
+    }
+    const ratio = visibleHeight(differential) / visibleHeight(single);
+    expect(ratio).toBeGreaterThan(0.8);
+    expect(ratio).toBeLessThan(1.3);
   });
 
   it.each([

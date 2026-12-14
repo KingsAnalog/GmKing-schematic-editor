@@ -1,3 +1,4 @@
+import { GRID_SIZE } from "./types";
 import type {
   ComponentType,
   ComponentVariantDef,
@@ -15,6 +16,22 @@ export const DEFAULT_LOGIC_GATE_INPUT_COUNT: LogicGateInputCount = 2;
 export const LOGIC_GATE_INPUT_PIN_X = -40;
 export const LOGIC_GATE_OUTPUT_PIN_X = 60;
 export const LOGIC_GATE_WIDTH = 120;
+export const LOGIC_GATE_SUPPLY_X = 0;
+
+export function logicSupplyPins(x: number, distance: number): PinDef[] {
+  return [
+    { id: "vdd", label: "VDD", role: "p", x, y: -distance },
+    { id: "gnd", label: "GND", role: "n", x, y: distance }
+  ];
+}
+
+export function optionalLogicSupplyPins(otherPinIds: string[] = []) {
+  return {
+    editablePinVisibility: true,
+    editablePinVisibilityIds: [...otherPinIds, "vdd", "gnd"],
+    defaultValues: { "pinVisible:vdd": "false", "pinVisible:gnd": "false" }
+  };
+}
 
 export function isLogicGateType(type: ComponentType): type is LogicGateType {
   return (LOGIC_GATE_TYPES as readonly ComponentType[]).includes(type);
@@ -43,7 +60,8 @@ export function logicGatePins(inputCount: LogicGateInputCount): PinDef[] {
       x: LOGIC_GATE_INPUT_PIN_X,
       y
     })),
-    { id: "out", label: "Y", role: "out", x: LOGIC_GATE_OUTPUT_PIN_X, y: 0 }
+    { id: "out", label: "Y", role: "out", x: LOGIC_GATE_OUTPUT_PIN_X, y: 0 },
+    ...logicSupplyPins(LOGIC_GATE_SUPPLY_X, logicGateSize(inputCount).height / 2 + GRID_SIZE)
   ];
 }
 
@@ -78,8 +96,6 @@ export function parseLogicGateSymbol(symbol: string): {
   };
 }
 
-function logicGateTerminalClass(inputCount: LogicGateInputCount): TerminalClass {
-  if (inputCount === 2) return "threeTerminal";
-  if (inputCount === 3) return "fourTerminal";
-  return "fiveTerminal";
+export function logicGateTerminalClass(inputCount: LogicGateInputCount): TerminalClass {
+  return inputCount === 2 ? "fiveTerminal" : "dynamic";
 }

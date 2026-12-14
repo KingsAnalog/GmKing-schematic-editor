@@ -1,4 +1,4 @@
-import { line, path, polarityMark, SYMBOL_STROKE_WIDTH, twoTerminalSourceShell } from "./symbolPrimitives";
+import { circlePath, line, path, polarityMark, SYMBOL_STROKE_WIDTH, twoTerminalSourceShell } from "./symbolPrimitives";
 import type { SymbolContentLayout } from "../symbolContentModel";
 
 export function voltageSourceSymbol(width: number, height: number) {
@@ -181,6 +181,61 @@ export function controlledSourceSymbol(width: number, height: number) {
   const cx = width / 2;
   const cy = height / 2;
   return `M ${cx} 6 L ${width - 14} ${cy} L ${cx} ${height - 6} L 14 ${cy} Z`;
+}
+
+function verticalLeads(cx: number, cy: number, radius: number) {
+  return path([line(cx, cy - 40, cx, cy - radius), line(cx, cy + radius, cx, cy + 40)]);
+}
+
+export function controlledSourceOutputSymbol(width: number, height: number, current: boolean) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = sourceShellPathRadius();
+  const diamond = ["M", cx, cy - radius, "L", cx + radius, cy, "L", cx, cy + radius, "L", cx - radius, cy, "Z"].join(" ");
+  const marks = current ? line(cx, cy - 11, cx, cy + 1)
+    : path([polarityMark("plus", cx, cy - 6, 6), polarityMark("minus", cx, cy + 6, 6)]);
+  return path([verticalLeads(cx, cy, radius), diamond, marks]);
+}
+
+export function controlledCurrentMarker(width: number, height: number) {
+  const cx = width / 2;
+  const cy = height / 2;
+  return ["M", cx, cy + 11, "L", cx - 6, cy - 3, "L", cx + 6, cy - 3, "Z"].join(" ");
+}
+
+export function voltageProbePolaritySymbol(width: number, height: number, pinDistance = 40) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const compact = pinDistance < 40;
+  return path([
+    polarityMark("plus", cx, cy - pinDistance + (compact ? 13 : 16)),
+    polarityMark("minus", cx, cy + pinDistance - (compact ? 8 : 10))
+  ]);
+}
+
+export function voltageProbeSymbol(width: number, height: number, horizontal = false) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = sourceShellPathRadius();
+  const letter = ["M", cx - 6, cy - 7, "L", cx, cy + 7, "L", cx + 6, cy - 7].join(" ");
+  const leads = horizontal
+    ? path([line(cx - 40, cy, cx - radius, cy), line(cx + radius, cy, cx + 40, cy)])
+    : verticalLeads(cx, cy, radius);
+  return path([leads, circlePath(cx, cy, radius), letter]);
+}
+
+export function currentProbeArrowLeads(width: number, height: number, differential = false) {
+  const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
+  return path((differential ? [cy - 20, cy + 20] : [cy]).flatMap(y => [
+    line(leftPin, y, cx, y), line(cx, y, rightPin, y)
+  ]));
+}
+
+export function currentProbeArrowMarker(width: number, height: number, differential = false) {
+  const { cx, cy } = twoTerminalGeometry(width, height);
+  const arrow = (y: number, direction: number) =>
+    ["M", cx + 8 * direction, y, "L", cx - 7 * direction, y - 6, "L", cx - 7 * direction, y + 6, "Z"].join(" ");
+  return differential ? path([arrow(cy - 20, 1), arrow(cy + 20, -1)]) : arrow(cy, 1);
 }
 
 function twoTerminalGeometry(width: number, height: number) {

@@ -1,8 +1,10 @@
+import { SWITCH_PARAMETERS } from "./switchModel";
+import { COMPLEX_PASSIVE_VALUE_KEYS } from "./complexPassiveModel";
 import { NOTE_ANCHORS } from "./types";
 import { NOTE_ANCHOR_LABELS } from "./notes/noteDialog";
 import { domUi, markupUi, type UiBuilder } from "./schematicUiElements";
 import { message, parameterMessage } from "./schematicI18n";
-import { MAX_NETLIST_MODEL_LENGTH } from "./netlist/profiles";
+import { DIODE_INSTANCE_PARAMETERS, MAX_NETLIST_MODEL_LENGTH } from "./netlist/profiles";
 import { DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
 import { FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS } from "./functionBlockModel";
 import { DEFAULT_COMPONENT_COLOR } from "./componentPropertyModel";
@@ -325,12 +327,44 @@ function componentProperties<T extends object>(el: UiBuilder<T>["el"]) {
           el("span", { class: "property-value-unit", "data-property-value-unit": true, hidden: true })
         )
       ),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "complex", hidden: true },
+        ...COMPLEX_PASSIVE_VALUE_KEYS.map(key => el("label", { class: "property-row" },
+          el("span", { "data-complex-label": true }),
+          el("span", { class: "property-value-control" },
+            el("input", { type: "text", spellcheck: "false", autocomplete: "off", maxlength: 256,
+              "data-property-instance-param": key }),
+            el("span", { "data-complex-unit": true })
+          )
+        ))
+      ),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "switch", hidden: true },
+        ...SWITCH_PARAMETERS.map(({ key, label, unit, defaultValue }) =>
+          instanceParamRow(el, key, message("parameter." + key, label + " (" + unit + ")"), defaultValue))
+      ),
       deviceModelRow(el, "transistor"),
-      el("div", { class: "property-mos-params", "data-property-mos-params": true, hidden: true },
-        mosParamRow(el, "w", "W", "1u"),
-        mosParamRow(el, "l", "L", "0.15u"),
-        mosParamRow(el, "m", "M", "1"),
-        mosParamRow(el, "nf", "NF", "1")
+      el("div", { class: "property-instance-params", "data-property-mos-params": true, "data-property-instance-params": "mos", hidden: true },
+        instanceParamRow(el, "mos:w", "W", "1u"),
+        instanceParamRow(el, "mos:l", "L", "0.15u"),
+        instanceParamRow(el, "mos:m", "M", "1"),
+        instanceParamRow(el, "mos:nf", "NF", "1")
+      ),
+      el("div", { class: "property-row", "data-control-probe-row": true, hidden: true },
+        el("span", { "data-control-probe-label": true }),
+        el("span", { class: "property-value-control" },
+          el("input", { type: "text", maxlength: MAX_NETLIST_MODEL_LENGTH, spellcheck: "false", autocomplete: "off",
+            "data-control-probe-input": true }),
+          el("button", { type: "button", "data-control-probe-pick": true }, message("ui.pick", "Pick"))
+        )
+      ),
+      deviceModelRow(el, "diode"),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "diode", hidden: true },
+        instanceParamRow(el, "diode:w", "W", DIODE_INSTANCE_PARAMETERS.w),
+        instanceParamRow(el, "diode:l", "L", DIODE_INSTANCE_PARAMETERS.l),
+        el("label", { class: "property-row" },
+          el("span", {}, message("parameter.diodeArea", "Area")),
+          el("input", { type: "text", readonly: true, "data-property-diode-area": true })
+        ),
+        instanceParamRow(el, "diode:m", "M", DIODE_INSTANCE_PARAMETERS.m)
       ),
       el("div", { class: "property-vsource-fields", "data-property-vsource-fields": true, hidden: true }),
       el("div", { class: "property-row", "data-property-gain-polarity-row": true, hidden: true },
@@ -379,10 +413,7 @@ function componentProperties<T extends object>(el: UiBuilder<T>["el"]) {
             "data-property-inductor-tap": true
           },
             el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "none" }, message("ui.none", "None")),
-            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "top" }, message("ui.top", "Top")),
-            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "bottom" },
-              message("ui.bot", "Bot")
-            )
+            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "top" }, message("ui.top", "Top"))
           )
         ),
         el("div", { class: "property-coupling-list", "data-property-inductor-coupling-list": true }),
@@ -506,7 +537,7 @@ function componentPropertyGroup<T extends object>(el: UiBuilder<T>["el"], group:
   );
 }
 
-function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "passive" | "transistor") {
+function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "passive" | "transistor" | "diode") {
   const caption = message("parameter.deviceModel", "Device model");
   return el("div", { class: "property-row property-device-model", "data-property-device-model": section, hidden: true },
     el("span", {}, caption),
@@ -518,21 +549,24 @@ function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "pass
   );
 }
 
-function mosParamRow<T extends object>(
+function instanceParamRow<T extends object>(
   el: UiBuilder<T>["el"],
-  param: "w" | "l" | "m" | "nf",
-  label: string,
+  key: string,
+  label: string | ReturnType<typeof message>,
   placeholder: string
 ) {
-  return el("label", { class: "property-row", "data-property-mos-param-row": true },
+  const mosParameter = key.startsWith("mos:") ? key.slice(4) : undefined;
+  return el("label", { class: "property-row", "data-property-mos-param-row": !!mosParameter },
     el("span", {}, label),
     el("input", {
       type: "text",
       spellcheck: "false",
       autocomplete: "off",
       placeholder,
-      "data-property-mos-param": param,
-      "aria-label": `MOS ${label}`
+      maxlength: 256,
+      "data-property-instance-param": key,
+      "data-property-mos-param": mosParameter,
+      "aria-label": mosParameter ? `MOS ${label}` : label
     })
   );
 }
@@ -544,45 +578,50 @@ function couplingProperties<T extends object>(el: UiBuilder<T>["el"]) {
       el("strong", { "data-property-coupling-pair": true })
     ),
     el("div", { "data-property-coupling-existing-fields": true, hidden: true },
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.parameter", "Parameter")),
+      el("div", { class: "property-row" },
+        el("span", {}, message("ui.color", "Color")),
+        propertyColorControl(el, "coupling")
+      ),
+      el("div", { class: "property-divider", "aria-hidden": "true" }),
+      el("div", { class: "property-row" },
+        el("span", {}, message("ui.label", "Label")),
+        el("div", { class: "property-segmented", role: "group",
+          "aria-label": message("ui.label", "Label"), "data-property-coupling-show-label": true })
+      ),
+      el("div", { class: "property-row" },
+        el("span", {}, message("ui.couplingLabel", "Coupling label")),
+        el("div", { class: "property-segmented", role: "group",
+          "aria-label": message("ui.couplingLabel", "Coupling label"), "data-property-coupling-label-mode": true })
+      ),
+      el("label", { class: "property-row", "data-property-coupling-coefficient-row": true },
+        el("span", {}, "K"),
         el("span", { class: "property-inline-action" },
           el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-coupling-coefficient": true }),
           el("button", { type: "button", "data-property-coupling-auto": true }, message("ui.auto", "Auto"))
         )
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.showLabel", "Show label")),
-        el("input", { class: "property-toggle", type: "checkbox", "data-property-coupling-show-label": true })
-      ),
-      el("div", { class: "property-row" },
-        el("span", {}, message("ui.label", "Label")),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.couplingLabel", "Coupling label"),
-          "data-property-coupling-label-mode": true
-        })
+      el("div", { class: "property-row", "data-property-coupling-turns-row": true, hidden: true },
+        el("span", {}, message("ui.turnsRatio", "Turns ratio")),
+        el("span", { class: "property-inline-action" },
+          el("input", { type: "number", step: "any", "aria-label": message("ui.firstWindingTurns", "First winding turns"),
+            "data-property-coupling-turns": "0" }),
+          el("span", { "aria-hidden": "true" }, ":"),
+          el("input", { type: "number", step: "any", "aria-label": message("ui.secondWindingTurns", "Second winding turns"),
+            "data-property-coupling-turns": "1" })
+        )
       ),
       el("div", { class: "property-row" },
         el("span", {}, message("ui.arc", "Arc")),
         el("span", { class: "property-inline-toggle-action" },
-          el("input", {
-            class: "property-toggle",
-            type: "checkbox",
-            "aria-label": message("ui.showCouplingArc", "Show coupling arc"),
-            "data-property-coupling-show-arc": true
-          }),
+          el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showCouplingArc", "Show coupling arc"),
+            "data-property-coupling-show-arc": true }),
           el("button", { type: "button", "data-property-coupling-flip": true }, message("ui.flipArc", "Flip arc"))
         )
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.core", "Core")),
-        el("input", { class: "property-toggle", type: "checkbox", "data-property-coupling-show-core": true })
-      ),
       el("div", { class: "property-row" },
-        el("span", {}, message("ui.color", "Color")),
-        propertyColorControl(el, "coupling")
+        el("span", {}, message("ui.core", "Core")),
+        el("div", { class: "property-segmented", role: "group",
+          "aria-label": message("ui.core", "Core"), "data-property-coupling-show-core": true })
       )
     ),
     el("button", { type: "button", class: "property-primary-command", "data-property-coupling-create": true, hidden: true },

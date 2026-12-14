@@ -8,7 +8,8 @@ export function buildProjectNetlist(project: SchematicProject): NetlistDesign {
     const design = buildStructuralNetlist(documentFromContent(sheet.content), { hierarchy: true, globalNets: project.globalNets });
     return { ...design, name: sheet.name, diagnostics: design.diagnostics.map(item => ({ ...item, sheetId: sheet.id })) };
   });
-  return { name: project.name, sheets, globalNets: [...project.globalNets],
-    ports: sheets.find(sheet => sheet.name === project.sheets.find(item => item.id === project.topSheetId)?.name)?.ports ?? [],
+  const topSheetName = project.sheets.find(sheet => sheet.id === project.topSheetId)?.name;
+  return { name: project.name, sheets, topSheetName, globalNets: [...project.globalNets],
+    ports: sheets.find(sheet => sheet.name === topSheetName)?.ports ?? [],
     parameters: [], instances: sheets.flatMap(sheet => sheet.instances), diagnostics: sheets.flatMap(sheet => sheet.diagnostics) };
 }

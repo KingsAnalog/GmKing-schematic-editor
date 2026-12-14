@@ -42,7 +42,7 @@ describe("schematic templates", () => {
     const doc = templateFragment("flipped_amp_diff");
 
     expect(doc.components.map((item) => item.ref)).toEqual(["Ad1", "C1", "C2", "S1", "S2"]);
-    expect(doc.wires).toHaveLength(12);
+    expect(doc.wires).toHaveLength(10);
     expect(new Set([pinNet(doc, "Ad1", "inp"), pinNet(doc, "Ad1", "inn"),
       pinNet(doc, "Ad1", "outp"), pinNet(doc, "Ad1", "outn")]).size).toBe(4);
     expect(pinNet(doc, "Ad1", "inp")).toBe(pinNet(doc, "C1", "p"));

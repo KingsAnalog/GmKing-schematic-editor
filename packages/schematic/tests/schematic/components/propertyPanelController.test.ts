@@ -245,6 +245,8 @@ function normalizePanelInput(input: any): SchematicPropertyPanelInput {
               value: aggregate(input.component.filterKind.value)
             }
           : undefined,
+        switchControlPosition: input.component.switchControlPosition === undefined
+          ? undefined : aggregate(input.component.switchControlPosition),
         pinSettings: input.component.pinSettings?.map((pin: any) => ({
           ...pin,
           visible: aggregate(pin.visible),
@@ -1297,14 +1299,14 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.wireDigitalLabelRow.hidden).toBe(true);
   });
 
-  it("syncs and dispatches per-pin visibility, role, and sign controls", () => {
+  it("syncs and dispatches per-pin toggles, adder roles and switch control position", () => {
     const visibilityChanges: Array<[string, boolean]> = [];
     const modeChanges: Array<[string, string]> = [];
-    const symbolChanges: Array<[string, boolean]> = [];
+    const positions: string[] = [];
     const fixture = createPropertyPanelFixture({
       onComponentPinVisibilityChange: (pinId, visible) => visibilityChanges.push([pinId, visible]),
       onComponentPinModeChange: (pinId, mode) => modeChanges.push([pinId, mode]),
-      onComponentPinSymbolVisibilityChange: (pinId, visible) => symbolChanges.push([pinId, visible])
+      onSwitchControlPositionChange: position => positions.push(position)
     });
     fixture.controller.bind();
     fixture.controller.sync({
@@ -1325,39 +1327,33 @@ describe("SchematicPropertyPanelController", () => {
     });
 
     expect(fixture.pinVisibilityRow.hidden).toBe(false);
-    const visibilityInputs = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-visibility-id]");
-    expect(visibilityInputs.map((input) => [input.dataset.propertyPinVisibilityId, input.checked])).toEqual([
-      ["left", true],
-      ["top", false]
-    ]);
+    expect(fixture.pinVisibilityRow.children.map(row => row.children[0].textContent))
+      .toEqual(["Left pin", "Left role", "Top pin", "Top role"]);
+    const visibilityButtons = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-visible-value]");
+    expect(visibilityButtons.filter(button => button.ariaPressed === "true").map(button =>
+      [button.dataset.propertyPinId, button.textContent]
+    )).toEqual([["left", "On"], ["top", "Off"]]);
     const modeButtons = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-mode-value]");
     expect(modeButtons.filter((button) => button.classList.contains("is-selected")).map((button) => [
-      button.dataset.propertyPinModeId,
+      button.dataset.propertyPinId,
       button.dataset.propertyPinModeValue
     ])).toEqual([["left", "positive"], ["top", "output"]]);
-    const symbolInputs = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-symbol-visibility-id]");
-    expect(symbolInputs.map((input) => [input.dataset.propertyPinSymbolVisibilityId, input.checked, input.disabled])).toEqual([
-      ["left", true, false],
-      ["top", true, true]
-    ]);
-
-    visibilityInputs[1].checked = true;
-    fixture.root.dispatchEvent(new FakeEvent("change", visibilityInputs[1]));
+    expect(modeButtons.filter(button => button.disabled).map(button => button.dataset.propertyPinModeValue))
+      .toEqual(["positive", "negative"]);
+    fixture.root.dispatchEvent(new FakeEvent("click", visibilityButtons[3]));
     const leftNegativeButton = modeButtons.find((button) =>
-      button.dataset.propertyPinModeId === "left" && button.dataset.propertyPinModeValue === "negative"
+      button.dataset.propertyPinId === "left" && button.dataset.propertyPinModeValue === "negative"
     )!;
     fixture.root.dispatchEvent(new FakeEvent("click", leftNegativeButton));
-    symbolInputs[0].checked = false;
-    fixture.root.dispatchEvent(new FakeEvent("change", symbolInputs[0]));
     expect(visibilityChanges).toEqual([["top", true]]);
     expect(modeChanges).toEqual([["left", "negative"]]);
-    expect(symbolChanges).toEqual([["left", false]]);
 
     fixture.controller.sync({
       hasSelection: true,
       component: {
         ...cellInput("switch"),
         ref: "S1",
+        switchControlPosition: "top",
         showValue: false,
         valueLabel: "Value",
         value: "",
@@ -1368,9 +1364,41 @@ describe("SchematicPropertyPanelController", () => {
         ]
       }
     });
-    expect(fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-visibility-id]")).toHaveLength(1);
+    expect(fixture.pinVisibilityRow.querySelectorAll('input')).toHaveLength(0);
+    const ctrlButtons = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-visible-value]");
+    expect(ctrlButtons.map(button => [button.textContent, button.ariaPressed]))
+      .toEqual([["Off", "true"], ["On", "false"]]);
+    fixture.root.dispatchEvent(new FakeEvent("click", ctrlButtons[1]));
+    expect(visibilityChanges).toEqual([["top", true], ["ctrl", true]]);
+    const sideButtons = fixture.pinVisibilityRow.querySelectorAll("[data-property-switch-control-position]");
+    expect(sideButtons.map(button => [button.textContent, button.ariaPressed]))
+      .toEqual([["Above", "true"], ["Below", "false"]]);
+    fixture.root.dispatchEvent(new FakeEvent("click", sideButtons[1]));
+    expect(positions).toEqual(["bottom"]);
     expect(fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-mode-value]")).toHaveLength(0);
-    expect(fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-symbol-visibility-id]")).toHaveLength(0);
+    expect(fixture.pinVisibilityRow.querySelectorAll('input')).toHaveLength(0);
+
+    fixture.controller.sync({
+      hasSelection: true,
+      component: {
+        ...cellInput("opAmp"),
+        ref: "Aop1",
+        showValue: false,
+        valueLabel: "Gain",
+        value: "",
+        valuePlaceholder: "",
+        variants: [],
+        pinSettings: [
+          { id: "vdd", label: "VDD", visible: true, modeEditable: false },
+          { id: "vss", label: "VSS", visible: false, modeEditable: false }
+        ]
+      }
+    });
+    expect(fixture.pinVisibilityRow.children.map(row => row.children[0].textContent)).toEqual(["VDD pin", "VSS pin"]);
+    const supplyButtons = fixture.pinVisibilityRow.querySelectorAll("[data-property-pin-visible-value]");
+    expect(supplyButtons.map(button => button.ariaPressed)).toEqual(["false", "true", "true", "false"]);
+    fixture.root.dispatchEvent(new FakeEvent("click", supplyButtons[3]));
+    expect(visibilityChanges.at(-1)).toEqual(["vss", true]);
 
     fixture.controller.sync({
       hasSelection: true,
@@ -1941,9 +1969,9 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.inductorLayoutRow.hidden).toBe(false);
     expect(fixture.inductorLayoutSelect.value).toBe("double");
     expect(fixture.inductorLayoutSelect.children.map(option => option.textContent)).toEqual(["single turn", "double turn"]);
-    expect(fixture.inductorTapControl.children.map(button => button.textContent)).toEqual(["None", "Top", "Bot"]);
+    expect(fixture.inductorTapControl.children.map(button => button.textContent)).toEqual(["None", "Top"]);
     expect(fixture.inductorTapControl.children.map((button) => button.ariaPressed))
-      .toEqual(["false", "true", "false"]);
+      .toEqual(["false", "true"]);
     expect(fixture.inductorDotControl.children.map((button) => button.ariaPressed))
       .toEqual(["false", "true", "false"]);
     expect(fixture.inductorCouplingList.children[0].children[1].textContent).toBe("L2");
@@ -1951,14 +1979,14 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.inductorAddCouplingButton.ariaPressed).toBe("true");
     expect(fixture.inductorAddCouplingButton.classList.contains("is-active")).toBe(true);
 
-    fixture.root.dispatchEvent(new FakeEvent("click", fixture.inductorTapControl.children[2]));
+    fixture.root.dispatchEvent(new FakeEvent("click", fixture.inductorTapControl.children[0]));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.inductorDotControl.children[2]));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.inductorCouplingList.children[0].children[2]));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.inductorAddCouplingButton));
     fixture.inductorLayoutSelect.value = "single";
     fixture.root.dispatchEvent(new FakeEvent("change", fixture.inductorLayoutSelect));
     expect(calls).toEqual([
-      ["tap", "bottom"],
+      ["tap", "none"],
       ["dot", "n"],
       ["select", "K12"],
       ["add"],
@@ -2019,7 +2047,7 @@ describe("SchematicPropertyPanelController", () => {
         coefficientAuto: true,
         labelMode: "coefficient",
         showLabel: true,
-        ratioAvailable: true,
+        turnsRatio: [2, 1],
         showArc: true,
         showCore: false,
         arcFlipped: false,
@@ -2034,21 +2062,19 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.couplingCoefficientInput.value).toBe("k12");
     expect(fixture.couplingLabelModeControl.children.map((button) => button.ariaPressed))
       .toEqual(["true", "false"]);
-    expect(fixture.couplingShowLabelInput.checked).toBe(true);
+    expect(fixture.couplingShowLabelInput.children.map(button => button.ariaPressed)).toEqual(["true", "false"]);
     expect(fixture.couplingShowArcInput.checked).toBe(true);
-    expect(fixture.couplingShowCoreInput.checked).toBe(false);
+    expect(fixture.couplingShowCoreInput.children.map(button => button.ariaPressed)).toEqual(["false", "true"]);
     expect(fixture.couplingDefaultColorSwatch.ariaPressed).toBe("true");
 
     fixture.couplingCoefficientInput.value = "kCustom";
     fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingCoefficientInput));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.root.querySelector("[data-property-coupling-auto]")!));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingLabelModeControl.children[1]));
-    fixture.couplingShowLabelInput.checked = false;
-    fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingShowLabelInput));
+    fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingShowLabelInput.children[1]));
     fixture.couplingShowArcInput.checked = false;
     fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingShowArcInput));
-    fixture.couplingShowCoreInput.checked = true;
-    fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingShowCoreInput));
+    fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingShowCoreInput.children[0]));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.root.querySelector("[data-property-coupling-flip]")!));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingBlueColorSwatch));
 
@@ -2120,7 +2146,7 @@ describe("SchematicPropertyPanelController", () => {
         coefficient: "k12",
         coefficientAuto: true,
         labelMode: "coefficient",
-        ratioAvailable: true,
+        turnsRatio: [2, 1],
         showArc: true,
         showCore: false,
         arcFlipped: false

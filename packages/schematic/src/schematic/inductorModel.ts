@@ -56,15 +56,15 @@ export function planarInductorPins(tap: InductorTap = "none"): PinDef[] {
   return [
     { id: "p", label: "+", role: "p", ...boxedComponentPinPoint(PLANAR_INDUCTOR_SIZE, "bottom", -20 * PLANAR_INDUCTOR_SCALE) },
     { id: "n", label: "-", role: "n", ...boxedComponentPinPoint(PLANAR_INDUCTOR_SIZE, "bottom", 20 * PLANAR_INDUCTOR_SCALE) },
-    ...(tap === "none" ? [] : [{ id: "ct", label: "CT", role: "io" as const, x: 0, y: (tap === "top" ? 10 : 60) * PLANAR_INDUCTOR_SCALE }])
+    ...(tap === "none" ? [] : [{ id: "ct", label: "CT", role: "io" as const, x: 0, y: 10 * PLANAR_INDUCTOR_SCALE }])
   ];
 }
 
 export type InductorDotTerminal = "none" | "p" | "n";
-export type InductorTap = "none" | "top" | "bottom";
+export type InductorTap = "none" | "top";
 
 const DOT_TERMINALS = new Set<InductorDotTerminal>(["none", "p", "n"]);
-const TAP_POSITIONS = new Set<InductorTap>(["none", "top", "bottom"]);
+const TAP_POSITIONS = new Set<InductorTap>(["none", "top"]);
 
 export function isInductor(instance: ComponentInstance) {
   return instance.type === "inductor";
@@ -105,7 +105,7 @@ export function setInductorTap(instance: ComponentInstance, tap: InductorTap) {
   return true;
 }
 
-export function tappedInductorPins(tap: Exclude<InductorTap, "none">): PinDef[] {
+export function tappedInductorPins(): PinDef[] {
   return [
     { id: "p", label: "+", role: "p", x: -40, y: 0 },
     { id: "n", label: "-", role: "n", x: 40, y: 0 },
@@ -114,7 +114,7 @@ export function tappedInductorPins(tap: Exclude<InductorTap, "none">): PinDef[] 
       label: "CT",
       role: "io",
       x: 0,
-      y: tap === "top" ? -20 : 20
+      y: -20
     }
   ];
 }

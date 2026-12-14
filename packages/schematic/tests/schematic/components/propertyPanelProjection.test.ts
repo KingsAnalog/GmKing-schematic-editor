@@ -518,7 +518,9 @@ describe("schematic property panel projection", () => {
       modeEditable: pin.modeEditable
     }))).toEqual([
       { id: "q", visible: uniform(true), modeEditable: false },
-      { id: "qbar", visible: uniform(true), modeEditable: false }
+      { id: "qbar", visible: uniform(true), modeEditable: false },
+      { id: "vdd", visible: uniform(false), modeEditable: false },
+      { id: "gnd", visible: uniform(false), modeEditable: false }
     ]);
 
     const second = fixtureComponent("dff", "X3", 320, 80);

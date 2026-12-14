@@ -1,9 +1,11 @@
+import { amplifierFields, amplifierValueKey, isBehavioralAmplifier } from "./amplifierModel";
+import { switchControlPosition } from "./switchModel";
 import { shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { DEFAULT_NOTE_ANCHOR } from "./notes/noteGeometry";
 import { COMPONENT_SCALES, componentScale, supportsComponentScale } from "./componentScaleModel";
 import { componentSupportsProperty } from "./componentValueSchema";
 import { noteBackgroundColor, noteFillStyle, noteTextColor } from "./notes/noteAppearance";
-import { VOLTAGE_SOURCE_TYPES, voltageSourceType, voltageSourceFields, voltageSourceFieldValue, voltageSourcePairCount } from "./voltageSourceModel";
+import { SINE_MODE_KEY, VOLTAGE_SOURCE_TYPES, voltageSourceType, voltageSourceFields, voltageSourceFieldValue, voltageSourcePairCount } from "./voltageSourceModel";
 import {
   getComponentDef,
   getComponentVariants,
@@ -86,7 +88,7 @@ import {
   couplingPartnerId,
   findInductorCoupling,
   inductorCouplingCustomColor,
-  inductorCouplingRatio,
+  inductorCouplingTurns,
   inductorCouplingsFor
 } from "./inductorCouplingModel";
 import { inductorDotTerminal, inductorTap, isPlanarInductor, inductorLayout, inductorSymbolStyle } from "./inductorModel";
@@ -349,6 +351,7 @@ function buildComponentInput(
     ) {
       input.variantInSymbolGroup = input.timeDomain !== undefined || components.every(({ type }) =>
         type === "resistor" || type === "capacitor" || type === "inductor" || type === "inverter"
+          || type === "iprobe" || type === "diffIProbe" || type === "voltageProbe"
       );
       input.variants = {
         label: components.every((component) => isLogicGateType(component.type))
@@ -422,11 +425,22 @@ function buildComponentInput(
     delete input.value;
     if (sourceTypes.state === "uniform") {
       const pairs = aggregateValues(components.map(voltageSourcePairCount));
-      input.sourceFields = voltageSourceFields(sourceTypes.value, pairs.state === "uniform" ? pairs.value : 0)
+      const sineMode = components.every(component => voltageSourceFieldValue(component, SINE_MODE_KEY) === "dual") ? "dual" : "single";
+      input.sourceFields = voltageSourceFields(sourceTypes.value, pairs.state === "uniform" ? pairs.value : 0, sineMode)
         .map(field => ({ ...field, value: aggregateValues(components.map(component => voltageSourceFieldValue(component, field.key))) }));
     }
   }
 
+  if (isBehavioralAmplifier(first.type) && components.every(component => component.type === first.type)) {
+    input.sourceFields = amplifierFields(first.type, true).map(({ field, label, unit }) => {
+      const key = amplifierValueKey(field);
+      return { key, label, unit, value: aggregateValues(components.map(component => component.values[key] ?? "")) };
+    });
+  }
+
+  if (components.every(component => component.type === "switch")) {
+    input.switchControlPosition = aggregateValues(components.map(switchControlPosition));
+  }
   const pinSettings = commonPinSettings(components, definitions);
   if (pinSettings.length > 0) input.pinSettings = pinSettings;
   return input;
@@ -447,7 +461,7 @@ function buildInductorCouplingInput(
     coefficientAuto: coupling.coefficientAuto,
     labelMode: coupling.labelMode,
     showLabel: coupling.showLabel,
-    ratioAvailable: inductorCouplingRatio(document, coupling) !== null,
+    turnsRatio: inductorCouplingTurns(document, coupling),
     showArc: coupling.showArc,
     showCore: coupling.showCore,
     arcFlipped: coupling.arcFlipped,

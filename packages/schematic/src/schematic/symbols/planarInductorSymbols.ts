@@ -30,7 +30,7 @@ export function planarInductorLeads(width: number, height: number) {
 export function planarInductorTap(width: number, height: number, tap: InductorTap, layout: InductorLayout = "double") {
   if (tap === "none") return "";
   const { x, y } = geometry(width, height);
-  return line(x(0), y(layout === "single" ? -37 : 25), x(0), y(tap === "top" ? 10 : 60));
+  return line(x(0), y(layout === "single" ? -37 : 25), x(0), y(10));
 }
 
 export function planarInductorDot(width: number, height: number, terminal: InductorDotTerminal) {

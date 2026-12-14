@@ -1,3 +1,4 @@
+import { CONTROL_PROBE_KEY } from "../../../src/schematic/controlledSourceModel";
 import nerdamer from "nerdamer/all";
 import { describe, expect, it } from "vitest";
 import { analyzeClosedLoop, analyzeSchematic } from "../../../src/schematic/analysis/analysis";
@@ -21,7 +22,7 @@ function fig32(options: { passiveLoad?: boolean; bypass?: boolean; unloadedForwa
     components.push(part);
     for (const { id } of def.pins) {
       const start = componentPinPoint(part, id);
-      const point = { ...start, x: start.x + 20 * Math.sign(start.x - part.x), y: start.y + (start.x === part.x ? 20 : 0) };
+      const point = { ...start, x: start.x + 20 * Math.sign(start.x - part.x), y: start.y + (start.x === part.x ? 20 * Math.sign(start.y - part.y) : 0) };
       const wireId = ref + "-" + id;
       wires.push({ id: wireId, points: [start, point], routeMode: "orthogonal" });
       netLabels.push({ id: "label-" + wireId, name: nodes[id], attachment: { wireId, point } });
@@ -31,7 +32,9 @@ function fig32(options: { passiveLoad?: boolean; bypass?: boolean; unloadedForwa
   branch("voltageSource", "V1", { p: "VIN", n: "0" }, "1");
   branch("resistor", "RIN", { p: "VIN", n: "CTRL" }, options.passiveLoad ? "RIN" : "ZS");
   branch("resistor", "RF", { p: "CTRL", n: output }, options.passiveLoad ? "RF" : "ZF");
-  branch("vccs", "G1", { cp: "CTRL", cn: "0", p: "ACTIVE", n: "0" }, "GM");
+  branch("voltageProbe", "VP1", { p: "CTRL", n: "0" });
+  branch("vccs", "G1", { p: "ACTIVE", n: "0" }, "GM");
+  components.at(-1)!.values[CONTROL_PROBE_KEY] = "VP1";
   branch("resistor", "RL", { p: output, n: "0" }, options.passiveLoad ? "RL" : "ZL");
   if (options.passiveLoad) {
     branch("resistor", "RO1", { p: output, n: "0" }, "RO");

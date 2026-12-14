@@ -1,9 +1,14 @@
 import { pointOnSegment } from "./geometry";
-import type { Point, SchematicDisplaySettings, Wire } from "./types";
+import type { ComponentType, Point, SchematicDisplaySettings, Wire } from "./types";
 import { wireStrokeWidth } from "./wire/wireDecoration";
 
 export function lineEndAttrs(ends: SchematicDisplaySettings["lineEnds"] = "round") {
   return { strokeLinecap: ends, strokeLinejoin: ends === "square" ? "miter" : "round" };
+}
+
+export function accentLineEndAttrs(type: ComponentType, ends: SchematicDisplaySettings["lineEnds"]) {
+  if (type === "comparator" || type === "diffComparator") return lineEndAttrs(ends);
+  return { strokeLinecap: type === "slicer" ? "round" : "butt" };
 }
 
 export function junctionRadius(size: SchematicDisplaySettings["junctionSize"] = "medium", width = 2) {

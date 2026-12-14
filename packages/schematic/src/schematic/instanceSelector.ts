@@ -7,6 +7,7 @@ import { resolveComponentVisualModel } from "./componentVisualModel";
 import { isLibraryShapeType } from "./libraryShapeStyleModel";
 import { RECTANGLE_WIDTH_VALUE_KEY } from "./rectangleComponentModel";
 import { renderComponentSvg } from "./componentSvgRenderer";
+import { voltageProbeSymbol } from "./symbols/sourceSymbols";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { renderSymbolContentSvg } from "./symbolContentView";
 import { clamp, escapeAttribute, escapeHtml } from "./uiUtils";
@@ -759,15 +760,20 @@ export function paletteSymbolPreview(type: ComponentType) {
   const def = model.def;
   const symbolContent = renderSymbolContentSvg(model.symbolContentLayout);
   const previewPadding = isLibraryShapeType(type) ? Math.max(4, model.symbolStrokeWidth) : 0;
-  const bounds = type === "gm" ? componentSymbolBounds(def) : null;
+  const differential = type === "diffAmp" || type === "diffOta" || type === "diffComparator";
+  const bounds = differential || type === "gm" || type === "analogBuffer" || type === "amp" ? componentSymbolBounds(def) : null;
   const left = Math.min(-previewPadding, bounds?.x ?? 0);
   const top = Math.min(-previewPadding, bounds?.y ?? 0);
   const right = Math.max(def.size.width + previewPadding, bounds ? bounds.x + bounds.width : 0);
   const bottom = Math.max(def.size.height + previewPadding, bounds ? bounds.y + bounds.height : 0);
-  const viewBox = `${left} ${top} ${right - left} ${bottom - top}`;
+  const horizontalProbe = type === "voltageProbe";
+  const viewBox = horizontalProbe ? `0 0 ${def.size.height} ${def.size.width}`
+    : differential && bounds ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`
+    : `${left} ${top} ${right - left} ${bottom - top}`;
+  const body = horizontalProbe ? voltageProbeSymbol(def.size.height, def.size.width, true) : model.path;
   return `
     <svg class="palette-symbol-preview" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-      ${model.path ? `<path d="${escapeAttribute(model.path)}" fill="none" stroke="currentColor" stroke-width="${model.symbolStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
+      ${body ? `<path d="${escapeAttribute(body)}" fill="none" stroke="currentColor" stroke-width="${model.symbolStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
       ${model.accentPath ? `<path d="${escapeAttribute(model.accentPath)}" fill="none" stroke="currentColor" stroke-width="${model.accentStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
       ${model.pinMarksPath ? `<path d="${escapeAttribute(model.pinMarksPath)}" fill="none" stroke="currentColor" stroke-width="${SYMBOL_STROKE_WIDTH}" stroke-linecap="square" stroke-linejoin="miter"></path>` : ""}
       ${model.markerPath ? `<path d="${escapeAttribute(model.markerPath)}" fill="currentColor" stroke="none"></path>` : ""}

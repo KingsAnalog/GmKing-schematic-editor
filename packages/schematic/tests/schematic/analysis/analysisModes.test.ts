@@ -1,3 +1,4 @@
+import { CONTROL_PROBE_KEY } from "../../../src/schematic/controlledSourceModel";
 import { readFileSync } from "node:fs";
 import nerdamer from "nerdamer/all";
 import { describe, expect, it } from "vitest";
@@ -25,21 +26,22 @@ function expectExact(actual: string, expected: string) {
   expect(nerdamer("expand((" + a.numerator + ")*(" + e.denominator + ")-(" + e.numerator + ")*(" + a.denominator + "))").toString()).toBe("0");
 }
 
-type PlaceBranch = (type: ComponentType, ref: string, nets: Record<string, string>, value?: string) => void;
+type PlaceBranch = (type: ComponentType, ref: string, nets: Record<string, string>, value?: string, probe?: string) => void;
 
 function labeledCircuit(build: (place: PlaceBranch) => void) {
   const components: ComponentInstance[] = [];
   const wires: Wire[] = [];
   const netLabels: NetLabel[] = [];
-  const place: PlaceBranch = (type, ref, nets, value) => {
+  const place: PlaceBranch = (type, ref, nets, value, probe) => {
     const i = components.length;
     const part = component(type, ref, 220 * (i % 4 + 1), 200 * Math.floor(i / 4 + 1));
     const { valueKey } = resolveComponentDef(part);
     if (valueKey && value !== undefined) part.values[valueKey] = value;
+    if (probe) part.values[CONTROL_PROBE_KEY] = probe;
     components.push(part);
     for (const { id } of resolveComponentDef(part).pins) {
       const start = componentPinPoint(part, id);
-      const point = { x: start.x + 20 * Math.sign(start.x - part.x), y: start.y + (start.x === part.x ? 20 : 0) };
+      const point = { x: start.x + 20 * Math.sign(start.x - part.x), y: start.y + (start.x === part.x ? 20 * Math.sign(start.y - part.y) : 0) };
       const wireId = ref + "-" + id;
       wires.push({ id: wireId, points: [start, point], routeMode: "orthogonal" });
       netLabels.push({ id: "label-" + wireId, name: nets[id], attachment: { wireId, point } });
@@ -56,15 +58,18 @@ function feedbackFixture(paired: boolean, bypass = false) {
       place("diffOta", "G1", { inp: "XP", inn: "XN", outp: "YP", outn: "YN" }, "GF");
       place("resistor", "R3", { p: "XN", n: "0" }, "RX");
       place("resistor", "R4", { p: "YN", n: "0" }, "RY");
-      place("vccs", "G3", { cp: "YN", cn: "0", p: "XN", n: "0" }, "GR");
+      place("voltageProbe", "VP3", { p: "YN", n: "0" });
+      place("vccs", "G3", { p: "XN", n: "0" }, "GR", "VP3");
     } else {
       place("iprobe", "IP1", { p: "XP", n: bypass ? "XP" : "YP" });
-      place("vccs", "G1", { cp: "XP", cn: "0", p: "YP", n: "0" }, "GF");
+      place("voltageProbe", "VP1", { p: "XP", n: "0" });
+      place("vccs", "G1", { p: "YP", n: "0" }, "GF", "VP1");
     }
     place("resistor", "R1", { p: "XP", n: "0" }, "RX");
     place("resistor", "R2", { p: "YP", n: "0" }, "RY");
     place("capacitor", "C1", { p: "YP", n: paired ? "YN" : "0" }, "CL");
-    place("vccs", "G2", { cp: "YP", cn: "0", p: "XP", n: "0" }, "GR");
+    place("voltageProbe", "VP2", { p: "YP", n: "0" });
+    place("vccs", "G2", { p: "XP", n: "0" }, "GR", "VP2");
   });
 }
 

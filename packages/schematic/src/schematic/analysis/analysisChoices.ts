@@ -1,3 +1,4 @@
+import { inductorTap } from "../inductorModel";
 import { resolveComponentDef } from "../catalog";
 import { componentPinPoint } from "../netlist";
 import { componentVisualBounds } from "../view-geometry";
@@ -16,6 +17,10 @@ export function analysisChoices(document: SchematicDocument, field: AnalysisChoi
       if (model !== "voltageSource" && model !== "currentSource") return [];
       return [{ value: component.id, label: (model === "voltageSource" ? "V(" : "I(") + component.ref + ")", component }];
     }
+    if (model === "inductor" && inductorTap(component) !== "none") return [
+      { value: JSON.stringify([component.id, "p"]), label: "I(" + component.ref + ", p→ct)", component, terminal: "p" },
+      { value: JSON.stringify([component.id, "n"]), label: "I(" + component.ref + ", ct→n)", component, terminal: "n" }
+    ];
     if (model === "mosfet" || model === "bjt") return resolveComponentDef(component).pins.map(pin => ({
       value: JSON.stringify([component.id, pin.id]), label: "I(" + component.ref + "." + pin.label + ")", component, terminal: pin.id
     }));

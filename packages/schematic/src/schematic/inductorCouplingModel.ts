@@ -126,6 +126,9 @@ export function normalizeInductorCouplings(document: SchematicDocument) {
       coefficient,
       coefficientAuto,
       labelMode,
+      ...(validTurnsRatio(source.turnsRatio) ? {
+        turnsRatio: first === ordered[0] ? [...source.turnsRatio] : [source.turnsRatio[1], source.turnsRatio[0]]
+      } : {}),
       showLabel,
       showArc: source.showArc !== false,
       showCore: source.showCore === true,
@@ -195,7 +198,7 @@ export function updateInductorCoupling(
   couplingId: string,
   patch: Partial<Pick<
     InductorCoupling,
-    "coefficient" | "coefficientAuto" | "labelMode" | "showLabel" | "showArc" | "showCore" | "arcFlipped"
+    "coefficient" | "coefficientAuto" | "labelMode" | "turnsRatio" | "showLabel" | "showArc" | "showCore" | "arcFlipped"
   >>
 ) {
   const coupling = documentInductorCouplings(document).find((candidate) => candidate.id === couplingId);
@@ -210,6 +213,7 @@ export function updateInductorCoupling(
     }
   }
   if (patch.labelMode && LABEL_MODES.has(patch.labelMode)) coupling.labelMode = patch.labelMode;
+  if (validTurnsRatio(patch.turnsRatio)) coupling.turnsRatio = [...patch.turnsRatio];
   if (patch.showLabel !== undefined) coupling.showLabel = patch.showLabel;
   if (patch.showArc !== undefined) coupling.showArc = patch.showArc;
   if (patch.showCore !== undefined) coupling.showCore = patch.showCore;
@@ -235,17 +239,27 @@ export function inductorCouplingRatio(
   return Math.sqrt(firstValue / secondValue);
 }
 
+export function validTurnsRatio(value: unknown): value is readonly [number, number] {
+  return Array.isArray(value) && value.length === 2
+    && value.every(turns => typeof turns === "number" && Number.isFinite(turns) && turns > 0);
+}
+
+export function inductorCouplingTurns(
+  document: { components: readonly ComponentInstance[] }, coupling: InductorCoupling
+): readonly [number, number] {
+  if (coupling.turnsRatio) return coupling.turnsRatio;
+  const ratio = inductorCouplingRatio(document, coupling);
+  if (ratio === null || !Number.isFinite(ratio) || ratio <= 0) return [1, 1];
+  return ratio >= 1 ? [formatRatio(ratio), 1] : [1, formatRatio(1 / ratio)];
+}
+
 export function inductorCouplingLabel(
   document: { components: readonly ComponentInstance[] },
   coupling: InductorCoupling
 ) {
   if (!coupling.showLabel) return "";
   if (coupling.labelMode === "coefficient") return coupling.coefficient;
-  const ratio = inductorCouplingRatio(document, coupling);
-  if (ratio === null) return "";
-  return ratio >= 1
-    ? `${formatRatio(ratio)}:1`
-    : `1:${formatRatio(1 / ratio)}`;
+  return inductorCouplingTurns(document, coupling).join(":");
 }
 
 export function activeInductorCouplings(document: SchematicDocument) {
@@ -276,7 +290,7 @@ function commonPrefix(left: string, right: string) {
 }
 
 function formatRatio(value: number) {
-  return String(Number(value.toPrecision(4)));
+  return Number(value.toPrecision(4));
 }
 
 export function normalizeInductorValues(instance: ComponentInstance) {

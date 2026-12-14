@@ -1,3 +1,5 @@
+import { isBehavioralAmplifier } from "./amplifierModel";
+import { amplifierSupplyLeadSymbol } from "./symbols/amplifierSymbols";
 import { componentGainPolarity, componentPinMode, componentPinSymbolVisible, componentValueVisible } from "./componentPropertyModel";
 import {
   analogBufferNonlinearAccentSymbol,
@@ -29,6 +31,8 @@ import {
   symbolMarkerPath,
   symbolPath,
 } from "./symbols/symbolRegistry";
+import { isLogicGateType } from "./logicGateModel";
+import { logicGateSupplyLeadSymbol } from "./symbols/logicGateSymbols";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { operatorSymbol, plusPinRoleSymbols } from "./symbols/operatorSymbols";
 import { switchSymbol } from "./symbols/switchSymbols";
@@ -124,11 +128,15 @@ export function componentSymbolPaths(instance: ComponentInstance, def: Component
           def.size.height,
           SYMBOL_STROKE_WIDTH,
           def.symbol === "switch-closed",
-          visiblePinIds.has("ctrl")
+          def.pins.find(pin => pin.id === "ctrl")?.y
         )
       : symbolPath(def.symbol, def.size.width, def.size.height);
-  const pinMarksPath = freeLibraryShape ? "" : def.type === "inverter"
-    ? inverterSupplyLeadSymbol(def.size.width, def.size.height, visiblePinIds)
+  const pinMarksPath = freeLibraryShape ? "" : isBehavioralAmplifier(def.type)
+    ? amplifierSupplyLeadSymbol(def.type, def)
+    : def.type === "inverter" || def.type === "digitalBuffer"
+    ? inverterSupplyLeadSymbol(def.size.width, def.size.height, def.pins)
+    : isLogicGateType(def.type)
+    ? logicGateSupplyLeadSymbol(def.symbol, def.size.width, def.size.height, def.pins)
     : def.symbol === "plus"
     ? plusPinRoleSymbols(
         def.size.width,
@@ -150,7 +158,7 @@ export function componentSymbolPaths(instance: ComponentInstance, def: Component
     : dffModel
     ? dffAccentSymbol(def.size.width, def.size.height, dffModel, visiblePinIds)
     : tap !== "none" && !isPlanarInductor(instance)
-      ? inductorCenterTapSymbol(def.size.width, def.size.height, tap, inductorSymbolStyle(instance))
+      ? inductorCenterTapSymbol(def.size.width, def.size.height, inductorSymbolStyle(instance))
     : accentPathForInstance(
         def,
         levels,

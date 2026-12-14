@@ -1,3 +1,4 @@
+import type { SwitchControlPosition } from "./switchModel";
 import type { VoltageSourceField } from "./voltageSourceModel";
 import type { MosArrowView, MosPinView } from "./mosViewModel";
 import type { RectangleSettings } from "./rectangleComponentModel";
@@ -95,7 +96,7 @@ export interface SchematicPropertyPanelInductorCouplingInput {
   coefficientAuto?: boolean;
   labelMode?: InductorCouplingLabelMode;
   showLabel?: boolean;
-  ratioAvailable?: boolean;
+  turnsRatio?: readonly [number, number];
   showArc?: boolean;
   showCore?: boolean;
   arcFlipped?: boolean;
@@ -115,7 +116,7 @@ export interface SchematicPropertyPanelComponentInput {
   gainPolarity?: AggregateValue<GainPolarity>;
   differentialOutputsSame?: AggregateValue<boolean>;
   value?: SchematicPropertyPanelValueInput;
-  sourceFields?: readonly (VoltageSourceField & { value: AggregateValue<string> })[];
+  sourceFields?: readonly (VoltageSourceField & { unit?: string; value: AggregateValue<string> })[];
   timeDomain?: AggregateValue<FunctionBlockTimeDomain>;
   variants?: SchematicPropertyPanelVariantInput;
   variantInSymbolGroup?: boolean;
@@ -123,6 +124,7 @@ export interface SchematicPropertyPanelComponentInput {
   clock?: SchematicPropertyPanelVariantInput;
   dff?: SchematicPropertyPanelDffInput;
   filterKind?: SchematicPropertyPanelFilterKindInput;
+  switchControlPosition?: AggregateValue<SwitchControlPosition>;
   pinSettings?: readonly SchematicPropertyPanelPinSetting[];
   mosView?: SchematicPropertyPanelMosViewInput;
   mosThickGate?: AggregateValue<boolean>;

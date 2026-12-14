@@ -1,3 +1,4 @@
+import { alignSavedAmplifierSupplyPins } from "./amplifierSupplyConnections";
 import { getComponentDef, isValidComponentVariant, resolveComponentDef } from "../catalog";
 import { isProcessId } from "../netlist/profiles";
 import { applyNormalizedDocumentWires } from "./documentWires";
@@ -125,6 +126,7 @@ export function restoreSchematicDocument(document: SchematicDocument): Schematic
   restored.layerObjectStates = normalizeLayerObjectStates(restored.layerObjectStates);
   normalizeComponentValues(restored);
   normalizeComponentVariants(restored);
+  alignSavedAmplifierSupplyPins(restored);
   normalizeComponentAppearances(restored);
   normalizeInductorCouplings(restored);
   normalizeWireColors(restored);

@@ -1,5 +1,6 @@
 import { fixtureDocument } from "../support/fixtureDocument";
 import { describe, expect, it } from "vitest";
+import { componentPinPoint } from "../../../src/schematic/connectivity";
 import { extractNetlist } from "../../../src/schematic/netlist";
 import {
   getComponentDef,
@@ -52,6 +53,20 @@ import { GRID_SIZE } from "../../../src/schematic/types";
 import { component } from "../support/testHelpers";
 
 describe("schematic passive and source symbols", () => {
+  it("keeps both resistor bends intact when the leads inherit different wire widths", () => {
+    const resistor = component("resistor", "R1", 100, 120);
+    const base = resolveComponentVisualModel(resistor);
+    const { width, height } = base.def.size;
+    const y = height / 2;
+    const [left, right] = [...base.path.matchAll(new RegExp(` ([-.0-9]+) ${y}(?= |$)`, "g"))]
+      .slice(1, -1).map(match => Number(match[1]));
+    const model = resolveComponentVisualModel(resistor, { pinStrokeWidths: new Map([["p", 1], ["n", 7]]) });
+    expect(model.path).toContain(`M ${left - SYMBOL_STROKE_WIDTH} ${y} L ${left} ${y} L`);
+    expect(model.path).toContain(`L ${right} ${y} L ${right + SYMBOL_STROKE_WIDTH} ${y}`);
+    expect(model.wireLeads.get(1)).toBe(`M 10 ${y} L ${left} ${y}`);
+    expect(model.wireLeads.get(7)).toBe(`M ${right} ${y} L ${width - 10} ${y}`);
+  });
+
   it("exposes reusable symbol primitives for polarity marks, arrows, and source shells", () => {
     expect(polarityMark("plus", 10, 20, 3)).toBe("M 7 20 L 13 20 M 10 17 L 10 23");
     expect(polarityMark("minus", 10, 20, 3)).toBe("M 7 20 L 13 20");
@@ -135,28 +150,22 @@ describe("schematic passive and source symbols", () => {
     const topTap = component("inductor", "Ltop", 100, 120);
     topTap.values.inductorTap = "top";
     topTap.values.inductorDot = "p";
-    const bottomTap = component("inductor", "Lbottom", 100, 120);
-    bottomTap.values.inductorTap = "bottom";
     const topCell = makeComponentCell(topTap);
-    const bottomCell = makeComponentCell(bottomTap);
     const topVisual = resolveComponentVisualModel(topTap);
-    const bottomVisual = resolveComponentVisualModel(bottomTap);
+    const defaultVisual = resolveComponentVisualModel(component("inductor", "L1", 100, 120));
     const a = SYMBOL_STROKE_WIDTH;
 
     expect(resolveComponentDef(topTap).size).toEqual({ width: 100, height: 56 });
     expect(resolveComponentDef(topTap).pins.find((pin) => pin.id === "ct")).toMatchObject({ x: 0, y: -20 });
-    expect(resolveComponentDef(bottomTap).pins.find((pin) => pin.id === "ct")).toMatchObject({ x: 0, y: 20 });
-    expect(inductorCenterTapSymbol(100, 56, "top")).toBe("M 50 18 L 50 8");
-    expect(inductorCenterTapSymbol(100, 56, "bottom")).toBe("M 50 18 L 50 48");
+    expect(inductorCenterTapSymbol(100, 56)).toBe("M 50 18 L 50 8");
     expect(topCell.attr("symbolAccent/d")).toBe("M 50 18 L 50 8");
-    expect(bottomCell.attr("symbolAccent/d")).toBe("M 50 18 L 50 48");
     expect(inductorDotMarkerSymbol(100, 56, "p")).toBe(
       "M 16 15 A 4 4 0 1 0 24 15 A 4 4 0 1 0 16 15 Z"
     );
     expect(2 * 2 * a).toBe(4 * a);
-    expect(topVisual.refLabelAttrs.refLabel.y).toBeGreaterThan(bottomVisual.refLabelAttrs.refLabel.y);
+    expect(topVisual.refLabelAttrs.refLabel.y).toBeGreaterThan(defaultVisual.refLabelAttrs.refLabel.y);
     expect(topVisual.refLabelAttrs.refLabel.dominantBaseline).toBe("text-before-edge");
-    expect(bottomVisual.refLabelAttrs.refLabel.dominantBaseline).toBe("text-after-edge");
+    expect(defaultVisual.refLabelAttrs.refLabel.dominantBaseline).toBe("text-after-edge");
   });
 
   it("draws four turns in each inductor style at the same electrical terminals", () => {
@@ -243,10 +252,16 @@ describe("schematic passive and source symbols", () => {
     const visibleControlCell = makeComponentCell(visibleControl);
     expect(hiddenControlCell.attr("symbolBody/d")).toBe(switchSymbol(switchDef.size.width, switchDef.size.height));
     expect(visibleControlCell.attr("symbolBody/d")).toBe(
-      switchSymbol(switchDef.size.width, switchDef.size.height, a, false, true)
+      switchSymbol(switchDef.size.width, switchDef.size.height, a, false, -20)
     );
     expect(String(visibleControlCell.attr("symbolBody/d"))).toContain(
       `M ${cx} ${cy - 10 * a} L ${cx} ${cy - 8 * a}`
+    );
+
+    const bottomControl = { ...visibleControl, values: { ...visibleControl.values, "switch:ctrlPosition": "bottom" } };
+    expect(componentPinPoint(bottomControl, "ctrl")).toEqual({ x: 100, y: 140 });
+    expect(String(makeComponentCell(bottomControl).attr("symbolBody/d"))).toContain(
+      `M ${cx} ${cy + 10 * a} L ${cx} ${cy + 8 * a}`
     );
 
     const hiddenNetlist = extractNetlist(fixtureDocument({

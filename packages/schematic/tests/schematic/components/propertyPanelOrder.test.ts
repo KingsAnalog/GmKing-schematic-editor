@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { syncDeviceModelFields, syncMosParameterFields } from "../../../src/schematic/componentNetlistFields";
+import { syncDeviceModelFields, syncInstanceParameterFields } from "../../../src/schematic/componentNetlistFields";
 import { createEmptySchematicDocument } from "../../../src/schematic/document/documentModel";
 import { SchematicPropertyPanelController } from "../../../src/schematic/propertyPanelController";
 import { buildSchematicPropertyPanelInput } from "../../../src/schematic/propertyPanelProjection";
@@ -23,7 +23,7 @@ it("orders basic, electrical and symbol rows through selection changes", () => {
     doc.components = [component];
     controller.sync(buildSchematicPropertyPanelInput({ document: doc, hasSelection: true,
       targets: { components: [component], wires: [], junctionPoints: [], netLabels: [], notes: [] } }));
-    syncMosParameterFields(panel, component);
+    syncInstanceParameterFields(panel, component);
     syncDeviceModelFields(panel, component, doc.netlistProcess);
   };
 
@@ -34,6 +34,8 @@ it("orders basic, electrical and symbol rows through selection changes", () => {
   expect(rows("basic")).toEqual(["Cell", "Name", "Show label", "Reference font size", "Color", "Size"]);
   expect(rows("parameters")).toEqual(["Device model", "W", "L", "M", "NF"]);
   expect(rows("symbol")).toEqual(["Pins", "Arrow", "Thick gate", "Circle", "Short pin"]);
+  select("diode");
+  expect(rows("parameters")).toEqual(["Device model", "W", "L", "Area", "M"]);
   select("inductor", "planar");
   expect(rows("parameters")).toEqual(["Device model", "Inductance", "Center tap", "Couple"]);
   expect(rows("symbol")).toEqual(["View", "Layout", "Dot", "Short pin"]);

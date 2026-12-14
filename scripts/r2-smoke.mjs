@@ -146,10 +146,14 @@ try {
   await selectDevice("M1");
   assert.equal(await evaluate(page, () => document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]").value), "my_nmos");
   await selectDevice("M2");
-  const presetModel = await evaluate(page, () => {
+  const models = await evaluate(page, () => {
     const select = document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]");
-    return [...select.options].find(option => option.value.includes("_pfet_") && option.value !== select.options[1].value)?.value;
+    return { selected: select.value, defaultLabel: select.options[0].text,
+      foundry: [...select.options].find(option => option.value.includes("gf180mcu_fd_pr__pfet_"))?.value };
   });
+  assert.equal(models.selected, "", "changing the process must keep the generic default selected");
+  assert.equal(models.defaultLabel, "Process default (PMOS)");
+  const presetModel = models.foundry;
   assert(presetModel, "the GF180MCU PMOS list did not offer a model override");
   await change("[data-property-device-model='transistor'] [data-property-model-select]", presetModel);
   assert.equal(await evaluate(page, () => document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]").value), presetModel);

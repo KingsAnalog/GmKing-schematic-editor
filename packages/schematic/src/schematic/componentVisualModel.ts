@@ -20,6 +20,7 @@ export {
 
 export interface ComponentRenderOptions extends ComponentVisualOptions {
   lineEnds?: SchematicDisplaySettings["lineEnds"];
+  pinStrokeWidths?: ReadonlyMap<string, number>;
 }
 
 /** Shared artwork for the editor, preview, viewer and export. */
@@ -70,11 +71,16 @@ export function resolveComponentVisualModel(instance: ComponentInstance, options
     }
   }
   let terminalLeadPath = "";
-  if (scale !== 1) {
+  const wireLeads = new Map<number, string>();
+  if (scale !== 1 || options.pinStrokeWidths?.size) {
     const scaledPins = def.pins.map(pin => ({ ...pin, x: pin.x / scale, y: pin.y / scale }));
     const basePins = def.shortLeadPaths ? scaledPins : base.def.pins;
     for (const key of ["path", "accentPath", "pinMarksPath"] as const) {
-      const separated = separateTerminalLeads(appearance[key], basePins, base.def.size.width, base.def.size.height, scaledPins);
+      const separated = separateTerminalLeads(appearance[key], basePins, base.def.size.width, base.def.size.height, scaledPins,
+        { widths: options.pinStrokeWidths, separateAll: scale !== 1 });
+      for (const [width, paths] of separated.leadGroups) {
+        wireLeads.set(width, [wireLeads.get(width), ...paths].filter(Boolean).join(" "));
+      }
       appearance[key] = separated.body;
       terminalLeadPath += " " + separated.leads;
     }
@@ -83,6 +89,7 @@ export function resolveComponentVisualModel(instance: ComponentInstance, options
     ...appearance,
     lineEnds: options.lineEnds,
     artworkScale: scale,
+    wireLeads,
     terminalLeadPath: isLibraryShapeType(instance.type)
       ? ""
       : terminalLeadPath.trim(),

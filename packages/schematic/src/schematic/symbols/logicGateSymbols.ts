@@ -1,11 +1,13 @@
 import {
   LOGIC_GATE_INPUT_PIN_X,
   LOGIC_GATE_OUTPUT_PIN_X,
+  LOGIC_GATE_SUPPLY_X,
   logicGateInputOffsets,
   parseLogicGateSymbol,
   type LogicGateInputCount,
   type LogicGateType
 } from "../logicGateModel";
+import type { PinDef } from "../types";
 import { circlePath, line, path, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
 
 export function logicGateBodySymbol(
@@ -49,6 +51,19 @@ export function logicGateAccentSymbol(
       ? circlePath(geometry.outputBubbleCx, geometry.cy, geometry.bubbleRadius)
       : ""
   ]);
+}
+
+export function logicGateSupplyLeadSymbol(symbol: string, width: number, height: number, pins: readonly PinDef[]) {
+  const gate = parseLogicGateSymbol(symbol);
+  const supplyPins = pins.filter(pin => pin.id === "vdd" || pin.id === "gnd");
+  if (!gate || !supplyPins.length) return "";
+  const geometry = logicGateGeometry(width, height, SYMBOL_STROKE_WIDTH);
+  const x = width / 2 + LOGIC_GATE_SUPPLY_X;
+  const edgeY = gate.type === "and" || gate.type === "nand"
+    ? geometry.bodyTopY : orTopBoundaryY(geometry, x);
+  return path(supplyPins.map(pin =>
+    line(x, geometry.cy + pin.y, x, pin.id === "vdd" ? edgeY : 2 * geometry.cy - edgeY)
+  ));
 }
 
 export function logicGateAccentStrokeWidth(lineWidth = SYMBOL_STROKE_WIDTH) {
@@ -101,10 +116,34 @@ function andOutline(geometry: ReturnType<typeof logicGateGeometry>) {
 
 function orOutline(geometry: ReturnType<typeof logicGateGeometry>) {
   const { bodyLeftX: left, bodyRightX: right, bodyTopY: top, bodyBottomY: bottom, cy } = geometry;
-  const shoulderX = geometry.cx - 4 * geometry.lineWidth;
-  return `M ${left} ${top} C ${shoulderX} ${top} ${geometry.cx + 7 * geometry.lineWidth} ${cy - geometry.bodyHalfHeight * 0.72} ${right} ${cy} `
-    + `C ${geometry.cx + 7 * geometry.lineWidth} ${cy + geometry.bodyHalfHeight * 0.72} ${shoulderX} ${bottom} ${left} ${bottom} `
+  const { shoulderX, controlX, controlY } = orTopCurveControls(geometry);
+  return `M ${left} ${top} C ${shoulderX} ${top} ${controlX} ${controlY} ${right} ${cy} `
+    + `C ${controlX} ${2 * cy - controlY} ${shoulderX} ${bottom} ${left} ${bottom} `
     + `C ${left + 5 * geometry.lineWidth} ${cy + geometry.bodyHalfHeight * 0.45} ${left + 5 * geometry.lineWidth} ${cy - geometry.bodyHalfHeight * 0.45} ${left} ${top} Z`;
+}
+
+function orTopCurveControls(geometry: ReturnType<typeof logicGateGeometry>) {
+  return {
+    shoulderX: geometry.cx - 4 * geometry.lineWidth,
+    controlX: geometry.cx + 7 * geometry.lineWidth,
+    controlY: geometry.cy - geometry.bodyHalfHeight * 0.72
+  };
+}
+
+function orTopBoundaryY(geometry: ReturnType<typeof logicGateGeometry>, x: number) {
+  const { shoulderX, controlX, controlY } = orTopCurveControls(geometry);
+  const cubic = (a: number, b: number, c: number, d: number, t: number) => {
+    const u = 1 - t;
+    return u ** 3 * a + 3 * u ** 2 * t * b + 3 * u * t ** 2 * c + t ** 3 * d;
+  };
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (cubic(geometry.bodyLeftX, shoulderX, controlX, geometry.bodyRightX, mid) < x) lo = mid;
+    else hi = mid;
+  }
+  return cubic(geometry.bodyTopY, geometry.bodyTopY, controlY, geometry.cy, (lo + hi) / 2);
 }
 
 function xorInputArc(geometry: ReturnType<typeof logicGateGeometry>, lineWidth: number) {

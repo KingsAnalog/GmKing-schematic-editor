@@ -1,9 +1,19 @@
+import { amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferentialAmplifier,
+  validAmplifierNumber, type AmplifierParameters } from "../amplifierModel";
+import { bitWaveform, noiseWaveform, rampWaveform, type VoltageWaveformPoint } from "../voltageWaveformModel";
+import { buildWindingPlan, type WindingSegment } from "../windingModel";
+import { switchNetlistParameters } from "../switchModel";
+import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
+import {
+  CONTROLLED_SOURCE_TYPES, controlProbeDiagnostic, currentProbePinPairs, findControlProbe, isControlledSource, isCurrentControlled
+} from "../controlledSourceModel";
 import { extractNetlist } from "../netlist";
 import { netMembersForPin, resolveSchematicNets, type NetResolution } from "../netResolution";
 import { netMembers, parseBusName } from "../busName";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
 import {
   isVoltageSourceType,
+  SINE_MODE_KEY,
   voltageSourcePairCount,
   voltageSourceType,
   type VoltageSourceType
@@ -26,11 +36,13 @@ import {
   defaultDeviceConfig,
   normalizeDeviceConfig,
   NETLIST_MODEL_VALUE_KEY,
+  DIODE_INSTANCE_PARAMETERS,
+  diodeModelOverride,
   type DeviceKind,
   type NetlistDeviceConfig
 } from "./profiles";
 
-const SKIP_TYPES = new Set<ComponentType>(["gnd", "vdd", "annotation", "rectangle", "triangle", "polyline", "arc", "circle", "polygon"]);
+const SKIP_TYPES = new Set<ComponentType>(["gnd", "vdd", "annotation", "rectangle", "triangle", "polyline", "arc", "circle", "polygon", "voltageProbe"]);
 const PASSIVE_TYPES = new Set<ComponentType>(["resistor", "capacitor", "inductor"]);
 const SOURCE_TYPES = new Set<ComponentType>(["voltageSource", "currentSource", "battery"]);
 const MOS_TYPES = new Set<ComponentType>(["nmos", "pmos"]);
@@ -41,13 +53,15 @@ const SUPPORTED_TYPES = new Set<ComponentType>([
   ...SOURCE_TYPES,
   ...MOS_TYPES,
   ...BJT_TYPES,
-  "iprobe", "diffIProbe"
+  "diode", "admittance", "impedance", "switch", "iprobe", "diffIProbe", "opAmp", "ota", "diffAmp", "diffOta",
+  ...CONTROLLED_SOURCE_TYPES
 ]);
 
 const REF_PREFIX: Partial<Record<ComponentType, string>> = {
   resistor: "R",
   capacitor: "C",
   inductor: "L",
+  diode: "D",
   voltageSource: "V",
   battery: "V",
   currentSource: "I",
@@ -88,7 +102,27 @@ export function buildStructuralNetlist(
   const extracted = extractNetlist(document, resolution);
   const diagnostics: NetlistDiagnostic[] = [];
   const instances: NetlistInstance[] = [];
+  const windings = buildWindingPlan(document);
+  const windingRefs = new Map<WindingSegment, string>();
   const refs = new Set<string>();
+  const emittedRefs = new Set(extracted.components.map(({ instance }) => instance.ref.toLowerCase()));
+  const uniqueRef = (preferred: string) => {
+    let ref = preferred;
+    for (let suffix = 2; emittedRefs.has(ref.toLowerCase()); suffix++) ref = preferred + "_" + suffix;
+    emittedRefs.add(ref.toLowerCase());
+    return ref;
+  };
+  const probeRefs = new Map(extracted.components.flatMap(({ instance }) => {
+    if (instance.type !== "iprobe" && instance.type !== "diffIProbe" || !IDENTIFIER.test(instance.ref)) return [];
+    const base = instance.ref.toUpperCase().startsWith("V") ? instance.ref : "V" + instance.ref;
+    const preferred = instance.type === "iprobe" ? [base] : [base + "_P", base + "_N"];
+    const names = preferred.map(ref => ref === instance.ref ? ref : uniqueRef(ref));
+    return [[instance.id, names] as const];
+  }));
+  const appendMutual = (componentId: string, ref: string, first: string, second: string, k: string) => {
+    instances.push({ componentId, ref: uniqueRef(ref), kind: "mutual", type: "inductor", master: "mutual_inductor",
+      nodes: [], coupledRefs: [first, second], params: { k } });
+  };
   const parameters: NetlistParameter[] = [];
   const parameterByLower = new Map<string, NetlistParameter>();
 
@@ -104,7 +138,10 @@ export function buildStructuralNetlist(
   };
 
   const deviceModel = (kind: DeviceKind, instance: ComponentInstance) => {
-    const master = instance.values[NETLIST_MODEL_VALUE_KEY]?.trim() || config.devices[kind];
+    const override = instance.values[NETLIST_MODEL_VALUE_KEY]?.trim() ?? "";
+    const master = kind === "diode"
+      ? diodeModelOverride(override) || diodeModelOverride(config.devices.diode) || defaultDevices.diode
+      : override || config.devices[kind];
     if (IDENTIFIER.test(master)) return master;
     const fallback = defaultDevices[kind];
     report(
@@ -278,14 +315,6 @@ export function buildStructuralNetlist(
       continue;
     }
 
-    if (!PASSIVE_TYPES.has(instance.type)
-      && !SOURCE_TYPES.has(instance.type)
-      && !MOS_TYPES.has(instance.type)
-      && !BJT_TYPES.has(instance.type)
-      && instance.type !== "iprobe" && instance.type !== "diffIProbe") {
-      continue;
-    }
-
     const expectedPrefix = REF_PREFIX[instance.type];
     if (expectedPrefix && !instance.ref.toUpperCase().startsWith(expectedPrefix)) {
       report(
@@ -315,6 +344,60 @@ export function buildStructuralNetlist(
       return netName;
     };
 
+    if (isBehavioralAmplifier(instance.type)) {
+      const type = instance.type;
+      let params: AmplifierParameters;
+      try {
+        params = amplifierParameters({ ...instance, type }, ({ field, raw, unit, fallback }) => {
+          const value = amplifierNumber(raw, unit);
+          if (value !== null && validAmplifierNumber(field, value)) return String(value);
+          if (value === null && IDENTIFIER.test(raw)) return addParameter(raw, fallback, instance.id);
+          throw new Error(instance.ref + "." + field + ": use a valid amplifier value or parameter name.");
+        }, undefined, true);
+      } catch (error) {
+        report("INVALID_AMPLIFIER_MODEL", "error", (error as Error).message, instance.id);
+        continue;
+      }
+      const visible = (id: string) => entry.def.pins.some(pin => pin.id === id);
+      const hiddenVdd = [...resolution.nets.keys()].find(name => canonical(name) === "VDD");
+      const vdd = visible("vdd") ? pinNet("vdd") : hiddenVdd === undefined ? "VDD" : canonical(hiddenVdd);
+      const vss = visible("vss") ? pinNet("vss") : canonical("0");
+      if (params.headroom !== undefined) {
+        const vddNet = visible("vdd") ? entry.pins.vdd : hiddenVdd;
+        const connectedRail = (name: string, internal: string | undefined) =>
+          name === "0" || name === "GND" || portInfo.ports.includes(name) || options.globalNets?.includes(name)
+          || !!internal && resolution.nets.get(internal)?.pins.some(pin => pin.componentId !== instance.id
+            && (!isBehavioralAmplifier(pin.componentType) || pin.pinId !== "vdd" && pin.pinId !== "vss"));
+        if (vdd === vss || !connectedRail(vdd, vddNet) || !connectedRail(vss, entry.pins.vss)) {
+          report("AMPLIFIER_SUPPLY_REQUIRED", "error", instance.ref + ": output swing limits require connected supply rails.", instance.id, "vdd");
+          continue;
+        }
+      }
+      const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      const signalPins = isDifferentialAmplifier(type) ? ["inp", "inn", "outp", "outn"] : ["inp", "inn", "out"];
+      const master = "gmking_" + type.toLowerCase() + "_" + Object.keys(params).join("_").toLowerCase();
+      instances.push({ componentId: instance.id, ref, master, type, kind: "amplifier",
+        nodes: [...signalPins.map(pinNet), vdd, vss], params });
+      continue;
+    }
+
+    if (isComplexPassive(instance.type)) {
+      try {
+        const { series, params } = complexPassiveEquivalent(instance,
+          (name, fallback) => addParameter(name, fallback, instance.id));
+        const elements = Object.keys(params).map(key => key[0]).join("") || (series ? "short" : "open");
+        const master = `gmking_${series ? "z" : "y"}_${elements}`;
+        instances.push({
+          componentId: instance.id, ref: uniqueRef("X_" + instance.ref), master, type: instance.type,
+          kind: "complexPassive", nodes: [pinNet("p"), pinNet("n")], params
+        });
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        report("INVALID_VALUE", "error", error.message, instance.id);
+      }
+      continue;
+    }
+
     if (PASSIVE_TYPES.has(instance.type)) {
       const passive = instance.type as "resistor" | "capacitor" | "inductor";
       const configKey: DeviceKind = passive;
@@ -327,6 +410,27 @@ export function buildStructuralNetlist(
         instance.id
       );
       const nodes = [pinNet("p"), pinNet("n")];
+      if (passive === "inductor") {
+        const segments = windings.segments.get(instance.id)!;
+        const primitive = selectedMaster.toUpperCase() === "L";
+        if (segments.length > 1 && !primitive) {
+          report("UNSUPPORTED_INDUCTOR_TAP", "error",
+            `${instance.ref} needs the ideal L model to export its center tap.`, instance.id, "ct");
+          continue;
+        }
+        if (primitive) {
+          for (const segment of segments) {
+            const ref = segment.suffix ? uniqueRef(instance.ref + segment.suffix) : instance.ref;
+            const numeric = parseEngineeringValue(value);
+            const params: Record<string, string> = segment.divisor === 1 ? { value }
+              : numeric === null ? { value, divisor: String(segment.divisor) } : { value: String(numeric / segment.divisor) };
+            windingRefs.set(segment, ref);
+            instances.push({ componentId: instance.id, ref, nodes: [pinNet(segment.from), pinNet(segment.to)],
+              type: passive, kind: "primitive", master: "L", params });
+          }
+          continue;
+        }
+      }
       if (selectedMaster.toUpperCase() === PASSIVE_MASTER[passive]) {
         instances.push({
           componentId: instance.id,
@@ -351,19 +455,102 @@ export function buildStructuralNetlist(
       continue;
     }
 
+    if (instance.type === "diode") {
+      const params: Record<string, string> = {};
+      for (const [key, fallback] of Object.entries(DIODE_INSTANCE_PARAMETERS)) {
+        const raw = instance.values["diode:" + key]?.trim();
+        params[key] = raw ? expression(
+          raw, instance.ref + "_" + key.toUpperCase(), fallback, instance.ref + " " + key.toUpperCase(),
+          instance.id, { positive: true }
+        ) : fallback;
+      }
+      instances.push({
+        componentId: instance.id, ref: instance.ref, type: "diode", kind: "diode",
+        master: deviceModel("diode", instance), nodes: [pinNet("a"), pinNet("k")], params
+      });
+      continue;
+    }
+
+    if (instance.type === "switch") {
+      const hasControl = entry.def.pins.some(pin => pin.id === "ctrl");
+      const closed = entry.def.symbol === "switch-closed";
+      const ground = options.hierarchy && portInfo.ports.includes("GND") ? "GND" : canonical("0");
+      const namedVdd = portInfo.ports.includes("VDD") || options.globalNets?.includes("VDD");
+      const control = hasControl ? pinNet("ctrl") : closed ? (namedVdd ? "VDD" : canonical("VDD")) : ground;
+      if (closed && !hasControl && !namedVdd && !resolution.nets.has("VDD")) {
+        report("SWITCH_SUPPLY_MISSING", "warning",
+          `${instance.ref} needs a VDD network for its implicit control connection.`, instance.id, "ctrl", control);
+      }
+      const params = switchNetlistParameters(instance, hasControl, (label, value) => {
+        report("INVALID_VALUE", "error", `${instance.ref}: invalid ${label.toLowerCase()} "${value}"; using the default.`, instance.id);
+      });
+      const ref = instance.ref.startsWith("S") ? instance.ref : uniqueRef("S" + instance.ref);
+      instances.push({ componentId: instance.id, ref, type: instance.type, kind: "switch", master: "relay",
+        nodes: [pinNet("p"), pinNet("n"), control, ground], params });
+      continue;
+    }
+
+    if (isControlledSource(instance.type)) {
+      const probe = findControlProbe(instance, extracted.components, item => item.instance);
+      if (!probe || !IDENTIFIER.test(probe.instance.ref)) {
+        report("INVALID_CONTROL_PROBE", "error", controlProbeDiagnostic(instance), instance.id);
+        continue;
+      }
+      const nodes = [pinNet("p"), pinNet("n")];
+      const controlledByCurrent = isCurrentControlled(instance.type);
+      if (!controlledByCurrent) {
+        for (const id of ["p", "n"]) {
+          const raw = probe.pins[id];
+          const controlNet = netForPin(probe, id);
+          if (!isBoundNet(resolution, raw)) {
+            report("FLOATING_PIN", "error", probe.instance.ref + "." + id.toUpperCase() + " is not connected.", probe.instance.id, id, controlNet);
+          }
+          nodes.push(controlNet);
+        }
+      }
+      const controlRefs = controlledByCurrent ? probeRefs.get(probe.instance.id) : undefined;
+      if (controlledByCurrent && !controlRefs) continue;
+      const gain = expression(instance.values[entry.def.valueKey ?? "main"] ?? "",
+        instance.ref + "_GAIN", entry.def.valuePlaceholder ?? "1", instance.ref + " gain", instance.id);
+      const prefix = { vcvs: "E", vccs: "G", cccs: "F", ccvs: "H" }[instance.type];
+      const existingPrefix = instance.type === "vccs" ? instance.ref : instance.ref.toUpperCase();
+      const ref = existingPrefix.startsWith(prefix) ? instance.ref : uniqueRef(prefix + instance.ref);
+      const source: NetlistInstance = {
+        componentId: instance.id, ref, type: instance.type, kind: "controlled",
+        master: instance.type, nodes, params: { gain }, controlRefs
+      };
+      if (controlRefs?.length === 2) {
+        const [p, n] = nodes;
+        const [positive, negative] = controlRefs;
+        // Opposite orientations subtract the sensed currents. Sum the outputs
+        // in parallel for CCCS or in series for CCVS.
+        let returnNode = n;
+        if (instance.type === "ccvs") {
+          do { returnNode = nextName(); }
+          while (options.globalNets?.some(name => name.toLowerCase() === returnNode.toLowerCase()));
+        }
+        instances.push(
+          { ...source, nodes: [p, returnNode], controlRefs: [positive] },
+          { ...source, ref: uniqueRef(ref + "_N"), nodes: [n, instance.type === "ccvs" ? returnNode : p],
+            controlRefs: [negative] }
+        );
+      } else {
+        instances.push(source);
+      }
+      continue;
+    }
+
     if (instance.type === "iprobe" || instance.type === "diffIProbe") {
-      const ref = instance.ref.toUpperCase().startsWith("V") ? instance.ref : `V${instance.ref}`;
-      const channels = instance.type === "iprobe" ? [["", "p", "n"]]
-        : [["_P", "pPlus", "nPlus"], ["_N", "pMinus", "nMinus"]];
-      for (const [suffix, p, n] of channels) instances.push({
+      const names = probeRefs.get(instance.id)!;
+      currentProbePinPairs(instance.type).forEach(([p, n], index) => instances.push({
         componentId: instance.id,
-        ref: ref + suffix,
+        ref: names[index],
         master: "vsource",
         type: "iprobe",
         kind: "probe",
         nodes: [pinNet(p), pinNet(n)],
         params: { dc: "0" }
-      });
+      }));
       continue;
     }
 
@@ -458,25 +645,62 @@ export function buildStructuralNetlist(
       const kind = instance.type === "currentSource" || instance.type === "battery"
         ? "dc"
         : voltageSourceType(instance);
-      if (!isVoltageSourceType(kind) || !["dc", "sine", "pulse", "exp", "pwl"].includes(kind)) {
+      if (!isVoltageSourceType(kind)) {
         report("UNSUPPORTED_SOURCE", "error", `${instance.ref} uses an unsupported source type "${kind}".`, instance.id);
         continue;
       }
-      const source = sourceParameters(instance, kind, expression);
-      if (!source) continue;
-      const isCurrent = instance.type === "currentSource";
-      instances.push({
-        componentId: instance.id,
-        ref: instance.ref,
-        master: isCurrent ? "isource" : "vsource",
-        type: instance.type,
-        kind: "source",
-        nodes: [pinNet("p"), pinNet("n")],
-        params: source.params,
-        sourceKind: source.kind
-      });
+      try {
+        const source = sourceParameters(instance, kind, expression);
+        const isCurrent = instance.type === "currentSource";
+        const nodes = [pinNet("p"), pinNet("n")];
+        let secondToneNode: string | undefined;
+        let secondToneRef: string | undefined;
+        if (source.params.freq2 !== undefined) {
+          do { secondToneNode = nextName(); }
+          while (options.globalNets?.some(name => name.toLowerCase() === secondToneNode?.toLowerCase()));
+          secondToneRef = uniqueRef(instance.ref + "_TONE2");
+        }
+        instances.push({
+          componentId: instance.id,
+          ref: instance.ref,
+          master: isCurrent ? "isource" : "vsource",
+          type: instance.type,
+          kind: "source",
+          nodes,
+          params: source.params,
+          sourceKind: source.kind,
+          ...(source.waveform ? { waveform: source.waveform } : {}),
+          ...(secondToneNode ? { secondToneNode, secondToneRef } : {})
+        });
+      } catch (error) {
+        report("INVALID_SOURCE_WAVEFORM", "error",
+          instance.ref + ": " + (error instanceof Error ? error.message : String(error)), instance.id);
+      }
       continue;
     }
+  }
+
+  for (const issue of windings.issues) report("INVALID_COUPLING", "error", issue.message, issue.id);
+  const missingCouplings = new Set<string>();
+  for (const link of windings.mutual) {
+    const first = windingRefs.get(link.a);
+    const second = windingRefs.get(link.b);
+    if (link.internal) {
+      const ref = document.components.find(part => part.id === link.id)?.ref;
+      if (first && second && ref) appendMutual(link.id, "K_" + ref + "_CT", first, second, link.coefficient);
+      continue;
+    }
+    if (!first || !second) {
+      if (missingCouplings.has(link.id)) continue;
+      missingCouplings.add(link.id);
+      const refs = [link.a, link.b].map(segment => document.components.find(part => part.id === segment.componentId)?.ref);
+      report("UNSUPPORTED_COUPLED_INDUCTOR", "error",
+        refs.join(" / ") + " need ideal L models to export mutual coupling.", link.a.componentId);
+      continue;
+    }
+    const k = parseEngineeringValue(link.coefficient) === null
+      ? addParameter(link.coefficient, "0.99", link.a.componentId) : link.coefficient;
+    appendMutual(link.id, `K_${first}_${second}`, first, second, k);
   }
 
   resolution.nets.forEach((net) => {
@@ -484,6 +708,7 @@ export function buildStructuralNetlist(
     if (netName === "0" || netName === "GND" || net.pins.length !== 1) return;
     const pin = net.pins[0];
     if (SKIP_TYPES.has(pin.componentType) || !SUPPORTED_TYPES.has(pin.componentType)) return;
+    if (pin.componentType === "inductor" && pin.pinId === "ct" && net.wireIds.length === 0) return;
     if (net.wireIds.length === 0) {
       report(
         "FLOATING_PIN",
@@ -526,7 +751,7 @@ function sourceParameters(
     componentId: string,
     options?: { positive?: boolean; nonnegative?: boolean; silentEmpty?: boolean }
   ) => string
-): { kind: VoltageSourceType; params: Record<string, string> } | null {
+): { kind: VoltageSourceType; params: Record<string, string>; waveform?: VoltageWaveformPoint[] } {
   const value = (key: string) => instance.values[key]?.trim() ?? "";
   const fallback = (suffix: string) => `${instance.ref}_${suffix}`;
   const parameter = (field: string, defaultValue: string, timing = false) => {
@@ -543,16 +768,33 @@ function sourceParameters(
     };
   }
   if (kind === "sine") {
-    return {
-      kind,
-      params: {
-        vo: parameter("dcLevel", "0"),
-        va: expression(value("vsource:sine:amplitude"), fallback("VA"), "1", `${instance.ref} sine amplitude`, instance.id),
-        freq: expression(value("vsource:sine:frequency"), fallback("FREQ"), "1k", `${instance.ref} sine frequency`, instance.id, { positive: true }),
-        td: parameter("delay", "0", true),
-        theta: "0"
-      }
+    const frequency = (field: "frequency" | "frequency2", defaultValue: string) => {
+      const raw = value("vsource:sine:" + field);
+      const hertz = raw.replace(/hz$/i, "").replace(/meg$/i, "M");
+      return expression(parseEngineeringValue(hertz) === null ? raw : hertz,
+        fallback(field === "frequency" ? "FREQ" : "FREQ2"), defaultValue,
+        instance.ref + " sine " + field, instance.id, { positive: true });
     };
+    const params: Record<string, string> = {
+      vo: parameter("dcLevel", "0"),
+      va: expression(value("vsource:sine:amplitude"), fallback("VA"), "1", instance.ref + " sine amplitude", instance.id),
+      freq: frequency("frequency", "1k"),
+      td: parameter("delay", "0", true),
+      phase: parameter("phase", "0")
+    };
+    const name = (field: string) => {
+      const raw = value("vsource:sine:" + field);
+      if (raw && !IDENTIFIER.test(raw)) throw new Error(field + " must be an identifier.");
+      return raw;
+    };
+    params.fundname = name("frequencyName");
+    if (value(SINE_MODE_KEY) === "dual") {
+      params.freq2 = frequency("frequency2", "2k");
+      params.va2 = parameter("amplitude2", "1");
+      params.phase2 = parameter("phase2", "0");
+      params.fundname2 = name("frequencyName2");
+    }
+    return { kind, params };
   }
   if (kind === "pulse") {
     return {
@@ -583,14 +825,20 @@ function sourceParameters(
   }
   if (kind === "pwl") {
     const pairs = voltageSourcePairCount(instance);
-    const points: string[] = [];
-    for (let index = 1; index <= pairs; index += 1) {
-      points.push(parameter(`time${index}`, String(index - 1), true));
-      points.push(parameter(`voltage${index}`, "0"));
-    }
-    return { kind, params: { pwl: points.join(" ") } };
+    const waveform = Array.from({ length: pairs }, (_, index) => ({
+      time: parameter("time" + (index + 1), String(index), true),
+      value: parameter("voltage" + (index + 1), "0")
+    }));
+    return { kind, params: {}, waveform };
   }
-  return null;
+  if (kind === "bit") return { kind, params: {}, waveform: bitWaveform(instance, parameter) };
+  if (kind === "noise") return { kind, params: {}, waveform: noiseWaveform(instance) };
+  const rawDuration = value("vsource:ramp:duration");
+  const numericDuration = parseEngineeringValue(rawDuration);
+  if (numericDuration !== null && numericDuration <= 0) throw new Error("Ramp duration must be positive.");
+  const duration = rawDuration ? expression(rawDuration, fallback("DURATION"), "1u",
+    instance.ref + " ramp duration", instance.id, { positive: true }) : "1u";
+  return { kind, params: {}, waveform: rampWaveform(instance, parameter, parameter("delay", "0", true), duration) };
 }
 
 function isBoundNet(resolution: NetResolution, name: string | undefined) {

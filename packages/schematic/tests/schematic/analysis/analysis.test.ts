@@ -1,10 +1,11 @@
+import { exactRationalPolynomial } from "../../../src/schematic/analysis/rationalPolynomial";
+import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { fixtureDocument } from "../support/fixtureDocument";
 import { describe, expect, it } from "vitest";
 import { analyzeSchematic } from "../../../src/schematic/analysis/analysis";
-import { getComponentDef } from "../../../src/schematic/catalog";
 import { componentPinPoint } from "../../../src/schematic/netlist";
 import { buildStructuralNetlist, printNetlist } from "../../../src/schematic/netlist/index";
-import type { ComponentInstance, ComponentType, SchematicDocument } from "../../../src/schematic/types";
+import type { ComponentInstance, NetLabel, SchematicDocument } from "../../../src/schematic/types";
 import { fixtureWire } from "../support/fixtures";
 import { slowIt } from "../../support/slowTest";
 import {
@@ -53,6 +54,32 @@ describe("symbolic MNA", () => {
     expect(result.diagnostics.join(" ")).toContain("No reference ground");
   });
 
+  it("computes direct admittance and branch current with a symbolic siemens value", () => {
+    const y = component("admittance", "Y1", 40, 0);
+    y.values.main = "Gload";
+    const doc = fixtureDocument({ components: [y, component("gnd", "GND1", 80, 20)] });
+    const input = netAt(doc, 0, 0);
+    const result = analyzeSchematic(doc, { inputP: input, inputN: "0", outputP: input,
+      outputN: "0", currentOutput: JSON.stringify([y.id]) });
+    expect(result.ok, result.diagnostics.join(" ")).toBe(true);
+    expect(result.transferExpression).toBe("Gload");
+    expect(result.inputImpedanceExpression).toBe("Gload^(-1)");
+  });
+
+  it.each(["impedance", "admittance"] as const)("uses the frequency-derived elements in %s analysis", type => {
+    const z = type === "impedance";
+    const part = component(type, z ? "Z1" : "Y1", 40, 0);
+    part.values = { "complex:real": z ? "10" : "0.1", "complex:imaginary": z ? "10" : "0.1",
+      "complex:frequency": "1" };
+    const doc = fixtureDocument({ components: [part, component("gnd", "GND1", 80, 20)] });
+    const input = netAt(doc, 0, 0);
+    const result = analyzeSchematic(doc, { inputP: input, inputN: "0", outputP: input, outputN: "0",
+      currentOutput: JSON.stringify([part.id]) });
+    expect(result.ok, result.diagnostics.join(" ")).toBe(true);
+    const gain = z ? "1/(10+10*s/(2*pi))" : "0.1+0.1*s/(2*pi)";
+    expectEquivalentBySamples(result.transferExpression ?? "", gain);
+  });
+
   it("supports C and L admittances in s-domain", () => {
     const capacitorDoc: SchematicDocument = fixtureDocument({
 
@@ -94,60 +121,76 @@ describe("symbolic MNA", () => {
     expect(ind.inputImpedanceExpression).toContain("s");
   });
 
-  it("blocks center-tapped and coupled inductors until mutual-inductance analysis is implemented", () => {
-    const tapped = component("inductor", "L1", 40, 0);
-    tapped.values.inductorTap = "top";
-    const tappedDocument: SchematicDocument = fixtureDocument({
-
-      junctionAppearances: [],
-      netLabels: [],
-      notes: [],
-      junctions: [],
-      wires: [],
-      components: [tapped]
-    });
-    const tappedResult = analyzeSchematic(tappedDocument, {
-      inputP: "missing",
-      inputN: "0",
-      outputP: "missing",
-      outputN: "0"
-    });
-    expect(tappedResult.diagnostics).toContain(
-      "Center-tapped inductor symbolic s-domain analysis is not yet supported."
-    );
-
-    const first = component("inductor", "L1", 40, 0);
-    const second = component("inductor", "L2", 40, 80);
-    const coupledDocument: SchematicDocument = fixtureDocument({
-
-      junctionAppearances: [],
-      netLabels: [],
-      notes: [],
-      junctions: [],
-      wires: [],
-      components: [first, second],
-      inductorCouplings: [{ showLabel: true,
-        id: "coupling-12",
-        inductorAId: first.id,
-        inductorBId: second.id,
-        coefficient: "k12",
-        coefficientAuto: true,
-        labelMode: "coefficient",
-        showArc: true,
-        showCore: false,
-        arcFlipped: false
+  function windingFixture(tap: boolean, flip = false, floating = false) {
+    const primary = component("inductor", "L1", 200, 100);
+    const secondary = component("inductor", "L2", 400, 100);
+    const load = component("resistor", "RL", 600, 100);
+    const source = component("voltageSource", "V1", 800, 100);
+    if (tap) primary.values.inductorTap = "top";
+    secondary.values.inductorDot = flip ? "n" : "p";
+    const reference = floating ? "SEC" : "0";
+    const devices = [
+      [primary, { p: "IN", n: "0", ct: "TAP" }], [secondary, { p: "OUT", n: reference }],
+      [load, { p: "OUT", n: reference }], [source, { p: "IN", n: "0" }]
+    ] as const;
+    const netLabels: NetLabel[] = [];
+    const wires = devices.flatMap(([part, names]) => resolveComponentDef(part).pins.map(pin => {
+      const start = componentPinPoint(part, pin.id);
+      const end = { x: start.x + Math.sign(pin.x) * 20, y: start.y + Math.sign(pin.y) * 20 };
+      const id = part.id + "-" + pin.id;
+      netLabels.push({ id: "label-" + id, name: (names as Record<string, string>)[pin.id], attachment: { wireId: id, point: end } });
+      return fixtureWire(id, [start, end]);
+    }));
+    return fixtureDocument({
+      components: [primary, secondary, load, source], wires, netLabels,
+      inductorCouplings: [{
+        id: "coupling-12", inductorAId: primary.id, inductorBId: secondary.id, coefficient: "k12",
+        coefficientAuto: false, labelMode: "coefficient", showLabel: true, showArc: true, showCore: false, arcFlipped: false
       }]
     });
-    const coupledResult = analyzeSchematic(coupledDocument, {
-      inputP: "missing",
-      inputN: "0",
-      outputP: "missing",
-      outputN: "0"
-    });
-    expect(coupledResult.diagnostics).toContain(
-      "Coupled-inductor symbolic s-domain analysis is not yet supported."
-    );
+  }
+
+  function exactMatch(expression: string | undefined, expected: string) {
+    expect(expression).toBeDefined();
+    expect(exactRationalPolynomial("(" + expression + ")-(" + expected + ")").numerator).toBe("0");
+  }
+
+  it("uses L end to end, L/4 per half, and exposes both oriented section currents", () => {
+    const doc = windingFixture(true);
+    doc.inductorCouplings = [];
+    const ports = { inputP: "IN", inputN: "0", outputP: "TAP", outputN: "0" };
+    const full = analyzeSchematic(doc, ports);
+    expect(full.ok, full.diagnostics.join(" ")).toBe(true);
+    exactMatch(full.transferExpression, "1/2");
+    exactMatch(full.inputImpedanceExpression, "s*L1");
+    // The unselected V1 shorts the full winding during a Zin test. Remove it for this half measurement.
+    const detached = { ...doc, components: doc.components.filter(part => part.id !== "V1") };
+    const freeHalf = analyzeSchematic(detached, { ...ports, inputP: "TAP" }, "zin");
+    expect(freeHalf.ok, freeHalf.diagnostics.join(" ")).toBe(true);
+    exactMatch(freeHalf.inputImpedanceExpression, "s*L1/4");
+    for (const terminal of ["p", "n"]) {
+      const current = analyzeSchematic(doc, { ...ports, currentOutput: JSON.stringify(["L1", terminal]) }, "transfer");
+      expect(current.ok, current.diagnostics.join(" ")).toBe(true);
+      exactMatch(current.transferExpression, "1/(s*L1)");
+    }
   });
+
+  it.each([[false, false, false], [true, true, false], [true, false, true]] as const)(
+    "matches the exact loaded transformer transfer and input impedance (tap %s, reversed dot %s, floating %s)",
+    (tap, flip, floating) => {
+      const doc = windingFixture(tap, flip, floating);
+      const ports = { inputP: "IN", inputN: "0", outputP: "OUT", outputN: floating ? "SEC" : "0" };
+      const result = analyzeSchematic(doc, ports);
+      expect(result.ok, result.diagnostics.join(" ")).toBe(true);
+      const m = "k12*sqrt(L1*L2)";
+      const denom = "RL+s*L2*(1-k12^2)";
+      exactMatch(result.transferExpression, (flip ? "-" : "") + m + "*RL/(L1*(" + denom + "))");
+      exactMatch(result.inputImpedanceExpression, "s*L1-s^2*k12^2*L1*L2/(RL+s*L2)");
+      if (floating) {
+        const singleEnded = analyzeSchematic(doc, { ...ports, outputN: "0" }, "transfer");
+        expect(singleEnded.diagnostics.join(" ")).toContain("electrically isolated");
+      }
+    });
 
   it("renders a first-order RC low-pass transfer in simplified form", () => {
     const doc: SchematicDocument = fixtureDocument({
@@ -170,55 +213,6 @@ describe("symbolic MNA", () => {
     expect(result.ok, result.diagnostics.join("; ")).toBe(true);
     expect(result.transferExpression).toBe("(1+C1*R1*s)^(-1)");
     expect(result.transferTex).not.toContain("\\frac{1}{R_{1}}");
-  });
-
-  it("stamps voltage and current controlled sources", () => {
-    const baseComponents = [
-      component("voltageSource", "V1", 40, 0),
-      component("resistor", "Rin", 40, 0),
-      component("resistor", "RL", 160, 0),
-      component("gnd", "GND1", 80, 20)
-    ];
-    const controlled: ComponentType[] = ["vcvs", "vccs", "cccs", "ccvs"];
-    controlled.forEach((type) => {
-      const source = component(type, getComponentDef(type).valuePrefix === "A" ? "A1" : `${getComponentDef(type).valuePrefix}1`, 120, 0);
-      const currentControlled = type === "cccs" || type === "ccvs";
-      const doc: SchematicDocument = fixtureDocument({
-
-        junctionAppearances: [],
-        netLabels: [],
-        notes: [],
-        junctions: [],
-        wires: currentControlled
-          ? [
-              { id: "out-load", routeMode: "orthogonal", points: [{ x: 70, y: -20 }, { x: 120, y: -20 }, { x: 120, y: 0 }] },
-              { id: "load-ground", routeMode: "orthogonal", points: [{ x: 200, y: 0 }, { x: 200, y: 80 }, { x: 80, y: 80 }, { x: 80, y: 0 }] },
-              { id: "out-ground", routeMode: "orthogonal", points: [{ x: 70, y: 20 }, { x: 80, y: 20 }, { x: 80, y: 0 }] },
-              { id: "sense-in", routeMode: "orthogonal", points: [{ x: 160, y: -20 }, { x: 160, y: -60 }, { x: 0, y: -60 }, { x: 0, y: 0 }] },
-              { id: "sense-load-ground", routeMode: "orthogonal", points: [{ x: 240, y: 20 }, { x: 240, y: 80 }, { x: 80, y: 80 }, { x: 80, y: 0 }] }
-            ]
-          : [
-              { id: "out-load", routeMode: "orthogonal", points: [{ x: 70, y: -20 }, { x: 120, y: -20 }, { x: 120, y: 0 }] },
-              { id: "load-ground", routeMode: "orthogonal", points: [{ x: 200, y: 0 }, { x: 200, y: 80 }, { x: 80, y: 80 }, { x: 80, y: 0 }] },
-              { id: "out-ground", routeMode: "orthogonal", points: [{ x: 70, y: 20 }, { x: 80, y: 20 }, { x: 80, y: 0 }] },
-              { id: "ctrl-in", routeMode: "orthogonal", points: [{ x: 160, y: -20 }, { x: 160, y: -60 }, { x: 0, y: -60 }, { x: 0, y: 0 }] },
-              { id: "ctrl-ground", routeMode: "orthogonal", points: [{ x: 160, y: 20 }, { x: 160, y: 60 }, { x: 80, y: 60 }, { x: 80, y: 0 }] }
-            ],
-        components: currentControlled
-          ? [
-              component("voltageSource", "V1", 40, 0),
-              component("resistor", "Rin", 200, 20),
-              component("resistor", "RL", 160, 0),
-              component("gnd", "GND1", 80, 20),
-              source
-            ]
-          : [...baseComponents, source]
-      });
-      const input = netAt(doc, 0, 0);
-      const output = pinNet(doc, source.ref, "p");
-      const result = analyzeSchematic(doc, { inputP: input, inputN: "0", outputP: output, outputN: "0" });
-      expect(result.ok, `${type}: ${result.diagnostics.join("; ")}`).toBe(true);
-    });
   });
 
   it("keeps op amp symbols as ideal voltage outputs", () => {
@@ -254,8 +248,8 @@ describe("symbolic MNA", () => {
       junctions: [],
       wires: [
         { id: "diffamp-minus-ground", routeMode: "orthogonal", points: [{ x: 80, y: 80 }, { x: 160, y: 80 }, { x: 160, y: 40 }] },
-        { id: "out-upper", routeMode: "orthogonal", points: [{ x: 200, y: 40 }, { x: 240, y: 40 }, { x: 240, y: 20 }] },
-        { id: "out-lower", routeMode: "orthogonal", points: [{ x: 200, y: 80 }, { x: 240, y: 80 }, { x: 240, y: 100 }] }
+        { id: "out-upper", routeMode: "orthogonal", points: [{ x: 180, y: 40 }, { x: 240, y: 40 }, { x: 240, y: 20 }] },
+        { id: "out-lower", routeMode: "orthogonal", points: [{ x: 180, y: 80 }, { x: 240, y: 80 }, { x: 240, y: 100 }] }
       ],
       components: [
         component("voltageSource", "V1", 120, 40),

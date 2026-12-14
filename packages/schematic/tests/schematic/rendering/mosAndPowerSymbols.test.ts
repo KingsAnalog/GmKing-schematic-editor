@@ -182,7 +182,7 @@ describe("schematic MOS and power symbols", () => {
     expect(resolvedClockedComparator.symbol).toBe("comparator");
     expect(resolvedClockedComparator.terminalClass).toBe("fourTerminal");
     expect(resolvedClockedComparator.pins.map((pin) => pin.id)).toEqual(["inp", "inn", "out", "clk"]);
-    expect(resolvedClockedComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 60 });
+    expect(resolvedClockedComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 40 });
 
     const clockedDiffComparator = component("diffComparator", "DCMPclk", 0, 0);
     clockedDiffComparator.values.clock = "falling";
@@ -190,7 +190,7 @@ describe("schematic MOS and power symbols", () => {
     expect(resolvedClockedDiffComparator.symbol).toBe("differentialComparator");
     expect(resolvedClockedDiffComparator.terminalClass).toBe("fiveTerminal");
     expect(resolvedClockedDiffComparator.pins.map((pin) => pin.id)).toEqual(["inp", "inn", "outp", "outn", "clk"]);
-    expect(resolvedClockedDiffComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 80 });
+    expect(resolvedClockedDiffComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 40 });
 
     const doc: SchematicDocument = fixtureDocument({
 

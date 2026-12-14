@@ -123,7 +123,7 @@ describe("schematic placement tool controller", () => {
     const preview = controller.buildPreview({ x: 200, y: 240 });
     expect(preview).not.toBeNull();
     expect(preview!.components).toHaveLength(5);
-    expect(preview!.wires).toHaveLength(12);
+    expect(preview!.wires).toHaveLength(10);
     expect(preview!.components.map((component) => component.id)).toEqual([
       "preview-template-component-0",
       "preview-template-component-1",
@@ -138,8 +138,8 @@ describe("schematic placement tool controller", () => {
     });
     expect(commit).not.toBeNull();
     expect(commit!.fragment.components).toHaveLength(5);
-    expect(commit!.fragment.wires).toHaveLength(12);
-    expect(commit!.selectedIds).toHaveLength(17);
-    expect(commit!.status).toBe("flipped_amp_diff placed as 5 components and 12 wires.");
+    expect(commit!.fragment.wires).toHaveLength(10);
+    expect(commit!.selectedIds).toHaveLength(15);
+    expect(commit!.status).toBe("flipped_amp_diff placed as 5 components and 10 wires.");
   });
 });

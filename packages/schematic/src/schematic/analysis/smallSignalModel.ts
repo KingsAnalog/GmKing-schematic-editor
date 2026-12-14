@@ -1,12 +1,17 @@
+import { amplifierFields, amplifierValueKey, isBehavioralAmplifier } from "../amplifierModel";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
 import type { AnalysisPortSelection, ComponentInstance, NetlistComponent } from "../types";
 import { reservedAnalysisSymbol } from "./analysisSymbols";
 
 export const MOS_SMALL_SIGNAL = { gm: "S", ro: "Ω", gmb: "S", Cgs: "F", Cgd: "F", Cgb: "F", Cdb: "F", Csb: "F" };
 export const BJT_SMALL_SIGNAL = { gm: "S", rpi: "Ω", ro: "Ω", Cpi: "F", Cmu: "F" };
+export const DIODE_SMALL_SIGNAL = { rd: "Ω", rs: "Ω", Cj: "F", Cd: "F" };
 
 export function smallSignalParameterTex(name: string, ref: string) {
   const device = ref.replace(/[^a-zA-Z0-9]/g, "\\_");
+  const amplifierTex: Record<string, string> = { gbw: "\\mathrm{GBW}", fp1: "f_{p1}", fp2: "f_{p2}",
+    r2: "R_2", c2: "C_2", cout: "C_{out}", vcm: "V_{CM}", rcm: "R_{CM}" };
+  if (amplifierTex[name]) return amplifierTex[name] + "\\,(\\mathrm{" + device + "})";
   const index = name === "rpi" ? "\\pi" : name === "Cpi" ? "\\pi" : name === "Cmu" ? "\\mu" : name.slice(1);
   return name[0] + "_{" + index + "," + device + "}";
 }
@@ -14,10 +19,21 @@ export function smallSignalParameterTex(name: string, ref: string) {
 export function smallSignalParameters(type: ComponentInstance["type"]): Record<string, string> | undefined {
   if (type === "nmos" || type === "pmos") return MOS_SMALL_SIGNAL;
   if (type === "npn" || type === "pnp") return BJT_SMALL_SIGNAL;
+  if (type === "diode") return DIODE_SMALL_SIGNAL;
+  if (isBehavioralAmplifier(type)) {
+    return Object.fromEntries(amplifierFields(type).map(({ field, unit }) => [field, unit]));
+  }
+}
+
+export function isRequiredSmallSignalParameter(name: string) {
+  return name === "gm" || name === "rpi" || name === "rd";
 }
 
 export function smallSignalSetting(device: ComponentInstance, settings: AnalysisPortSelection["smallSignal"], name: string) {
-  return settings?.[device.id]?.[name] ?? (["gm", "ro", "rpi"].includes(name) ? "" : "off");
+  if (isBehavioralAmplifier(device.type)) {
+    return settings?.[device.id]?.[name] ?? (device.values[amplifierValueKey(name)]?.trim() || "off");
+  }
+  return settings?.[device.id]?.[name] ?? (isRequiredSmallSignalParameter(name) || name === "ro" ? "" : "off");
 }
 
 export function exactNumber(value: number) {
@@ -30,7 +46,7 @@ export function exactNumber(value: number) {
 
 export function smallSignalValue(device: ComponentInstance, settings: AnalysisPortSelection["smallSignal"], name: string, unit: string) {
   const raw = smallSignalSetting(device, settings, name).trim();
-  if (raw === "off" && name !== "gm" && name !== "rpi") return null;
+  if (raw === "off" && !isRequiredSmallSignalParameter(name)) return null;
   if (!raw) return name + "_" + device.ref.replace(/[^a-zA-Z0-9]/g, "_");
   const value = parseEngineeringValue(raw.replace(/Ω$/, ""), { baseUnit: unit });
   if (value !== null && Number.isFinite(value) && (value > 0 || (value === 0 && unit !== "Ω"))) return exactNumber(value);
@@ -41,10 +57,13 @@ export function smallSignalValue(device: ComponentInstance, settings: AnalysisPo
 // Current flows from p to n and is controlled by V(cp) − V(cn).
 export interface SmallSignalTerm { parameter: string; p: string; n: string; cp: string; cn: string; gain: string; resistance?: string }
 
-export function smallSignalTerms(component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"]): SmallSignalTerm[] {
+export function smallSignalTerms(
+  component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"],
+  diodeJunction = "@diode:" + component.instance.id
+): SmallSignalTerm[] {
   const { instance, pins } = component;
   const parameters = smallSignalParameters(instance.type);
-  if (!parameters) return [];
+  if (!parameters || isBehavioralAmplifier(instance.type)) return [];
   const terms: SmallSignalTerm[] = [];
   const add = (name: string, p: string, n: string, cp = p, cn = n) => {
     if (p === n || cp === cn) return;
@@ -54,7 +73,15 @@ export function smallSignalTerms(component: NetlistComponent, settings: Analysis
     const gain = unit === "Ω" ? "1/(" + value + ")" : unit === "F" ? "s*(" + value + ")" : value;
     terms.push({ parameter: name, p, n, cp, cn, gain, resistance: unit === "Ω" ? value : undefined });
   };
-  if ("gmb" in parameters) {
+  if (instance.type === "diode") {
+    const { a, k } = pins;
+    if (a === k) return terms;
+    add("rs", a, diodeJunction);
+    const junction = terms.length ? diodeJunction : a;
+    add("rd", junction, k);
+    add("Cj", junction, k);
+    add("Cd", junction, k);
+  } else if ("gmb" in parameters) {
     const { d, g, s } = pins;
     const b = component.def.pins.some(pin => pin.id === "b") ? pins.b : s;
     add("gm", d, s, g, s);

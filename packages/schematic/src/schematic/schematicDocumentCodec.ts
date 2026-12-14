@@ -1,3 +1,5 @@
+import { alignSavedAmplifierSupplyPins } from "./document/amplifierSupplyConnections";
+import { validTurnsRatio } from "./inductorCouplingModel";
 import { supportsComponentScale } from "./componentScaleModel";
 import stringify from "json-stringify-pretty-compact";
 import { PROCESS_IDS } from "./netlist/profiles";
@@ -462,28 +464,33 @@ function decodeConnections(value: unknown, wires: Wire[], components: ComponentI
   requireExactKeys(wireBindings, wires.map(wire => wire.id), `${path}.wires`);
   requireExactKeys(pinBindings, components.map(component => component.id), `${path}.pins`);
   const positions = new Map<string, string>();
-  const nodeAt = (value: unknown, point: Point, at: string) => {
-    const id = requireNonEmptyString(value, at), key = pointKey(snapPoint(point));
+  const nodeAt = (id: string, point: Point, at: string) => {
+    const key = pointKey(snapPoint(point));
     const previous = positions.get(id);
     if (previous !== undefined && previous !== key) invalid(at, "a connection node whose endpoints occupy the same grid position");
     positions.set(id, key);
-    return id;
   };
   const graph: SchematicConnections = {
     wires: Object.fromEntries(wires.map(wire => {
       const at = `${path}.wires.${wire.id}`;
       const nodes = requireArray(wireBindings[wire.id], at);
       if (nodes.length !== wire.points.length) invalid(at, "one connection node per wire vertex");
-      return [wire.id, nodes.map((node, index) => nodeAt(node, wire.points[index], `${at}[${index}]`))];
+      return [wire.id, nodes.map((node, index) => requireNonEmptyString(node, `${at}[${index}]`))];
     })),
     pins: Object.fromEntries(components.map(component => {
       const at = `${path}.pins.${component.id}`;
       const bindings = requireObject(pinBindings[component.id], at);
       const pins = resolveComponentDef(component).pins;
       requireExactKeys(bindings, pins.map(pin => pin.id), at);
-      return [component.id, Object.fromEntries(pins.map(pin => [pin.id, nodeAt(bindings[pin.id], transformPin(component, pin), `${at}.${pin.id}`)]))];
+      return [component.id, Object.fromEntries(pins.map(pin => [pin.id, requireNonEmptyString(bindings[pin.id], `${at}.${pin.id}`)]))];
     }))
   };
+  alignSavedAmplifierSupplyPins({ components, wires, connections: graph });
+  for (const wire of wires) graph.wires[wire.id].forEach((id, index) =>
+    nodeAt(id, wire.points[index], `${path}.wires.${wire.id}[${index}]`));
+  for (const component of components) for (const pin of resolveComponentDef(component).pins) {
+    nodeAt(graph.pins[component.id][pin.id], transformPin(component, pin), `${path}.pins.${component.id}.${pin.id}`);
+  }
   return graph;
 }
 
@@ -582,13 +589,18 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     "coefficient",
     "coefficientAuto",
     "labelMode",
+    "turnsRatio",
     "showLabel",
     "showArc",
     "showCore",
     "arcFlipped",
     "appearance",
     "layerId"
-  ], path, ["appearance", "layerId"]);
+  ], path, ["appearance", "layerId", "turnsRatio"]);
+  const turnsRatio = source.turnsRatio;
+  if (hasOwn(source, "turnsRatio") && !validTurnsRatio(turnsRatio)) {
+    invalid(`${path}.turnsRatio`, "two positive finite turns values");
+  }
   const labelMode = requireEnum(
     source.labelMode,
     ["coefficient", "ratio"] as const,
@@ -601,6 +613,7 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     coefficient: requireNonEmptyString(source.coefficient, `${path}.coefficient`),
     coefficientAuto: requireBoolean(source.coefficientAuto, `${path}.coefficientAuto`),
     labelMode,
+    ...(validTurnsRatio(turnsRatio) ? { turnsRatio } : {}),
     showLabel: requireBoolean(source.showLabel, `${path}.showLabel`),
     showArc: requireBoolean(source.showArc, `${path}.showArc`),
     showCore: requireBoolean(source.showCore, `${path}.showCore`),
@@ -834,6 +847,7 @@ function snapshotInductorCoupling(coupling: InductorCoupling): InductorCoupling 
     coefficient: coupling.coefficient,
     coefficientAuto: coupling.coefficientAuto,
     labelMode: coupling.labelMode,
+    ...(coupling.turnsRatio ? { turnsRatio: [...coupling.turnsRatio] } : {}),
     showLabel: coupling.showLabel,
     showArc: coupling.showArc,
     showCore: coupling.showCore,

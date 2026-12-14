@@ -1,10 +1,14 @@
-import { AMPLIFIER_PIN_ROW, DIFFERENTIAL_AMPLIFIER_PINS, SINGLE_ENDED_AMPLIFIER_PINS } from "../amplifierPinGeometry";
+import { isCurrentAmplifier, isDifferentialAmplifier, type BehavioralAmplifier } from "../amplifierModel";
+import type { ComponentDef } from "../types";
+import { AMPLIFIER_PIN_ROW, COMPARATOR_CLOCK_PIN_Y, DIFFERENTIAL_AMPLIFIER_PINS, SINGLE_ENDED_AMPLIFIER_PINS } from "../amplifierPinGeometry";
 import { line, path, polarityMark, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
 import { quantizerThresholdBarsSymbol } from "./quantizerSymbols";
 import { boxedFrameSymbol, boxedLeadSymbol } from "./boxedSymbols";
 import { boxedComponentBodyBounds } from "../boxedComponentModel";
+import { GRID_SIZE } from "../types";
 import type { ComponentClock } from "../clockModel";
 import {
+  CLOCK_BUBBLE_RADIUS,
   clockInputBubbleSymbol,
   clockInputLeadSymbol
 } from "./clockSymbols";
@@ -20,7 +24,7 @@ export function amplifierReferenceBox(symbol: string, width: number, height: num
     case "opAmp":
       return { x: width / 2 - 6 * scaleUnit, y: height / 2, width: 24 * scaleUnit, height: 14 * scaleUnit };
     case "differentialAmp":
-      return { x: width / 2 - 14 * scaleUnit, y: height / 2, width: 24 * scaleUnit, height: 14 * scaleUnit };
+      return { x: width / 2 - 14 * scaleUnit - GRID_SIZE / 2 * scale, y: height / 2, width: 24 * scaleUnit, height: 14 * scaleUnit };
     case "ota":
       return { x: width / 2 - 7 * scaleUnit, y: height / 2, width: 20 * scaleUnit, height: 16 * scaleUnit };
     case "differentialOta":
@@ -97,7 +101,7 @@ export function slicerAccentSymbol(
   return path([
     boxedLeadSymbol(width, height, horizontalPins),
     clockInputLeadSymbol(width / 2, body.bottom, width / 2, height, clock),
-    comparatorStaircaseSymbol(width, height, levels, lineWidth, 2 * lineWidth)
+    comparatorStaircaseSymbol(width, height, levels, lineWidth, 2 * lineWidth, false)
   ]);
 }
 
@@ -151,12 +155,12 @@ export function comparatorAccentSymbol(
   const geometry = singleEndedAmpGeometry(width, height, lineWidth);
   return path([
     singleEndedAmpLeadSymbol(width, height, lineWidth),
-    comparatorStaircaseSymbol(width, height, levels, lineWidth),
+    comparatorStaircaseSymbol(width, height, levels, lineWidth, -GRID_SIZE / 2),
     clockInputLeadSymbol(
       geometry.cx,
       singleEndedTriangleBottomEdgeY(geometry, geometry.cx),
       geometry.cx,
-      geometry.cy + 3 * geometry.gridStep,
+      geometry.cy + COMPARATOR_CLOCK_PIN_Y * lineWidth / SYMBOL_STROKE_WIDTH,
       clock
     )
   ]);
@@ -173,7 +177,7 @@ export function comparatorClockBubbleSymbol(
     geometry.cx,
     singleEndedTriangleBottomEdgeY(geometry, geometry.cx),
     geometry.cx,
-    geometry.cy + 3 * geometry.gridStep,
+    geometry.cy + COMPARATOR_CLOCK_PIN_Y * lineWidth / SYMBOL_STROKE_WIDTH,
     clock
   );
 }
@@ -241,12 +245,13 @@ export function differentialComparatorAccentSymbol(
   clock: ComponentClock = "none"
 ) {
   const geometry = differentialAmpGeometry(width, height);
+  const bendY = differentialClockBendY(geometry, clock);
   return path([
     differentialAmpLeadSymbol(width, height, outputsSame),
-    comparatorStaircaseSymbol(width, height, levels, SYMBOL_STROKE_WIDTH, -29),
+    comparatorStaircaseSymbol(width, height, levels, SYMBOL_STROKE_WIDTH, -29 - GRID_SIZE / 2),
     clock === "none" ? "" : path([
-      clockInputLeadSymbol(geometry.clockX, geometry.clockY, geometry.clockX, geometry.cy + 60, clock),
-      `L ${geometry.cx} ${geometry.cy + 60} L ${geometry.cx} ${geometry.cy + 80}`
+      clockInputLeadSymbol(geometry.clockX, geometry.clockY, geometry.clockX, bendY, clock),
+      `L ${geometry.cx} ${bendY} L ${geometry.cx} ${geometry.cy + COMPARATOR_CLOCK_PIN_Y}`
     ])
   ]);
 }
@@ -261,9 +266,14 @@ export function differentialComparatorClockBubbleSymbol(
     geometry.clockX,
     geometry.clockY,
     geometry.clockX,
-    geometry.cy + 60,
+    differentialClockBendY(geometry, clock),
     clock
   );
+}
+
+function differentialClockBendY(geometry: ReturnType<typeof differentialAmpGeometry>, clock: ComponentClock) {
+  // Route to the left of the lower output lead before returning to the centered clock pin.
+  return clock === "falling" ? geometry.clockY + 2 * CLOCK_BUBBLE_RADIUS + 2 : geometry.cy + 3 * GRID_SIZE;
 }
 
 function differentialAmpGeometry(width: number, height: number) {
@@ -273,7 +283,7 @@ function differentialAmpGeometry(width: number, height: number) {
   const bodyHalfHeight = BODY_HALF_HEIGHT * SYMBOL_STROKE_WIDTH;
   const bodyWidth = TRIANGLE_WIDTH * SYMBOL_STROKE_WIDTH;
   const bodyApexX = bodyLeftX + bodyWidth;
-  const clockX = cx - 32;
+  const clockX = cx - 30;
   return {
     cx, cy, bodyLeftX, bodyApexX, clockX,
     bodyTopY: cy - bodyHalfHeight,
@@ -313,13 +323,29 @@ export function comparatorStaircaseSymbol(
   height: number,
   levels = 1,
   lineWidth = SYMBOL_STROKE_WIDTH,
-  offsetX = 0
+  offsetX = 0,
+  joinedEnds = true
 ) {
   return quantizerThresholdBarsSymbol(
     width,
     height,
     normalizeComparatorLevels(String(levels)),
     lineWidth,
-    offsetX
+    offsetX,
+    joinedEnds
   );
+}
+
+export function amplifierSupplyLeadSymbol(type: BehavioralAmplifier, def: ComponentDef) {
+  const { width, height } = def.size;
+  const halfHeight = BODY_HALF_HEIGHT * SYMBOL_STROKE_WIDTH;
+  const rise = isCurrentAmplifier(type)
+    ? TRAPEZOID_OUTPUT_HALF_HEIGHT * SYMBOL_STROKE_WIDTH
+    : halfHeight;
+  const bodyWidth = (isCurrentAmplifier(type) ? TRAPEZOID_WIDTH : TRIANGLE_WIDTH) * SYMBOL_STROKE_WIDTH;
+  const bodyLeft = isDifferentialAmplifier(type) ? -60 : -40;
+  return path(def.pins.filter(pin => pin.id === "vdd" || pin.id === "vss").map(pin => {
+    const offset = halfHeight - (pin.x - bodyLeft) * rise / bodyWidth;
+    return line(width / 2 + pin.x, height / 2 + pin.y, width / 2 + pin.x, height / 2 + Math.sign(pin.y) * offset);
+  }));
 }

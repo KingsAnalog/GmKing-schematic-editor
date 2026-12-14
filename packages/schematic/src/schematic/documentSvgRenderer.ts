@@ -70,6 +70,7 @@ export function renderSchematicDocumentSvg(
     {
       display: document.display,
       crossingJunctions: document.junctions,
+      connections: document.connections,
       components: document.components.filter(component => displayed(component.id)),
       inductorCouplings: (document.inductorCouplings ?? []).filter(coupling => displayed(coupling.id)),
       wires,

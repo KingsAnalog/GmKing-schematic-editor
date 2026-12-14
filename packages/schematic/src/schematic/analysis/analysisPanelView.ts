@@ -4,7 +4,7 @@ import { localizeAnalysisDiagnostic } from "../schematicUiText";
 import type { AnalysisMode, AnalysisPolynomial, AnalysisPortSelection, AnalysisQuantity, AnalysisResult, SchematicDocument } from "../types";
 import { analysisChoices, type AnalysisChoiceField } from "./analysisChoices";
 import { resolveComponentAnalysisModel } from "./componentAnalysisRegistry";
-import { smallSignalParameters, smallSignalParameterTex, smallSignalSetting } from "./smallSignalModel";
+import { isRequiredSmallSignalParameter, smallSignalParameters, smallSignalParameterTex, smallSignalSetting } from "./smallSignalModel";
 import { parseLoopSweepOptions } from "./loopSweepOptions";
 
 const COMPUTE_BUTTON_TEXT = "Compute H(s), ZIN(s), Zout(s)";
@@ -351,7 +351,7 @@ export function renderSmallSignalSettings(root: HTMLElement, schematic: Schemati
     toggle.setAttribute("aria-label", t("analysis.enableParameter", "Enable parameter") + " " + name);
     const setting = smallSignalSetting(selected, selection.smallSignal, name);
     toggle.checked = setting !== "off";
-    toggle.disabled = name === "gm" || name === "rpi";
+    toggle.disabled = isRequiredSmallSignalParameter(name);
     const value = document.createElement("input");
     value.type = "text";
     value.dataset.analysisParameterValue = name;

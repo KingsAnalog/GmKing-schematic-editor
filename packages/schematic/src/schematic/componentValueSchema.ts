@@ -1,3 +1,7 @@
+import { isBehavioralAmplifier, validAmplifierField } from "./amplifierModel";
+import { COMPLEX_PASSIVE_VALUE_KEYS, isComplexPassive } from "./complexPassiveModel";
+import { SWITCH_CONTROL_POSITION_KEY, SWITCH_PARAMETERS } from "./switchModel";
+import { CONTROL_PROBE_KEY, isControlledSource } from "./controlledSourceModel";
 import { SHORT_PIN_VALUE_KEY, supportsShortPins } from "./shortPinModel";
 import { resolveComponentDef, resolveComponentPinOptions } from "./catalog";
 import { TRIANGLE_VERTICES, TRIANGLE_MAX_COORDINATE, triangleVertexKey, triangleSettings, validTriangleSettings } from "./triangleComponentModel";
@@ -17,7 +21,7 @@ import { isTransistorComponentType, TRANSISTOR_CIRCLE_VALUE_KEY } from "./transi
 import { isMosComponentType, MOS_THICK_GATE_VALUE_KEY } from "./mosViewModel";
 import { validVoltageSourceFieldValue } from "./voltageSourceModel";
 import { blockPorts, PORT_SIDES, PORT_TYPES, validSheetPort, readSheetPort } from "./hierarchyPins";
-import { isDeviceKind, isNetlistModelText, NETLIST_MODEL_VALUE_KEY } from "./netlist/profiles";
+import { DIODE_INSTANCE_PARAMETERS, isDeviceKind, isNetlistModelText, NETLIST_MODEL_VALUE_KEY } from "./netlist/profiles";
 import {
   isLibraryShapeType,
   isOpenLibraryShapeType,
@@ -100,6 +104,16 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     valid: (value: string) => value.length <= 256 && !/[\r\n]/.test(value),
     expected: "a MOS parameter expression on one line"
   })),
+  ...Object.keys(DIODE_INSTANCE_PARAMETERS).map(parameter => ({
+    key: `diode:${parameter}`, supports: only("diode"),
+    valid: isNetlistModelText, expected: "a diode instance parameter on one line"
+  })),
+  ...COMPLEX_PASSIVE_VALUE_KEYS.map(key => ({
+    key, supports: (component: ComponentInstance) => isComplexPassive(component.type),
+    valid: isNetlistModelText, expected: "an instance parameter on one line"
+  })),
+  { key: CONTROL_PROBE_KEY, supports: component => isControlledSource(component.type),
+    valid: isNetlistModelText, expected: "a probe reference on one line" },
   enumeration("gainPolarity", ["default", "positive", "negative"]),
   enumeration(DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY, booleanValues),
   { ...enumeration(TRANSISTOR_CIRCLE_VALUE_KEY, booleanValues, component => isTransistorComponentType(component.type)), unsupportedExpected: "a setting for an NMOS, PMOS, NPN, or PNP transistor" },
@@ -108,7 +122,11 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   enumeration(FILTER_KIND_VALUE_KEY, FILTER_KIND_OPTIONS.map(option => option.value), only("filter")),
   ...(Object.keys(DFF_VALUE_KEYS) as DffSettingProperty[]).map(property => enumeration(DFF_VALUE_KEYS[property], DFF_SETTING_OPTIONS[property].map(option => option.value), only("dff"))),
   enumeration(INDUCTOR_DOT_VALUE_KEY, ["none", "p", "n"], only("inductor")),
-  enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top", "bottom"], only("inductor")),
+  enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),
+  { key: SWITCH_CONTROL_POSITION_KEY, supports: only("switch"), valid: value => value === "top" || value === "bottom", expected: "top or bottom" },
+  ...SWITCH_PARAMETERS.map(({ key }) => ({
+    key, supports: only("switch"), valid: isNetlistModelText, expected: "a switch parameter on one line"
+  })),
   enumeration(INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS.map(option => option.value), only("inductor")),
   enumeration(INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS.map(option => option.id), only("inductor")),
   { key: POLYLINE_POINTS_VALUE_KEY, supports: only("polyline"), valid: value => parsePolylinePoints(value) !== null,
@@ -174,6 +192,8 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     expected: "a number from 0 to 1"
   },
   { key: SPNT_POSITION_VALUE_KEY, supports: only("spntSwitch"), valid: (value, component) => validSpntPosition(component, value), expected: "a switch position from 0 (open) to the number of throws" },
+  { key: "amp:", prefix: true, supports: component => isBehavioralAmplifier(component.type),
+    valid: (value, component, key) => value.length <= 128 && validAmplifierField(component, key), expected: "a valid amplifier setting" },
   { key: "vsource:", prefix: true, supports: only("voltageSource"), valid: (value, _component, key) => validVoltageSourceFieldValue(key, value), expected: "a valid voltage source setting" },
   {
     key: "layer:",
@@ -218,7 +238,7 @@ export function componentValueIssue(component: ComponentInstance): ComponentValu
     }
     const rule = componentValueRule(key);
     if (!rule) {
-      if (key === resolveComponentDef(component).valueKey) continue;
+      if (key === resolveComponentDef(component).valueKey || key === "main" && isComplexPassive(component.type)) continue;
       return { key, expected: "a declared component value or setting" };
     }
     if (!rule.supports(component)) return { key, expected: rule.unsupportedExpected ?? "a setting supported by this component type" };

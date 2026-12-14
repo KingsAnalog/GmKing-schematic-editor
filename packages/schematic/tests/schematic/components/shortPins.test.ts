@@ -97,7 +97,7 @@ describe("short pins", () => {
   it("keeps the on-grid leads for variable, tapped, clocked and multichannel variants", () => {
     const cases: Array<[ComponentType, ComponentInstance["variantId"], Record<string, string>]> = [
       ["resistor", "variable", {}], ["capacitor", "variable", {}], ["inductor", "coil", { inductorTap: "top" }],
-      ["inductor", "planar", { inductorTap: "bottom", inductorLayout: "single" }],
+      ["inductor", "planar", { inductorTap: "top", inductorLayout: "single" }],
       ["dff", undefined, { "pinVisible:qbar": "true" }], ["adc", "quantizer", { clock: "falling" }],
       ["inverter", "variable", { "pinVisible:vdd": "true", "pinVisible:gnd": "true" }],
       ["slicer", undefined, { clock: "falling" }], ["diffComparator", undefined, { clock: "rising" }],

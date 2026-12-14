@@ -1,6 +1,6 @@
 import type { ComponentInstance, ComponentType } from "../types";
 
-export const BRANCH_CURRENT_MODELS = ["resistor", "capacitor", "inductor", "impedance", "voltageSource", "currentSource",
+export const BRANCH_CURRENT_MODELS = ["resistor", "capacitor", "inductor", "impedance", "admittance", "voltageSource", "currentSource",
   "currentProbe", "vcvs", "vccs", "cccs", "ccvs"];
 
 export type AnalysisModel =
@@ -9,6 +9,7 @@ export type AnalysisModel =
   | "capacitor"
   | "inductor"
   | "impedance"
+  | "admittance"
   | "voltageSource"
   | "currentSource"
   | "currentProbe"
@@ -23,6 +24,7 @@ export type AnalysisModel =
   | "diffOta"
   | "mosfet"
   | "bjt"
+  | "diode"
   | "blackBox"
   | "annotation";
 
@@ -37,13 +39,15 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   resistor: { model: "resistor" },
   capacitor: { model: "capacitor" },
   inductor: { model: "inductor" },
-  diode: { model: "blackBox" },
+  diode: { model: "diode" },
   impedance: { model: "impedance" },
+  admittance: { model: "admittance" },
   voltageSource: { model: "voltageSource" },
   currentSource: { model: "currentSource" },
   battery: { model: "voltageSource" },
   iprobe: { model: "currentProbe" },
   diffIProbe: { model: "differentialCurrentProbe" },
+  voltageProbe: { model: "annotation" },
   plus: { model: "annotation" },
   multiply: { model: "annotation" },
   adc: { model: "annotation" },

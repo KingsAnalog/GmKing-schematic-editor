@@ -110,11 +110,11 @@ export function inductorPlanSymbol(width: number, height: number, lineWidth = SY
   return path([line(leftPin, cy, bodyStart, cy), ...turns, `L ${rightPin} ${cy}`]);
 }
 
-export function inductorCenterTapSymbol(width: number, height: number, side: "top" | "bottom", symbol: InductorSymbol = "3d") {
+export function inductorCenterTapSymbol(width: number, height: number, symbol: InductorSymbol = "3d") {
   const cx = width / 2;
   const cy = height / 2;
   const joinY = symbol === "3d" ? cy - INDUCTOR_COIL_CROWN_HEIGHT : cy;
-  return line(cx, joinY, cx, cy + (side === "top" ? -20 : 20));
+  return line(cx, joinY, cx, cy - 20);
 }
 
 export function inductorDotMarkerSymbol(

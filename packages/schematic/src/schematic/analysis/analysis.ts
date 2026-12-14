@@ -1,13 +1,18 @@
+import { amplifierCircuit, amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferentialAmplifier,
+  validAmplifierNumber, type AmplifierElement } from "../amplifierModel";
 import nerdamer from "nerdamer/all";
+import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
 import { matchDefaultSmallSignal, matchDifferentialCircuit } from "./differentialModel";
+import { controlProbeDiagnostic, currentProbePinPairs, findControlProbe, isControlledSource, isCurrentControlled } from "../controlledSourceModel";
 import { extractNetlist } from "../netlist";
 import type { AnalysisPortSelection, AnalysisQuantity, AnalysisResult, ClosedLoopSelection, ExtractedNetlist, NetlistComponent, ProbeLoopSelection, SchematicDocument } from "../types";
 import { BRANCH_CURRENT_MODELS, resolveComponentAnalysisModel } from "./componentAnalysisRegistry";
-import { activeInductorCouplings } from "../inductorCouplingModel";
+import { buildWindingPlan } from "../windingModel";
+import { normalizeDeviceConfig, NETLIST_MODEL_VALUE_KEY } from "../netlist/profiles";
 import { resolveSchematicNets, type NetResolution } from "../netResolution";
 import { inductorTap } from "../inductorModel";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
-import { exactNumber, smallSignalParameters, smallSignalSetting, smallSignalTerms, smallSignalValue } from "./smallSignalModel";
+import { exactNumber, smallSignalParameters, smallSignalSetting, smallSignalTerms, smallSignalValue, type SmallSignalTerm } from "./smallSignalModel";
 import { formatAnalysisTex as toTeX } from "./analysisTex";
 import { reservedAnalysisSymbol } from "./analysisSymbols";
 import { simplifyRational, summarizeTransfer } from "./transferSummary";
@@ -54,7 +59,11 @@ function topLevelInverseInner(expression: string) {
   const suffix = "^(-1)";
   const trimmed = expression.trim();
   if (!trimmed.endsWith(suffix)) return null;
-  return stripWrappingParens(trimmed.slice(0, -suffix.length));
+  const base = trimmed.slice(0, -suffix.length).trim();
+  // A trailing inverse may belong to one factor of a product. Expanding the
+  // whole expression as a denominator would also invert its numerator.
+  if (!(base.startsWith("(") && base.endsWith(")") && wrapsWholeExpression(base))) return null;
+  return stripWrappingParens(base);
 }
 
 function stripWrappingParens(expression: string) {
@@ -145,10 +154,15 @@ class MnaSystem {
   readonly variables: string[] = [];
   readonly nodeVar = new Map<string, number>();
   readonly branchVar = new Map<string, number>();
+  readonly windingCurrents = new Map<string, { key: string; sign: string }>();
+  readonly floatingReferences = new Map<string, string>();
+  private readonly floatingPortNets = new Set<string>();
+  private readonly links?: Map<string, Set<string>>;
   a: Matrix = [];
   z: string[] = [];
 
-  constructor(nets: string[]) {
+  constructor(nets: string[], trackWindingIslands = false) {
+    if (trackWindingIslands) this.links = new Map();
     nets.filter((net) => net !== "0").forEach((net) => this.addVariable(`V_${net}`, "node", net));
   }
 
@@ -183,8 +197,49 @@ class MnaSystem {
     this.z[row] = add(this.z[row], value);
   }
 
+  private link(p: string, n: string) {
+    if (!this.links || p === n) return;
+    for (const [from, to] of [[p, n], [n, p]]) {
+      let neighbors = this.links.get(from);
+      if (!neighbors) this.links.set(from, neighbors = new Set());
+      neighbors.add(to);
+    }
+  }
+
+  trackFloatingPort(net: string) { this.floatingPortNets.add(net); }
+
+  referenceFloatingPorts() {
+    if (!this.links) return;
+    const seen = new Set<string>();
+    for (const start of this.floatingPortNets) {
+      if (seen.has(start)) continue;
+      const island = new Set([start]);
+      for (const net of island) for (const next of this.links.get(net) ?? []) island.add(next);
+      island.forEach(net => seen.add(net));
+      if (island.has("0")) continue;
+      const indices = [...island].map(net => this.nodeVar.get(net)!);
+      // Only remove a redundant KCL equation when neither the current balance
+      // nor any existing constraint fixes this island's reference voltage.
+      const allZero = (terms: string[]) => simplify(terms.reduce(add, ZERO)) === ZERO;
+      if (!allZero(indices.map(index => this.z[index]))
+        || !this.a.every((row, index) => allZero(indices.map(i => row[i]))
+          && allZero(indices.map(i => this.a[i][index])))) continue;
+      island.forEach(net => this.floatingReferences.set(net, start));
+      const anchor = indices[0];
+      this.a[anchor] = this.a[anchor].map((_value, column) => column === anchor ? ONE : ZERO);
+      this.z[anchor] = ZERO;
+    }
+  }
+
+  requireVoltageReference(p: string, n: string) {
+    if (this.floatingReferences.get(p) !== this.floatingReferences.get(n)) {
+      throw new Error("Voltage between electrically isolated nodes is undefined. Measure across the same floating port or connect its common-mode reference.");
+    }
+  }
+
   stampAdmittance(p: string, n: string, admittance: string) {
-    if (p === n) return;
+    if (p === n || isZero(admittance)) return;
+    this.link(p, n);
     const pIndex = this.node(p);
     const nIndex = this.node(n);
     this.addA(pIndex, pIndex, admittance);
@@ -199,6 +254,7 @@ class MnaSystem {
   }
 
   stampVoltageSource(key: string, p: string, n: string, voltage: string) {
+    this.link(p, n);
     const branch = this.addBranch(key);
     this.addA(this.node(p), branch, ONE);
     this.addA(this.node(n), branch, "-1");
@@ -234,12 +290,12 @@ class MnaSystem {
     this.addA(this.node(n), control, neg(gain));
   }
 
-  stampCcvs(key: string, p: string, n: string, controlBranchKey: string, transresistance: string) {
-    const control = this.branchVar.get(controlBranchKey);
+  stampCcvs(key: string, p: string, n: string, controlBranches: readonly string[], transresistance: string) {
     const branch = this.stampVoltageSource(key, p, n, ZERO);
-    if (control !== undefined) {
-      this.addA(branch, control, neg(transresistance));
-    }
+    controlBranches.forEach((controlKey, index) => {
+      const control = this.branchVar.get(controlKey);
+      if (control !== undefined) this.addA(branch, control, index === 0 ? neg(transresistance) : transresistance);
+    });
   }
 }
 
@@ -460,6 +516,20 @@ function voltageDifference(solution: Map<string, string>, p: string, n: string) 
 }
 
 function valueOf(component: NetlistComponent) {
+  if (isComplexPassive(component.instance.type)) {
+    const { series, params } = complexPassiveEquivalent(component.instance, name => {
+      const reserved = reservedAnalysisSymbol(name);
+      if (reserved) throw new Error(component.instance.ref + ': "' + reserved + '" is reserved in symbolic analysis. Use a different parameter name.');
+      return name;
+    });
+    const { rval, lval, cval } = params;
+    const resistance = rval ? series ? rval : div(ONE, rval) : ZERO;
+    const inductance = lval ? mul("s", lval) : ZERO;
+    const capacitance = cval ? mul("s", cval) : ZERO;
+    return add(resistance, series
+      ? add(inductance, cval ? div(ONE, capacitance) : ZERO)
+      : add(lval ? div(ONE, inductance) : ZERO, capacitance));
+  }
   const valueKey = component.def.valueKey;
   const value = valueKey
     ? component.instance.values[valueKey] ?? component.def.defaultValues?.[valueKey] ?? component.instance.ref
@@ -479,12 +549,14 @@ function analysisComponents(netlist: ExtractedNetlist) {
   return netlist.components.filter((component) => analysisModelOf(component) !== "annotation");
 }
 
-function addSenseBranches(system: MnaSystem, components: NetlistComponent[]) {
-  components.forEach((component) => {
-    const model = analysisModelOf(component);
-    if (model !== "cccs" && model !== "ccvs") return;
-    system.stampVoltageSource(`${component.instance.ref}_sense`, component.pins.sp, component.pins.sn, ZERO);
-  });
+function probeBranchKeys(probe: NetlistComponent) {
+  return probe.instance.type === "diffIProbe"
+    ? currentProbePinPairs(probe.instance.type).map((_, index) => "@" + probe.instance.id + ":" + index)
+    : [probe.instance.ref];
+}
+
+function analysisControlProbe(source: NetlistComponent, netlist: ExtractedNetlist) {
+  return findControlProbe(source.instance, netlist.components, entry => entry.instance);
 }
 
 function samePort(aP: string, aN: string, bP: string, bN: string) {
@@ -494,17 +566,19 @@ function samePort(aP: string, aN: string, bP: string, bN: string) {
 function stampComponent(
   system: MnaSystem,
   component: NetlistComponent,
-  options: { mode: SolveMode; sourceId?: string; removedSourceId?: string; polarity: string; drive?: string; resistanceBranches: boolean; settings?: AnalysisPortSelection["smallSignal"] }
+  terms: readonly SmallSignalTerm[],
+  options: { mode: SolveMode; sourceId?: string; removedSourceId?: string; polarity: string; drive?: string; resistanceBranches: boolean; control?: NetlistComponent }
 ) {
   const value = valueOf(component);
   const model = analysisModelOf(component);
   if (model === "resistor" && options.resistanceBranches) {
     system.stampImpedance(component.instance.ref, component.pins.p, component.pins.n, value);
-  } else if (model === "resistor" || model === "impedance") {
+  } else if (model === "resistor") {
     system.stampAdmittance(component.pins.p, component.pins.n, `1/(${value})`);
   }
+  if (model === "impedance") system.stampImpedance(component.instance.ref, component.pins.p, component.pins.n, value);
+  if (model === "admittance") system.stampAdmittance(component.pins.p, component.pins.n, value);
   if (model === "capacitor") system.stampAdmittance(component.pins.p, component.pins.n, `s*(${value})`);
-  if (model === "inductor") system.stampImpedance(component.instance.ref, component.pins.p, component.pins.n, mul("s", value));
   if (model === "currentSource") {
     const current = options.drive ?? (options.mode === "transfer" && options.sourceId === component.instance.id ? ONE : ZERO);
     system.stampCurrentSource(component.pins.p, component.pins.n, current);
@@ -514,31 +588,101 @@ function stampComponent(
     const voltage = options.drive ?? (options.mode === "transfer" && options.sourceId === component.instance.id ? options.polarity : ZERO);
     system.stampVoltageSource(component.instance.ref, component.pins.p, component.pins.n, voltage);
   }
-  if (model === "currentProbe") system.stampVoltageSource(component.instance.ref, component.pins.p, component.pins.n, ZERO);
-  if (model === "differentialCurrentProbe") {
-    for (const [index, [p, n]] of probeChannels(component).entries()) {
-      system.stampVoltageSource("@" + component.instance.id + ":" + index, p, n, ZERO);
-    }
-  }
-  for (const term of smallSignalTerms(component, options.settings)) {
+  for (const term of terms) {
     if (options.resistanceBranches && term.resistance) {
       system.stampImpedance("@" + component.instance.id + ":" + term.parameter, term.p, term.n, term.resistance);
     } else {
       system.stampVccs(term.p, term.n, term.cp, term.cn, term.gain);
     }
   }
-  if (model === "vcvs") system.stampVcvs(component.instance.ref, component.pins.p, component.pins.n, component.pins.cp, component.pins.cn, value);
-  if (model === "vccs") system.stampVccs(component.pins.p, component.pins.n, component.pins.cp, component.pins.cn, value);
-  if (model === "cccs") system.stampCccs(component.pins.p, component.pins.n, `${component.instance.ref}_sense`, value);
-  if (model === "ccvs") system.stampCcvs(component.instance.ref, component.pins.p, component.pins.n, `${component.instance.ref}_sense`, value);
-  if (model === "opAmp") system.stampVcvs(component.instance.ref, component.pins.out, "0", component.pins.inp, component.pins.inn, value);
-  if (model === "ota") system.stampVccs(component.pins.out, "0", component.pins.inp, component.pins.inn, value);
-  if (model === "diffAmp") system.stampVcvs(component.instance.ref, component.pins.outp, component.pins.outn, component.pins.inp, component.pins.inn, value);
-  if (model === "diffOta") system.stampVccs(component.pins.outp, component.pins.outn, component.pins.inp, component.pins.inn, value);
+  const control = options.control;
+  if (control) {
+    const { p, n } = component.pins;
+    if (model === "vcvs") system.stampVcvs(component.instance.ref, p, n, control.pins.p, control.pins.n, value);
+    if (model === "vccs") system.stampVccs(p, n, control.pins.p, control.pins.n, value);
+    if (model === "cccs") probeBranchKeys(control).forEach((key, index) => system.stampCccs(p, n, key, index === 0 ? value : neg(value)));
+    if (model === "ccvs") system.stampCcvs(component.instance.ref, p, n, probeBranchKeys(control), value);
+  }
+}
+
+function analysisAmplifierPlan(component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"]) {
+  const { instance, pins } = component;
+  const type = instance.type;
+  if (!isBehavioralAmplifier(type)) return;
+  const params = amplifierParameters({ ...instance, type }, ({ field, raw, unit }) => {
+    if (!raw) return field + "_" + instance.ref.replace(/[^a-zA-Z0-9]/g, "_");
+    const value = amplifierNumber(raw, unit);
+    if (value !== null && validAmplifierNumber(field, value)) return exactNumber(value);
+    if (value === null && (field === "gain" || /^[a-zA-Z][a-zA-Z0-9_]*$/.test(raw))
+      && !reservedAnalysisSymbol(raw)) return raw;
+    throw new Error(instance.ref + "." + field + ": use a valid amplifier value or symbol.");
+  }, settings?.[instance.id]);
+  const diff = isDifferentialAmplifier(type);
+  const vss = pins.vss ?? "0";
+  const outp = diff ? pins.outp : pins.out;
+  const outn = diff ? pins.outn : vss;
+  const prefix = "@amp:" + instance.id + ":";
+  const elements = amplifierCircuit(type, params, { inp: pins.inp, inn: pins.inn, outp, outn,
+    vdd: pins.vdd ?? "0", vss }, name => prefix + name);
+  return { elements, prefix, floatingOutput: diff && params.vcm === undefined ? outp : undefined };
+}
+
+function stampAmplifier(system: MnaSystem, elements: readonly AmplifierElement[], prefix: string) {
+  for (const el of elements) {
+    if (el.kind === "r") system.stampAdmittance(el.p, el.n, div(ONE, el.value));
+    if (el.kind === "c") system.stampAdmittance(el.p, el.n, mul("s", el.value));
+    if (el.kind === "dc") system.stampVoltageSource(prefix + "V" + el.name, el.p, el.n, ZERO);
+    if (el.kind === "e") system.stampVcvs(prefix + "E" + el.name, el.p, el.offset ?? el.n, el.cp, el.cn, el.value);
+    if (el.kind === "g") system.stampVccs(el.p, el.n, el.cp, el.cn, el.value);
+  }
+}
+
+function stampWindings(system: MnaSystem, document: SchematicDocument, components: NetlistComponent[],
+  plan: ReturnType<typeof buildWindingPlan>) {
+  if (plan.issues.length) throw new Error(plan.issues.map(issue => issue.message).join(" "));
+  const byId = new Map(components.map(component => [component.instance.id, component]));
+  const stamped = new Map<(typeof plan.mutual)[number]["a"], { key: string; value: string }>();
+  const defaultModel = normalizeDeviceConfig({ process: document.netlistProcess }).devices.inductor;
+  for (const [id, segments] of plan.segments) {
+    const component = byId.get(id);
+    if (!component) continue;
+    const { instance, pins } = component;
+    const model = instance.values[NETLIST_MODEL_VALUE_KEY] || defaultModel;
+    if ((segments.length > 1 || plan.coupled.has(id)) && model.toUpperCase() !== "L") {
+      throw new Error(instance.ref + " needs the ideal L model for tapped or coupled winding analysis.");
+    }
+    const value = valueOf(component);
+    const numeric = parseEngineeringValue(instance.values.main);
+    if (numeric !== null && numeric <= 0) throw new Error(instance.ref + " requires positive inductance.");
+    for (const segment of segments) {
+      const key = segment.suffix ? "@" + id + segment.suffix : instance.ref;
+      const inductance = segment.divisor === 1 ? value : div(value, String(segment.divisor));
+      system.stampImpedance(key, pins[segment.from], pins[segment.to], mul("s", inductance));
+      if (plan.coupled.has(id)) system.trackFloatingPort(pins[segment.from]);
+      stamped.set(segment, { key, value: inductance });
+      const pin = segment.from === "ct" ? segment.to : segment.from;
+      const forward = segment.from === "p" || segment.to === "n";
+      system.windingCurrents.set(JSON.stringify([id, segment.suffix ? pin : null]), { key, sign: forward ? ONE : "-1" });
+    }
+  }
+  for (const link of plan.mutual) {
+    const first = stamped.get(link.a);
+    const second = stamped.get(link.b);
+    if (!first || !second) continue;
+    const reserved = reservedAnalysisSymbol(link.coefficient);
+    if (reserved) throw new Error('"' + reserved + '" is reserved in symbolic analysis. Use a different coupling parameter name.');
+    const m = link.internal ? first.value
+      : mul(link.coefficient, "sqrt(" + mul(first.value, second.value) + ")");
+    const a = system.branchVar.get(first.key)!;
+    const b = system.branchVar.get(second.key)!;
+    const impedance = neg(mul("s", m));
+    system.addA(a, b, impedance);
+    system.addA(b, a, impedance);
+  }
 }
 
 function buildSystem(
-  netlist: ExtractedNetlist, selection: AnalysisPortSelection, source: NetlistComponent | undefined, mode: SolveMode,
+  document: SchematicDocument, netlist: ExtractedNetlist, selection: AnalysisPortSelection, source: NetlistComponent | undefined, mode: SolveMode,
   testPort?: TestPort, drives?: ReadonlyMap<string, string>
 ) {
   const components = analysisComponents(netlist);
@@ -553,24 +697,61 @@ function buildSystem(
     nets.add(testPort.p);
     nets.add(testPort.n);
   }
+  const amplifiers = components.flatMap(component => {
+    const plan = analysisAmplifierPlan(component, selection.smallSignal);
+    if (!plan) return [];
+    for (const el of plan.elements) {
+      nets.add(el.p);
+      nets.add(el.n);
+      if ("cp" in el) {
+        nets.add(el.cp);
+        nets.add(el.cn);
+      }
+    }
+    return [plan];
+  });
+  const deviceTerms = components.map(component => {
+    let junction = "@diode:" + component.instance.id;
+    if (component.instance.type === "diode") {
+      while (nets.has(junction)) junction += "_";
+    }
+    const terms = smallSignalTerms(component, selection.smallSignal, junction);
+    if (terms.some(term => term.p === junction || term.n === junction)) nets.add(junction);
+    return terms;
+  });
   // Explicit resistance branches avoid multiplying reciprocal parameters in the
   // determinants. Keep the nodal form for larger mixed circuits.
   const resistanceBranches = nets.size + components.length <= MAX_EXACT_MINOR_ORDER
     || components.every(component =>
       ["ground", "resistor", "capacitor", "voltageSource", "currentSource", "currentProbe"].includes(analysisModelOf(component))
     );
-  const system = new MnaSystem([...nets].filter(Boolean));
-  addSenseBranches(system, components);
-  components.forEach((component) => stampComponent(system, component, {
-    mode,
-    sourceId: source?.instance.id,
-    drive: drives?.get(component.instance.id),
-    removedSourceId: testPort?.branchKey === "Zin_test" && source && analysisModelOf(source) === "voltageSource"
-      ? source.instance.id : undefined,
-    polarity: !selection.sourceId && source?.pins.p === selection.inputN ? "-1" : ONE,
-    resistanceBranches,
-    settings: selection.smallSignal
-  }));
+  const windingPlan = buildWindingPlan(document);
+  const system = new MnaSystem([...nets].filter(Boolean),
+    windingPlan.coupled.size > 0 || amplifiers.some(plan => plan.floatingOutput !== undefined));
+  for (const plan of amplifiers) {
+    stampAmplifier(system, plan.elements, plan.prefix);
+    if (plan.floatingOutput !== undefined) system.trackFloatingPort(plan.floatingOutput);
+  }
+  // Current-controlled stamps use branch indices, so create every probe first.
+  for (const component of components) {
+    if (component.instance.type !== "iprobe" && component.instance.type !== "diffIProbe") continue;
+    const keys = probeBranchKeys(component);
+    probeChannels(component).forEach(([p, n], index) => system.stampVoltageSource(keys[index], p, n, ZERO));
+  }
+  stampWindings(system, document, components, windingPlan);
+  components.forEach((component, index) => {
+    if (analysisModelOf(component) === "inductor" || isBehavioralAmplifier(component.instance.type)) return;
+    stampComponent(system, component, deviceTerms[index], {
+      control: isControlledSource(component.instance.type) ? analysisControlProbe(component, netlist) : undefined,
+      mode,
+      sourceId: source?.instance.id,
+      drive: drives?.get(component.instance.id),
+      removedSourceId: testPort?.branchKey === "Zin_test" && source && analysisModelOf(source) === "voltageSource"
+        ? source.instance.id : undefined,
+      polarity: !selection.sourceId && source?.pins.p === selection.inputN ? "-1" : ONE,
+      resistanceBranches
+    });
+  });
   if (mode === "transfer") {
     if (!source) {
       system.stampVoltageSource("@Vin_test", selection.inputP, selection.inputN, ONE);
@@ -594,7 +775,6 @@ function buildSystem(
 function validate(
   netlist: ExtractedNetlist,
   selection: AnalysisPortSelection,
-  document: SchematicDocument,
   quantity: AnalysisQuantity,
   resolution: NetResolution
 ) {
@@ -608,21 +788,12 @@ function validate(
     const value = selection[key];
     if (!value || !nets.has(value)) diagnostics.push(`Missing or invalid ${key} net selection.`);
   });
-  if (components.some((component) =>
-    component.instance.type === "inductor" && inductorTap(component.instance) !== "none"
-  )) {
-    diagnostics.push("Center-tapped inductor symbolic s-domain analysis is not yet supported.");
-  }
-  if (activeInductorCouplings(document).length > 0) {
-    diagnostics.push("Coupled-inductor symbolic s-domain analysis is not yet supported.");
-  }
   components
     .filter((component) => analysisModelOf(component) === "blackBox")
     .forEach((component) => {
       diagnostics.push(`${component.instance.ref} is a black box without a symbolic analysis model.`);
     });
   components.forEach((component) => {
-    const model = analysisModelOf(component);
     const parameters = smallSignalParameters(component.instance.type);
     if (parameters) {
       for (const pin of component.def.pins) {
@@ -631,13 +802,25 @@ function validate(
           diagnostics.push(`${component.instance.ref}.${pin.label}: small-signal terminal is floating.`);
         }
       }
-      for (const [name, unit] of Object.entries(parameters)) {
-        try { smallSignalValue(component.instance, selection.smallSignal, name, unit); }
-        catch (error) { diagnostics.push((error as Error).message); }
-      }
+      try {
+        if (isBehavioralAmplifier(component.instance.type)) analysisAmplifierPlan(component, selection.smallSignal);
+        else for (const [name, unit] of Object.entries(parameters)) {
+          smallSignalValue(component.instance, selection.smallSignal, name, unit);
+        }
+      } catch (error) { diagnostics.push((error as Error).message); }
     }
-    if ((model === "cccs" || model === "ccvs") && (!component.pins.sp || !component.pins.sn)) {
-      diagnostics.push(`${component.instance.ref} needs explicit sense pins for current-controlled analysis.`);
+    if (isControlledSource(component.instance.type)) {
+      const probe = analysisControlProbe(component, netlist);
+      if (!probe) {
+        diagnostics.push(controlProbeDiagnostic(component.instance));
+      } else if (!isCurrentControlled(component.instance.type)) {
+        for (const pin of ["p", "n"]) {
+          const net = resolution.nets.get(probe.pins[pin]);
+          if (!net || (!net.explicit && net.pins.length === 1 && !net.wireIds.length)) {
+            diagnostics.push(probe.instance.ref + "." + pin.toUpperCase() + ": voltage probe terminal is floating.");
+          }
+        }
+      }
     }
   });
   return diagnostics;
@@ -658,6 +841,10 @@ function branchObservation(components: NetlistComponent[], output?: string) {
   const component = components.find(entry => entry.instance.id === id);
   if (!component) throw new Error("Select a valid output current branch.");
   const model = analysisModelOf(component);
+  if (model === "inductor" && inductorTap(component.instance) !== "none") {
+    if (terminal === "p" || terminal === "n") return { component, terminal };
+    throw new Error("Select a half-winding current on the center-tapped inductor.");
+  }
   if (terminal && (model === "mosfet" || model === "bjt") && component.def.pins.some(pin => pin.id === terminal)) {
     return { component, terminal };
   }
@@ -667,9 +854,13 @@ function branchObservation(components: NetlistComponent[], output?: string) {
   throw new Error("Select a valid output current branch.");
 }
 
-function branchCurrent(observation: NonNullable<ReturnType<typeof branchObservation>>, solution: Map<string, string>, sourceId: string | undefined, settings: AnalysisPortSelection["smallSignal"]) {
+function branchCurrent(system: MnaSystem, observation: NonNullable<ReturnType<typeof branchObservation>>, solution: Map<string, string>, sourceId: string | undefined, settings: AnalysisPortSelection["smallSignal"], netlist: ExtractedNetlist) {
   const { component, terminal } = observation;
   const { pins, instance } = component;
+  if (instance.type === "inductor") {
+    const branch = system.windingCurrents.get(JSON.stringify([instance.id, terminal ?? null]))!;
+    return mul(branch.sign, solution.get("I_" + branch.key) ?? ZERO);
+  }
   if (terminal) {
     // Keep terminal currents distinct even when two physical terminals are shorted.
     const pinIdentities = Object.fromEntries(component.def.pins.map(pin => [pin.id, pin.id]));
@@ -687,10 +878,15 @@ function branchCurrent(observation: NonNullable<ReturnType<typeof branchObservat
   if (model === "resistor" || model === "impedance") {
     return solution.get("I_" + instance.ref) ?? div(across(), value);
   }
+  if (model === "admittance") return mul(across(), value);
   if (model === "capacitor") return mul(across(), mul("s", value));
   if (model === "currentSource") return instance.id === sourceId ? ONE : ZERO;
-  if (model === "vccs") return mul(value, voltageDifference(solution, pins.cp, pins.cn));
-  if (model === "cccs") return mul(value, solution.get("I_" + instance.ref + "_sense") ?? ZERO);
+  if (model === "vccs" || model === "cccs") {
+    const control = analysisControlProbe(component, netlist)!;
+    if (model === "vccs") return mul(value, voltageDifference(solution, control.pins.p, control.pins.n));
+    const [positive, negative] = probeBranchKeys(control).map(key => solution.get("I_" + key) ?? ZERO);
+    return mul(value, sub(positive, negative ?? ZERO));
+  }
   return solution.get("I_" + instance.ref) ?? ZERO;
 }
 
@@ -717,7 +913,7 @@ function idealVoltageConnectivity(components: NetlistComponent[]) {
 }
 
 function probeChannels({ instance, pins }: NetlistComponent): Array<[string, string]> {
-  return instance.type === "diffIProbe" ? [[pins.pPlus, pins.nPlus], [pins.pMinus, pins.nMinus]] : [[pins.p, pins.n]];
+  return currentProbePinPairs(instance.type).map(([p, n]) => [pins[p], pins[n]]);
 }
 
 function shapedTransfer(expression: string, label: string, unit: AnalysisResult["transferUnit"]): AnalysisResult {
@@ -779,7 +975,7 @@ export function analyzeDifferential(document: SchematicDocument, ports: Analysis
     const circuit = sourceIds ? netlist : { ...netlist, components: netlist.components.filter(component => !onInputPort(component)) };
     const grounded = new Set(["0", ...circuit.components.flatMap(({ instance, pins }) =>
       instance.type === "vdd" && pins.vdd ? [pins.vdd] : [])]);
-    const pairs = matchDifferentialCircuit(
+    const pairs = buildWindingPlan(document).coupled.size ? null : matchDifferentialCircuit(
       circuit.components.filter(({ instance }) => !sourceIds?.includes(instance.id)),
       [...reflectionPorts, [outputP, outputN]], grounded
     );
@@ -788,11 +984,11 @@ export function analyzeDifferential(document: SchematicDocument, ports: Analysis
     if (pairs) {
       const matched = matchDefaultSmallSignal(pairs, smallSignal, valueOf);
       smallSignal = matched.smallSignal;
-      if (matched.assumed.length) diagnostics.push("Matched unspecified transistor parameters: " + matched.assumed.join(", "));
+      if (matched.assumed.length) diagnostics.push("Matched unspecified small-signal parameters: " + matched.assumed.join(", "));
       if (matched.mismatched.length) diagnostics.push("Differential parameter mismatch: " + matched.mismatched.join(", "));
     } else diagnostics.push("Differential symmetry was not verified for the selected ports.");
     const config = { inputP, inputN, outputP, outputN, smallSignal };
-    const validation = validate(circuit, config, document, "transfer", resolution);
+    const validation = validate(circuit, config, "transfer", resolution);
     if (validation.length) return { ok: false, diagnostics: validation };
     const connectivity = idealVoltageConnectivity(analysisComponents(circuit));
     if (connectivity.invalid) {
@@ -814,11 +1010,16 @@ export function analyzeDifferential(document: SchematicDocument, ports: Analysis
         const positiveDrive = common ? ONE : "1/2";
         const negativeDrive = common ? ONE : "-1/2";
         const drives = sourceIds ? new Map([[sourceIds[0], positiveDrive], [sourceIds[1], negativeDrive]]) : undefined;
-        const system = buildSystem(circuit, config, undefined, "impedance", undefined, drives);
+        const system = buildSystem(document, circuit, config, undefined, "impedance", undefined, drives);
         if (!drives) {
           system.stampVoltageSource("@mode:P", inputP, "0", positiveDrive);
           system.stampVoltageSource("@mode:N", inputN, "0", negativeDrive);
         }
+        system.referenceFloatingPorts();
+        if (common) {
+          system.requireVoltageReference(outputP, "0");
+          system.requireVoltageReference(outputN, "0");
+        } else system.requireVoltageReference(outputP, outputN);
         let expression: string | undefined;
         const plus = system.nodeVar.get(outputP);
         const minus = system.nodeVar.get(outputN);
@@ -889,7 +1090,7 @@ export function analyzeProbeLoop(document: SchematicDocument, selection: ProbeLo
     const opened = { ...netlist, components: netlist.components.filter(({ instance }) => instance.id !== selection.probeId) };
     const [p, n] = channels[0];
     const config = { inputP: p, inputN: n, outputP: p, outputN: n, smallSignal: selection.smallSignal };
-    const diagnostics = validate(opened, config, document, "transfer", resolution);
+    const diagnostics = validate(opened, config, "transfer", resolution);
     if (diagnostics.length) return { ok: false, diagnostics };
     const connectivity = idealVoltageConnectivity(analysisComponents(opened));
     if (connectivity.invalid) return fail("The loop circuit contains redundant ideal voltage branches.");
@@ -903,13 +1104,14 @@ export function analyzeProbeLoop(document: SchematicDocument, selection: ProbeLo
     const paired = channels.length === 2;
     const common = selection.excitation === "common";
     const measure = (drivenSide: number) => {
-      const system = buildSystem(opened, config, undefined, "impedance");
+      const system = buildSystem(document, opened, config, undefined, "impedance");
       const keys = channels.map((channel, index) => channel.map((net, side) => {
         const key = "@loop:" + index + ":" + side;
         const test = side !== drivenSide ? ZERO : !paired || common ? ONE : index === 0 ? "1/2" : "-1/2";
         system.stampVoltageSource(key, net, "0", test);
         return "I_" + key;
       }));
+      system.referenceFloatingPorts();
       const solution = solveLinear(system);
       const outward = (side: number, cm: boolean) => paired
         ? (cm ? add : sub)(solution.get(keys[0][side])!, solution.get(keys[1][side])!)
@@ -968,9 +1170,10 @@ export function analyzeClosedLoop(document: SchematicDocument, cut: ClosedLoopSe
       targets: [invalid.instance.id]
     };
     const selection = { inputP: node, inputN: "0", outputP: node, outputN: "0", smallSignal: cut.smallSignal };
-    const diagnostics = validate(netlist, selection, document, "transfer", resolution);
+    const diagnostics = validate(netlist, selection, "transfer", resolution);
     if (diagnostics.length) return { ok: false, diagnostics };
-    const system = buildSystem(netlist, selection, undefined, "impedance", { p: node, n: "0", branchKey: "LoopInjection" });
+    const system = buildSystem(document, netlist, selection, undefined, "impedance", { p: node, n: "0", branchKey: "LoopInjection" });
+    system.referenceFloatingPorts();
     const solution = solveLinear(system);
     const [ix, iy] = probes.map(({ instance, pins }) => {
       const current = solution.get("I_" + instance.ref)!;
@@ -1005,7 +1208,7 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
       ? { ...requested, inputP: source.pins.p, inputN: source.pins.n }
       : requested;
     const current = branchObservation(components, selection.currentOutput);
-    const diagnostics = validate(netlist, selection, document, quantity, resolution);
+    const diagnostics = validate(netlist, selection, quantity, resolution);
     if (requested.sourceId && !source) diagnostics.push("Select a valid independent voltage or current source.");
     if (diagnostics.length > 0) return { ok: false, diagnostics };
     const invalid = shortedVoltageBranches(components, source, selection);
@@ -1013,9 +1216,11 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
 
     const result: AnalysisResult = { ok: true, diagnostics: [] };
     if (quantity === "transfer" || quantity === "all") {
-      const system = buildSystem(netlist, selection, source, "transfer");
+      const system = buildSystem(document, netlist, selection, source, "transfer");
+      system.referenceFloatingPorts();
+      if (!current) system.requireVoltageReference(selection.outputP, selection.outputN);
       const transfer: string = simplifyOutput(current
-        ? branchCurrent(current, solveLinear(system), source?.instance.id, selection.smallSignal)
+        ? branchCurrent(system, current, solveLinear(system), source?.instance.id, selection.smallSignal, netlist)
         : solveDifferentialVoltage(system, selection.outputP, selection.outputN));
       result.transferExpression = transfer;
       result.equations = system.variables;
@@ -1025,7 +1230,10 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
         ? (inputIsCurrent ? "I(" : "V(") + source.instance.ref + ")"
         : "V(" + selection.inputP + ", " + selection.inputN + ")";
       const outputLabel = current
-        ? "I(" + current.component.instance.ref + (current.terminal ? "." + current.terminal.toUpperCase() : ", p→n") + ")"
+        ? "I(" + current.component.instance.ref + (current.terminal
+          ? current.component.instance.type === "inductor" ? current.terminal === "p" ? ", p→ct" : ", ct→n"
+            : "." + current.terminal.toUpperCase()
+          : ", p→n") + ")"
         : "V(" + selection.outputP + ", " + selection.outputN + ")";
       result.transferLabel = outputLabel + " / " + inputLabel;
       const structured = summarizeTransfer(transfer, toTeX);
@@ -1047,7 +1255,9 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
 
     const computeImpedance = (p: string, n: string, branchKey: string) => {
       if (p === n) return ZERO;
-      const system = buildSystem(netlist, selection, source, "impedance", { p, n, branchKey });
+      const system = buildSystem(document, netlist, selection, source, "impedance", { p, n, branchKey });
+      system.referenceFloatingPorts();
+      system.requireVoltageReference(p, n);
       if ([p, n].some(net => {
         const index = system.nodeVar.get(net);
         return index !== undefined && system.a[index].every(value => value === ZERO);

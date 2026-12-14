@@ -31,6 +31,8 @@ export class SchematicInductorInteractionController {
       onInductorCouplingCreate: () => this.createSelectedInductorCoupling(),
       onInductorCouplingCoefficientChange: (couplingId, value) =>
         this.changeInductorCoupling(couplingId, { coefficient: value, coefficientAuto: false }, "Updated coupling parameter."),
+      onInductorCouplingTurnsChange: (couplingId, turnsRatio) =>
+        this.changeInductorCoupling(couplingId, { turnsRatio }, "Updated coupling label."),
       onInductorCouplingAutoName: (couplingId) => this.autoNameInductorCoupling(couplingId),
       onInductorCouplingLabelModeChange: (couplingId, labelMode) =>
         this.changeInductorCoupling(couplingId, { labelMode }, "Updated coupling label."),

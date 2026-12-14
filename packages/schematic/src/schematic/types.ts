@@ -14,11 +14,13 @@ export type ComponentType =
   | "inductor"
   | "diode"
   | "impedance"
+  | "admittance"
   | "voltageSource"
   | "currentSource"
   | "battery"
   | "iprobe"
   | "diffIProbe"
+  | "voltageProbe"
   | "plus"
   | "multiply"
   | "adc"
@@ -280,6 +282,7 @@ export interface InductorCoupling {
   coefficient: string;
   coefficientAuto: boolean;
   labelMode: InductorCouplingLabelMode;
+  turnsRatio?: readonly [number, number];
   showLabel: boolean;
   showArc: boolean;
   showCore: boolean;

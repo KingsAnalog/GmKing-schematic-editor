@@ -8,11 +8,15 @@ export function splitTransistorCircleSymbol(symbol: string) {
     : { symbol, circle: false };
 }
 
+export function bjtCircleGeometry(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH, scale = 1) {
+  const radius = 13.5 * lineWidth * scale;
+  // Keep the left tangent on the base pin, with clearance beyond both branch elbows.
+  return { x: width / 2 - 40 * scale + radius, y: height / 2, radius };
+}
+
 export function transistorCirclePath(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
-  const cx = width / 2 - 10 * lineWidth;
-  const cy = height / 2;
-  const centerlineRadius = 9.5 * lineWidth;
-  return circlePath(cx, cy, centerlineRadius);
+  const { x, y, radius } = bjtCircleGeometry(width, height, lineWidth);
+  return circlePath(x, y, radius);
 }
 
 export function appendTransistorCircle(

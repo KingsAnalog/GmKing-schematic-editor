@@ -446,7 +446,7 @@ function buildTabShell<T extends object>(ui: UiBuilder<T>) {
         el("details", { "data-analysis-model": true, hidden: true },
           el("summary", {}, message("analysis.smallSignal", "Small-signal models")),
           el("p", { class: "analysis-note" }, message("analysis.smallSignalHint", "Leave a value blank for a device symbol, or enter the same symbol on multiple devices to assume matching.")),
-          el("p", { class: "analysis-note" }, message("analysis.parasiticHint", "Turning off ro assumes infinite output resistance. Turning off a capacitance or gmb omits that contribution.")),
+          el("p", { class: "analysis-note" }, message("analysis.parasiticHint", "Turning off ro gives infinite output resistance. Turning off rs gives zero series resistance. Turning off a capacitance or gmb omits that contribution.")),
           el("label", {}, message("analysis.device", "Device"), el("select", { "data-analysis-model-device": true })),
           el("div", { "data-analysis-model-parameters": true })
         ),

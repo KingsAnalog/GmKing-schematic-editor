@@ -42,7 +42,7 @@ export function switchSymbol(
   height: number,
   lineWidth = SYMBOL_STROKE_WIDTH,
   closed = false,
-  showControlPin = false
+  controlPinY?: number
 ) {
   const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
   const leftContactX = cx - 16;
@@ -56,7 +56,7 @@ export function switchSymbol(
     switchBladeSymbol(width, height, lineWidth, closed),
     circlePath(leftContactX, cy, contactRadius),
     circlePath(rightContactX, cy, contactRadius),
-    showControlPin ? line(cx, cy - 10 * lineWidth, cx, cy - 8 * lineWidth) : ""
+    controlPinY === undefined ? "" : line(cx, cy + controlPinY, cx, cy + controlPinY - Math.sign(controlPinY) * 2 * lineWidth)
   ]);
 }
 

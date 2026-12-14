@@ -28,13 +28,13 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
     id: "sources",
     label: "Sources",
     labelKey: "library.sources",
-    types: ["gnd", "vdd", "voltageSource", "currentSource", "battery", "iprobe", "diffIProbe"]
+    types: ["gnd", "vdd", "voltageSource", "currentSource", "battery", "iprobe", "diffIProbe", "voltageProbe"]
   },
   {
     id: "passives",
     label: "Passives",
     labelKey: "library.passives",
-    types: ["resistor", "capacitor", "inductor", "diode", "impedance"]
+    types: ["resistor", "capacitor", "inductor", "diode", "impedance", "admittance"]
   },
   {
     id: "transistors",

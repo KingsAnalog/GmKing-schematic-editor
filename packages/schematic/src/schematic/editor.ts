@@ -13,7 +13,9 @@ import {
 import { InstanceSelector, type InstancePaletteItem } from "./instanceSelector";
 import { InstanceBrowser } from "./instanceBrowser";
 import { applyTranslatedWireAnchors } from "./wire/wireMoveTopology";
-import { syncDeviceModelFields, syncMosParameterFields } from "./componentNetlistFields";
+import { connectedLeadWidths, sameComponentLeadWidths } from "./componentLeadWidths";
+import { acceptsControlProbe, CONTROL_PROBE_KEY, isControlledSource, isCurrentControlled } from "./controlledSourceModel";
+import { bindDiodeAreaPreview, instanceParameterGroup, syncControlProbeField, syncDeviceModelFields, syncInstanceParameterFields } from "./componentNetlistFields";
 import { applyPlacementProperties, type PlacementProperties } from "./placementModel";
 import { SidebarLibrary } from "./sidebarLibrary";
 import { RightDockController, type RightDockState, type RightDockView } from "./rightDock";
@@ -27,10 +29,9 @@ import { createPolygonGeometry } from "./polygonComponentModel";
 import { quadraticArcSymbol } from "./symbols/arcSymbols";
 import { createPolylineGeometry } from "./polylineComponentModel";
 import { isLibraryShapeType, isVertexLibraryShapeType, type LibraryShapeType } from "./libraryShapeStyleModel";
-import { componentName, t, uiFormat } from "./schematicI18n";
+import { componentName, schematicLanguage, t, uiFormat } from "./schematicI18n";
 import { localizeSchematicStatus } from "./schematicUiText";
 import { getComponentDef } from "./catalog";
-import { RECTANGLE_RESIZE_HANDLE_SELECTORS } from "./componentRenderer";
 import {
   RECTANGLE_HEIGHT_VALUE_KEY,
   RECTANGLE_WIDTH_VALUE_KEY
@@ -284,6 +285,7 @@ const MAX_ZOOM = 280;
 const FIT_PADDING_PX = 48;
 const FIT_BOUNDS_MARGIN = 28;
 const CANVAS_CLICK_TOLERANCE_PX = 12;
+type CanvasClickTool = "wire" | "place" | "control-probe";
 // Shape creation follows the visible 10 px canvas grid.
 const LIBRARY_SHAPE_DRAW_GRID_SIZE = GRID_SIZE;
 const VERTEX_SHAPE_GEOMETRY = {
@@ -306,6 +308,12 @@ type SchematicContextTarget = SchematicViewTarget;
 interface SchematicDocumentRenderRuntime {
   host: HTMLElement;
   surface: SchematicPaperSurface;
+}
+
+interface HistoryRenderState {
+  document: SchematicDocument;
+  selectedIds: ReadonlySet<string>;
+  leadWidths: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
 export class SchematicEditor implements SchematicHostedEditor {
@@ -338,19 +346,23 @@ export class SchematicEditor implements SchematicHostedEditor {
   private toolCursorFeedback?: { cursor: ToolCursorFeedback; timer: number };
   private activeLayerId = "layer-1";
   private readonly collapsedLayerTreeNodes = new Set<string>();
+  private renderedLayerTree?: string;
   private libraryShapeDraw: { kind: LibraryShapeType; points: Point[]; properties?: PlacementProperties } | null = null;
   private libraryShapeDragStart: Point | null = null;
   private shapeDraftOverlay: SVGSVGElement | null = null;
   private routingSnapMarker: SVGCircleElement | null = null;
   private shapeFinishButton: HTMLButtonElement | null = null;
-  private canvasToolPress: { mode: "wire" | "place"; pointerId: number; x: number; y: number; maxDistance: number } | null = null;
+  private canvasToolPress: { mode: CanvasClickTool; pointerId: number; x: number; y: number; maxDistance: number } | null = null;
   private closeComponentProperties?: () => void;
   private hierarchyPlacement: ComponentInstance | null = null;
   private lastLoggedStatus = "";
   private lastHadSelection = false;
+  private lastResizeHandlesId?: string;
   private readonly contextMenuController;
   private readonly propertyPanelController: SchematicPropertyPanelController;
   private readonly analysisController;
+  private controlProbeSourceId?: string;
+  private pinLeadWidths = new Map<string, ReadonlyMap<string, number>>();
   private readonly transientToolSession: SchematicTransientToolSessionCoordinator;
   private readonly placementToolController = new SchematicPlacementToolController();
   private readonly placementCommitCoordinator: SchematicPlacementCommitCoordinator;
@@ -749,7 +761,10 @@ export class SchematicEditor implements SchematicHostedEditor {
         this.wireSegmentMove = null;
       },
       resetWireTool: () => this.wireToolController.reset(),
-      clearActiveNetPick: () => this.analysisController.clearActivePick(),
+      clearActiveNetPick: () => {
+        this.analysisController.clearActivePick();
+        this.controlProbeSourceId = undefined;
+      },
       clearDeleteHover: () => this.clearDeleteHover(),
       clearPlacementPreview: () => this.removePlacementPreview(),
       clearShapeDraft: () => { this.clearLibraryShapeDraw(); this.clearNotePlacement(); },
@@ -844,7 +859,7 @@ export class SchematicEditor implements SchematicHostedEditor {
   }
 
   private paperInteractivity(cellView: any) {
-    if (cellView.model.get("preview")) return false;
+    if (cellView.model.get("preview") || this.controlProbeSourceId) return false;
     if (cellView.model.get("couplingId")) return false;
     if (cellView.model.get("junction")) {
       return { labelMove: false, elementMove: false, linkMove: false, vertexMove: false, arrowheadMove: false };
@@ -1251,7 +1266,8 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.instanceSelector.bind();
     this.toolbarController?.bind();
     this.propertyPanelController.bind();
-    this.bindMosParamEvents();
+    this.bindInstanceParameterEvents();
+    this.bindControlProbeField();
     this.bindDeviceModelEvents();
     this.bindLayerEvents();
     this.bindLayerAssignmentEvents();
@@ -1809,13 +1825,19 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.renderLayersPanel();
   }
 
-  private renderLayersPanel() {
+  private renderLayersPanel(reuseTree = false) {
     const list = this.options.paletteEl.querySelector<HTMLElement>("[data-layer-list]");
     if (!list) return;
     const layers = this.layers();
     if (!layers.some(layer => layer.id === this.activeLayerId)) this.activeLayerId = defaultSchematicLayer(layers).id;
     const doc = list.ownerDocument;
     const groups = buildSchematicLayerObjectTree(this.document);
+    const tree = JSON.stringify([schematicLanguage(), this.activeLayerId, [...this.layerTreeCollapseState()], groups]);
+    if (reuseTree && tree === this.renderedLayerTree) {
+      this.syncLayerObjectSelection();
+      return;
+    }
+    this.renderedLayerTree = tree;
     list.replaceChildren();
     groups.forEach((group) => {
       const { layer } = group;
@@ -1983,8 +2005,8 @@ export class SchematicEditor implements SchematicHostedEditor {
     const layerId = button.closest<HTMLElement>("[data-layer-id]")?.dataset.layerId;
     if (layerId) this.activeLayerId = layerId;
     const note = button.dataset.layerObjectTargetType === "note";
-    this.selectionSession.setMixed(note ? [] : [targetId], note ? [targetId] : []);
-    this.finishSelectionChange();
+    const delta = this.selectionSession.setMixed(note ? [] : [targetId], note ? [targetId] : []);
+    this.finishSelectionChange({ styleCellIds: delta.changedCellIds });
     this.sidebarLibrary.showLayers();
     this.syncLayerObjectSelection();
   }
@@ -2048,55 +2070,124 @@ export class SchematicEditor implements SchematicHostedEditor {
     return layer;
   }
 
-  private bindMosParamEvents() {
+  private bindControlProbeField() {
+    const root = this.options.propertyEl;
+    const { signal } = this.lifecycleController;
+    const apply = (target: EventTarget | null) => {
+      const input = (target as Element | null)?.closest<HTMLInputElement>("[data-control-probe-input]");
+      const source = this.selectedSingleComponent();
+      if (input && source && source.id === input.dataset.componentId) this.setControlProbe(source.id, input.value.trim());
+    };
+    root.addEventListener("change", event => apply(event.target), { signal });
+    root.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || !(event.target as Element | null)?.closest("[data-control-probe-input]")) return;
+      event.preventDefault();
+      apply(event.target);
+      (event.target as HTMLInputElement).blur();
+    }, { signal });
+    root.addEventListener("click", event => {
+      if (!(event.target as Element | null)?.closest("[data-control-probe-pick]")) return;
+      event.preventDefault();
+      const source = this.selectedSingleComponent();
+      if (!source || !isControlledSource(source.type)) return;
+      this.options.propertyEl.closest<HTMLDialogElement>("[data-schematic-component-properties]")?.close();
+      this.prepareAnalysisNetPick();
+      this.controlProbeSourceId = source.id;
+      this.focusCanvas();
+      this.syncToolCursor();
+      this.promptControlProbe(source);
+    }, { signal });
+  }
+
+  private promptControlProbe(source: ComponentInstance) {
+    this.setStatus(isCurrentControlled(source.type)
+      ? t("status.pickControlCurrentProbe", "Click a current probe or differential current probe. Esc cancels.")
+      : t("status.pickControlVoltageProbe", "Click a voltage probe. Esc cancels."));
+  }
+
+  private setControlProbe(sourceId: string, name: string) {
+    if (!isNetlistModelText(name)) return;
+    const source = this.document.components.find(component => component.id === sourceId);
+    if (!source || !isControlledSource(source.type) || (source.values[CONTROL_PROBE_KEY] ?? "") === name
+      || resolveLayerObjects(this.document).layerOf(source.id).locked) return;
+    this.transact(draft => {
+      const instance = draft.components.find(component => component.id === sourceId)!;
+      if (name) instance.values[CONTROL_PROBE_KEY] = name;
+      else delete instance.values[CONTROL_PROBE_KEY];
+    }, { origin: "editor", reason: "controlled-source-probe" });
+    this.selectionSession.setMixed([sourceId], []);
+    this.finishSelectionChange();
+  }
+
+  private pickControlProbe(componentId?: string) {
+    const source = this.document.components.find(component => component.id === this.controlProbeSourceId);
+    if (!source) {
+      this.controlProbeSourceId = undefined;
+      return;
+    }
+    const probe = this.document.components.find(component => component.id === componentId);
+    if (!probe || !acceptsControlProbe(source.type, probe.type)) {
+      this.promptControlProbe(source);
+      return;
+    }
+    this.controlProbeSourceId = undefined;
+    this.setControlProbe(source.id, probe.ref);
+    this.syncToolCursor();
+  }
+
+  private bindInstanceParameterEvents() {
     const { signal } = this.lifecycleController;
     const root = this.options.propertyEl;
     if (!root) return;
+    bindDiodeAreaPreview(root, signal);
     root.addEventListener("change", (event) => {
-      const input = (event.target as HTMLElement | null)?.closest<HTMLInputElement>("[data-property-mos-param]");
-      if (input) this.commitMosParam(input);
+      const input = (event.target as HTMLElement | null)?.closest<HTMLInputElement>("[data-property-instance-param]");
+      if (input) this.commitInstanceParameter(input);
     }, { signal });
     root.addEventListener("keydown", (event) => {
-      const input = (event.target as HTMLElement | null)?.closest<HTMLInputElement>("[data-property-mos-param]");
+      const input = (event.target as HTMLElement | null)?.closest<HTMLInputElement>("[data-property-instance-param]");
       if (!input) return;
       if (event.key === "Enter") {
         event.preventDefault();
-        this.commitMosParam(input);
+        this.commitInstanceParameter(input);
         input.blur();
       } else if (event.key === "Escape") {
         event.preventDefault();
-        this.syncMosParams(true);
+        this.syncInstanceParams(true);
         input.blur();
       }
     }, { signal });
   }
 
-  private commitMosParam(input: HTMLInputElement) {
-    const parameter = input.dataset.propertyMosParam;
-    const component = this.selectedMosComponent();
-    if (!parameter || !component) return;
-    const key = `mos:${parameter}`;
+  private commitInstanceParameter(input: HTMLInputElement) {
+    const key = input.dataset.propertyInstanceParam;
+    const component = this.selectedInstanceParameterDevice();
+    const group = instanceParameterGroup(component);
+    if (!key || !component || !group || !key.startsWith(group + ":")) return;
     const value = input.value.trim();
+    if (!isNetlistModelText(value)) {
+      this.syncInstanceParams(true);
+      return;
+    }
     if ((component.values[key] ?? "") === value) return;
     this.transact((draft) => {
       const target = draft.components.find(item => item.id === component.id);
       if (!target) return;
       if (value) target.values[key] = value;
       else delete target.values[key];
-    }, { origin: "editor", reason: "mos-param" });
+    }, { origin: "editor", reason: group + "-param" });
     this.selectionSession.setMixed([component.id], []);
     this.finishSelectionChange();
   }
 
-  private selectedMosComponent() {
+  private selectedInstanceParameterDevice() {
     const components = this.selectedTransformObjects().components;
     if (components.length !== 1) return null;
-    const component = components[0];
-    return component.type === "nmos" || component.type === "pmos" ? component : null;
+    return components[0];
   }
 
-  private syncMosParams(force = false) {
-    syncMosParameterFields(this.options.propertyEl, this.selectedMosComponent(), force);
+  private syncInstanceParams(force = false) {
+    syncInstanceParameterFields(this.options.propertyEl, this.selectedInstanceParameterDevice(), force);
   }
 
   private changeNetlistProcess(process: ProcessId) {
@@ -2231,7 +2322,7 @@ export class SchematicEditor implements SchematicHostedEditor {
   private readonly beginReferenceDrag = (event: PointerEvent) => {
     if (this.referenceDrag || event.button !== 0 || !event.isPrimary || event.shiftKey || event.ctrlKey
       || event.metaKey || event.altKey || this.transientToolSession.mode !== "select"
-      || this.inductorInteractions.pendingSourceId || this.noteDraft || this.presentationMode) return;
+      || this.inductorInteractions.pendingSourceId || this.controlProbeSourceId || this.noteDraft || this.presentationMode) return;
     const target = (event.target as Element | null)?.closest(
       '[joint-selector="refLabelHead"], [joint-selector="refLabelPrefix"], [joint-selector="refLabelTail"],'
       + '[joint-selector="centeredRefLabelHead"], [joint-selector="centeredRefLabelPrefix"], [joint-selector="centeredRefLabelTail"]');
@@ -2263,6 +2354,7 @@ export class SchematicEditor implements SchematicHostedEditor {
     if (!component) return;
     const preview = { ...component, values: this.draggedReferenceValues(component, point, drag) };
     this.graphAdapter.getCell(drag.id)?.attr(componentCellAttrs(preview, {
+      pinStrokeWidths: this.pinLeadWidths.get(component.id),
       selected: true,
       flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(this.document, component)
     }));
@@ -2392,15 +2484,16 @@ export class SchematicEditor implements SchematicHostedEditor {
 
   private canvasClickTool() {
     const mode = this.transientToolSession.mode;
+    if (mode === "select" && this.controlProbeSourceId) return "control-probe";
     return mode === "wire" || mode === "place" ? mode : null;
   }
 
-  private handleCanvasToolClick(event: MouseEvent, mode: "wire" | "place") {
+  private handleCanvasToolClick(event: MouseEvent, mode: CanvasClickTool) {
     const press = this.canvasToolPress;
     this.canvasToolPress = null;
     if ((event.target as Element | null)?.closest?.("button, input, select, textarea")) return;
     if (mode === "place" && this.noteElementFromEvent(event)) return;
-    // JointJS clickThreshold counts move events. Both tools use native click with a distance check.
+    // Native clicks use pointer distance to distinguish a click from a drag.
     event.preventDefault();
     event.stopImmediatePropagation();
     const suppressed = this.viewportController.consumeSuppressedBlankClick();
@@ -2485,7 +2578,7 @@ export class SchematicEditor implements SchematicHostedEditor {
   private handleBlankPointerDown(event: MouseEvent, x: number, y: number) {
     const mode = this.transientToolSession.mode;
     if (event.button !== 0) return;
-    if (this.inductorInteractions.pendingSourceId || (mode === "select" && this.analysisController.hasActivePick())) return;
+    if (this.inductorInteractions.pendingSourceId || (mode === "select" && (this.controlProbeSourceId || this.analysisController.hasActivePick()))) return;
     const pickingTargets = (mode === "move" && !this.pointerMove) || (mode === "copy" && !this.copyController.hasSource);
     if (mode === "select" || this.isDeleteToolMode() || pickingTargets) {
       this.startDragSelection(event, snapPoint({ x, y }));
@@ -2604,6 +2697,11 @@ export class SchematicEditor implements SchematicHostedEditor {
   private applyPointerClickTarget(target: PointerClickTarget, event: MouseEvent) {
     const objectId = target.kind === "pin" ? target.componentId : target.kind === "junction" ? target.selectionId : "id" in target ? target.id : null;
     const mode = this.transientToolSession.mode;
+    if (mode === "select" && this.controlProbeSourceId) {
+      const probeId = target.kind === "pin" ? target.componentId : target.kind === "component" ? target.id : undefined;
+      this.pickControlProbe(probeId);
+      return;
+    }
     if (isMoveOrRotateMode(mode)) {
       const point = this.pointFromClientEvent(event);
       if (this.pointerMove) this.finishPointerMove(point);
@@ -2774,7 +2872,11 @@ export class SchematicEditor implements SchematicHostedEditor {
       this.transientToolSession.mode
     );
     if (shortcutIntent.kind === "none") return;
-    if (this.hierarchyPlacement) this.cancelHierarchyPlacement();
+    if (shortcutIntent.kind === "pan") {
+      if (event.defaultPrevented || !this.options.paperEl.contains(target)) return;
+    } else if (this.hierarchyPlacement) {
+      this.cancelHierarchyPlacement();
+    }
 
     this.applySchematicKeyboardShortcutIntent(event, shortcutIntent);
   }
@@ -2827,6 +2929,9 @@ export class SchematicEditor implements SchematicHostedEditor {
         return;
       case "mirror":
         this.mirrorSelectedOrPreview(shortcutIntent.axis);
+        return;
+      case "pan":
+        this.panWithKeyboard(shortcutIntent.direction);
         return;
       case "fit":
         this.fit();
@@ -3108,10 +3213,13 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.junctionRenderCoordinator.cancelScheduledRefresh();
     const previousHoverIds = this.deleteHoverState();
     const clearedDeleteHover = this.deleteToolController.clearHover();
+    const resizeHandlesId = this.selectedResizeHandlesId();
     this.document.components.forEach((component) => {
       const cell: any = this.graphAdapter.getCell(component.id);
       if (!cell) return;
       const attrs = componentCellAttrs(component, {
+        resizeHandles: component.id === resizeHandlesId,
+        pinStrokeWidths: this.pinLeadWidths.get(component.id),
         lineEnds: this.document.display?.lineEnds,
         selected: this.selectionSession.isCellSelected(component.id),
         presentationMode: this.presentationMode,
@@ -3630,7 +3738,6 @@ export class SchematicEditor implements SchematicHostedEditor {
     );
     applyNormalizedDocumentWires(this.document);
     this.renderDocument();
-    if (outcome.source === "placement") this.renderLayersPanel();
     this.consumeHistoryIntent(outcome.result);
     if (outcome.nextPlacementItem) {
       this.instanceSelector.prepareNextPlacementInput(outcome.nextPlacementItem);
@@ -3996,6 +4103,17 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.emitStateChange();
   }
 
+  private panWithKeyboard(direction: Point) {
+    const { clientWidth, clientHeight } = this.options.paperEl;
+    this.setView({
+      zoom: this.zoom,
+      translate: {
+        x: this.viewTranslate.x - direction.x * Math.round(clientWidth / 10),
+        y: this.viewTranslate.y - direction.y * Math.round(clientHeight / 10)
+      }
+    });
+  }
+
   fit() {
     const bounds = expandedRect(schematicDocumentVisualBounds(this.document, { includeNotes: true }), FIT_BOUNDS_MARGIN);
     const fitResult = computeFitView(
@@ -4067,9 +4185,17 @@ export class SchematicEditor implements SchematicHostedEditor {
 
   private restoreHistoryContent(content: SchematicContent | null, origin: "undo" | "redo") {
     if (!content) return;
+    // A live drag can put the canvas ahead of the document snapshot.
+    const previous = this.referenceDrag || this.shapeResizeSession.isActive || this.pointerMove
+      || this.cellGeometryInteractionCoordinator.hasActiveInteraction ? undefined : {
+        document: { ...this.document },
+        selectedIds: new Set(this.selectionSession.selectedIds),
+        leadWidths: this.pinLeadWidths
+      };
     this.transientToolSession.prepareHistoryRestore();
-    this.restoreDocumentState(documentFromContent(content));
-    this.renderDocument();
+    // The render pass derives junctions from the restored connection graph.
+    this.restoreDocumentState({ ...content, junctions: [] });
+    this.renderDocument(previous);
     this.syncToolUi();
     this.recordExternalChange({ origin, reason: origin });
     this.emitStateChange();
@@ -4079,7 +4205,6 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.referenceDrag = undefined;
     restoreSchematicDocumentOp(this.document, parsed);
     this.rebuildCounters();
-    this.renderLayersPanel();
     this.setMixedSelection([], [], false);
   }
 
@@ -4262,54 +4387,91 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.setStatus(result.status);
   }
 
-  private renderDocument() {
+  private renderDocument(previous?: HistoryRenderState) {
     this.cellGeometryInteractionCoordinator.invalidateAgainstDocument();
     this.junctionRenderCoordinator.prepareForGraphClear();
     this.previewRenderer.prepareForGraphClear();
     this.selectionBoxController.forgetCell();
     this.deleteToolController.clearHover();
-    this.graphAdapter.clear();
-    const resolution = resolveSchematicNets(this.document);
-    const projection = resolveLayerObjects(this.document, resolution.connectivity.junctionMembers);
-    const { displayed, selectable } = projection;
-    const ids = [...this.selectionSession.selectedIds];
-    const noteIds = [...this.selectionSession.selectedNoteIds];
-    if ([...ids, ...noteIds].some(id => !selectable(id))) {
-      this.selectionSession.setMixed(ids.filter(selectable), noteIds.filter(selectable));
+    const paper = this.activeRenderRuntime.surface.paper;
+    const batchViews = paper.isFrozen?.() === false;
+    if (batchViews) paper.freeze?.();
+    try {
+      const resolution = resolveSchematicNets(this.document);
+      const projection = resolveLayerObjects(this.document, resolution.connectivity.junctionMembers);
+      const { displayed, selectable } = projection;
+      const ids = [...this.selectionSession.selectedIds];
+      const noteIds = [...this.selectionSession.selectedNoteIds];
+      if ([...ids, ...noteIds].some(id => !selectable(id))) {
+        this.selectionSession.setMixed(ids.filter(selectable), noteIds.filter(selectable));
+      }
+      const components = this.document.components.filter(component => displayed(component.id));
+      const wires = this.document.wires.filter(wire => displayed(wire.id));
+      this.pinLeadWidths = connectedLeadWidths(wires, this.document.connections, resolution.busWireIds);
+      const retained = previous ? this.retainHistoryComponents(previous, components, projection) : undefined;
+      if (!retained) this.graphAdapter.clear();
+      this.graphAdapter.addCells(
+        (this.document.inductorCouplings ?? [])
+          .filter(coupling => displayed(coupling.id))
+          .map((coupling) => this.makeInductorCouplingCell(coupling))
+          .filter((cell): cell is NonNullable<typeof cell> => !!cell)
+      );
+      this.graphAdapter.addCells(components
+        .filter(component => !retained?.has(component.id))
+        .map(component => this.makeComponentCell(component)));
+      this.netResolutionCache = resolution;
+      this.graphAdapter.addCells(wires.map(wire => this.makeWireCell(wire)));
+      this.analysisController.refreshNetSelectorsFromNames(resolution.nets.keys());
+      this.graphAdapter.addCells((this.document.netLabels ?? [])
+        .filter(label => displayed(label.id))
+        .map(label => makeNetLabelCell(label, {
+          selected: this.selectionSession.isCellSelected(label.id),
+          documentFont: this.document.display?.textFont,
+          status: resolution.labelStates.get(label.id)?.status
+        }))
+      );
+      this.junctionRenderCoordinator.refreshFull(resolution);
+      this.applyLayerObjectStackOrder(projection);
+      this.lastResizeHandlesId = this.selectedResizeHandlesId();
+    } finally {
+      if (batchViews) paper.unfreeze?.();
     }
-    this.graphAdapter.addCells(
-      (this.document.inductorCouplings ?? [])
-        .filter(coupling => displayed(coupling.id))
-        .map((coupling) => this.makeInductorCouplingCell(coupling))
-        .filter((cell): cell is NonNullable<typeof cell> => !!cell)
-    );
-    this.graphAdapter.addCells(this.document.components.filter(component => displayed(component.id))
-      .map(component => this.makeComponentCell(component)));
-    this.netResolutionCache = resolution;
-    this.graphAdapter.addCells(
-      this.document.wires
-        .filter(wire => displayed(wire.id))
-        .map(wire => this.makeWireCell(wire))
-    );
-    this.analysisController.refreshNetSelectorsFromNames(resolution.nets.keys());
-    this.graphAdapter.addCells((this.document.netLabels ?? [])
-      .filter(label => displayed(label.id))
-      .map(label => makeNetLabelCell(label, {
-        selected: this.selectionSession.isCellSelected(label.id),
-        documentFont: this.document.display?.textFont,
-        status: resolution.labelStates.get(label.id)?.status
-      }))
-    );
-    this.junctionRenderCoordinator.refreshFull(resolution);
-    this.applyLayerObjectStackOrder(projection);
-    this.syncSelectionStyles({ resolution });
     this.renderNotes();
     this.transientToolSession.projectActivePreview(
       this.lastPointerPoint,
       this.lastPointerPoint ?? this.copyController.anchor
     );
     syncSchematicPaperModeClasses(this.options.paperEl, this.transientToolSession.mode);
-    this.renderLayersPanel();
+    this.renderLayersPanel(previous !== undefined);
+  }
+
+  private retainHistoryComponents(
+    previous: HistoryRenderState,
+    components: readonly ComponentInstance[],
+    projection: ReturnType<typeof resolveLayerObjects>
+  ) {
+    const retained = new Set<string>();
+    if (previous.document.display?.lineEnds === this.document.display?.lineEnds) {
+      const prior = new Map(previous.document.components.map(component => [component.id, component]));
+      for (const component of components) {
+        const id = component.id;
+        const before = prior.get(id);
+        const cell = this.graphAdapter.getCell(id);
+        if (!before || cell?.get("componentId") !== id || previous.selectedIds.has(id)) continue;
+        if (!!cell.get("layerLocked") !== projection.layerOf(id).locked) continue;
+        if (!sameComponentLeadWidths(previous.leadWidths.get(id), this.pinLeadWidths.get(id))) continue;
+        if (JSON.stringify(before) !== JSON.stringify(component)) continue;
+        if (inductorCouplingFlipsReferenceLabel(previous.document, before)
+          !== inductorCouplingFlipsReferenceLabel(this.document, component)) continue;
+        retained.add(id);
+      }
+    }
+    if (!retained.size) return undefined;
+    // Other views depend on the globally resolved nets, junctions and stack order.
+    this.graphAdapter.getCells().slice().forEach(cell => {
+      if (!retained.has(String(cell.id))) cell.remove();
+    });
+    return retained;
   }
 
   private renderTransformedDocument(renderSnapshot: TransformRenderSnapshot) {
@@ -4456,6 +4618,7 @@ export class SchematicEditor implements SchematicHostedEditor {
       }).sort((a, b) => Number(a.cell.get("z")) - Number(b.cell.get("z")));
       const wires = visible.map(({ wire }) => wire);
       const busIds = this.netResolutionCache?.busWireIds;
+      this.refreshComponentLeadWidths(wires, busIds);
       const points = this.presentationMode ? presentationJunctions(this.document) : this.document.junctions;
       const paths = wireCrossingPaths(wires, this.document.junctions, this.document.display?.wireCrossings ?? "plain", busIds);
       const radii = junctionDisplayRadii(points, wires, this.document.display?.junctionSize, busIds);
@@ -4485,18 +4648,30 @@ export class SchematicEditor implements SchematicHostedEditor {
     });
   }
 
+  private refreshComponentLeadWidths(wires: readonly Wire[], busIds?: ReadonlySet<string>) {
+    const previous = this.pinLeadWidths;
+    const next = connectedLeadWidths(wires, this.document.connections, busIds);
+    this.pinLeadWidths = next;
+    const ids = new Set([...previous.keys(), ...next.keys()]);
+    for (const id of ids) {
+      const before = previous.get(id);
+      const after = next.get(id);
+      if (sameComponentLeadWidths(before, after)) continue;
+      if (!this.graphAdapter.getCell(id)) continue;
+      const component = this.document.components.find(candidate => candidate.id === id);
+      if (component) this.incrementalRenderer.replaceComponent(component);
+    }
+  }
+
   private makeComponentCell(instance: ComponentInstance, options: { preview?: boolean } = {}) {
     return makeComponentCell(instance, {
       ...options,
+      pinStrokeWidths: options.preview ? undefined : this.pinLeadWidths.get(instance.id),
       lineEnds: this.document.display?.lineEnds,
       presentationMode: this.presentationMode,
       selected: this.selectionSession.isCellSelected(instance.id),
       flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(this.document, instance),
-      resizeHandles:
-        isLibraryShapeType(instance.type)
-        && this.selectionSession.selectedIds.size === 1
-        && this.selectionSession.selectedNoteIds.size === 0
-        && this.selectionSession.isCellSelected(instance.id)
+      resizeHandles: isLibraryShapeType(instance.type) && instance.id === this.selectedResizeHandlesId()
     });
   }
 
@@ -4802,11 +4977,8 @@ export class SchematicEditor implements SchematicHostedEditor {
   }
 
   private updateNoteLayerTransform() {
-    const { displayed } = resolveLayerObjects(this.document);
-    this.noteLayer.updateTransform(
-      (this.document.notes ?? []).filter(note => displayed(note.id)),
-      this.noteLayerState()
-    );
+    // The note layer already skips notes without a mounted view.
+    this.noteLayer.updateTransform(this.document.notes ?? [], this.noteLayerState());
     if (this.transientToolSession.mode === "copy" && this.copyController.hasSource) {
       this.updateCopyPreview(this.lastPointerPoint ?? this.copyController.anchor);
     } else if (this.pointerMove) {
@@ -5060,53 +5232,36 @@ export class SchematicEditor implements SchematicHostedEditor {
   }
 
   private syncSelectionStyles(options: { cellIds?: ReadonlySet<string>; resolution?: NetResolution } = {}) {
-    const cells = options.cellIds
-      ? Array.from(options.cellIds)
-          .map((id) => this.graphAdapter.getCell(id))
+    const resizeHandlesId = this.selectedResizeHandlesId();
+    const changedIds = options.cellIds ? new Set(options.cellIds) : undefined;
+    // A shape can remain selected when a second object is added to the selection.
+    if (changedIds && this.lastResizeHandlesId !== resizeHandlesId) {
+      if (this.lastResizeHandlesId) changedIds.add(this.lastResizeHandlesId);
+      if (resizeHandlesId) changedIds.add(resizeHandlesId);
+    }
+    this.lastResizeHandlesId = resizeHandlesId;
+    const cells = changedIds
+      ? Array.from(changedIds, (id) => this.graphAdapter.getCell(id))
           .filter((cell): cell is NonNullable<typeof cell> => !!cell)
       : this.graphAdapter.getCells();
     applySchematicCellSelectionStyles({
+      resizeHandlesId,
       cells,
       document: this.document,
       selectedIds: this.selectionSession.selectedIds,
       hoverIds: this.deleteHoverState(),
       presentationMode: this.presentationMode,
+      pinLeadWidths: this.pinLeadWidths,
       resolution: options.resolution ?? this.netResolutionCache
     });
-    this.syncShapeResizeHandles();
   }
 
-  private syncShapeResizeHandles() {
-    const selectedId = this.selectionSession.selectedIds.size === 1
-      && this.selectionSession.selectedNoteIds.size === 0
-      ? this.selectionSession.selectedIds.values().next().value
-      : undefined;
-    const selectedShape = this.document.components.find((component) =>
-      component.id === selectedId
-      && isLibraryShapeType(component.type)
-      && !component.temporarilyDeleted
-    );
-    this.graphAdapter.getCells().forEach((cell) => {
-      const componentId = cell.get("componentId");
-      if (!componentId) return;
-      const selected = componentId === selectedShape?.id && !this.presentationMode;
-      const vertexShape = cell.get("vertexShape");
-      if (typeof vertexShape === "string" && isVertexLibraryShapeType(vertexShape)) {
-        cell.attr(`${vertexShape}Handles/display`, selected ? "inline" : "none");
-        return;
-      }
-      const visible = selected && selectedShape?.type === "rectangle";
-      RECTANGLE_RESIZE_HANDLE_SELECTORS.forEach((selector) => {
-        cell.attr(`${selector}/opacity`, visible ? 1 : 0);
-        cell.attr(`${selector}/pointerEvents`, visible ? "all" : "none");
-      });
-      ["A", "B", "C"].forEach(vertex => {
-        const show = selected && selectedShape?.type === "triangle";
-        cell.attr(`triangleResize${vertex}/opacity`, show ? 1 : 0);
-        cell.attr(`triangleResize${vertex}/pointerEvents`, show ? "all" : "none");
-        cell.attr(`triangleVertex${vertex}/opacity`, 0);
-      });
-    });
+  private selectedResizeHandlesId() {
+    const ids = this.selectionSession.selectedIds;
+    if (ids.size !== 1 || this.selectionSession.selectedNoteIds.size !== 0) return undefined;
+    const id = ids.values().next().value;
+    const component = this.document.components.find(item => item.id === id);
+    if (component && isLibraryShapeType(component.type) && !component.temporarilyDeleted) return id;
   }
 
   private syncSelectionUi() {
@@ -5236,7 +5391,7 @@ export class SchematicEditor implements SchematicHostedEditor {
       browsingInstances: this.instanceBrowser.isOpen(),
       placingNote: !!this.noteDraft,
       hierarchyPlacement: this.hierarchyPlacement?.type,
-      precisionPick: !!this.libraryShapeDraw || (mode === "select" && this.analysisController.hasActivePick()) ||
+      precisionPick: !!this.libraryShapeDraw || (mode === "select" && (!!this.controlProbeSourceId || this.analysisController.hasActivePick())) ||
         this.inductorInteractions.pendingSourceId !== null || this.shapeResizeSession.isActive,
       selectingBox: this.selectionBoxController.isActive(),
       feedback: this.toolCursorFeedback?.cursor
@@ -5297,7 +5452,8 @@ export class SchematicEditor implements SchematicHostedEditor {
       row.hidden = textObject === null || textObject.kind !== select.dataset.propertyTextFont;
       select.value = !row.hidden ? textObject?.object.fontFamily ?? "" : "";
     }
-    this.syncMosParams();
+    this.syncInstanceParams();
+    syncControlProbeField(this.options.propertyEl, this.selectedSingleComponent());
     this.syncDeviceModel();
     this.hostBridge.onHierarchySelectionChange?.(this.selectedSingleComponent()?.id);
     this.syncLayerAssignment();

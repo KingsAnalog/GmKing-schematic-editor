@@ -72,8 +72,21 @@ try {
   for (const id of ["w1", "w2"]) assert.deepEqual(moved.wires.find(w=>w.id===id).points, before.wires.find(w=>w.id===id).points.map(p => ({x:p.x+40,y:p.y+20})), "Selected wire was not translated as a whole: " + id);
   assert.deepEqual(moved.wires.find(w=>w.id==="w3"), before.wires.find(w=>w.id==="w3")); assert.deepEqual(moved.components, before.components);
   assert.equal(await evaluate(page, () => window.interactionEditor.getState().revision), revision + 1);
-  await clickSelector(page, '[data-command="undo"]'); assert.deepEqual(await content(), before);
+  await evaluate(page, () => {
+    document.querySelector("[data-schematic-paper]").focus();
+    window.unchangedUndoView = document.querySelector('[model-id="delay"]');
+    window.unchangedLayerRow = document.querySelector('[data-layer-object-select="delay"]');
+  });
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "u", code: "KeyU", windowsVirtualKeyCode: 85 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "u", code: "KeyU", windowsVirtualKeyCode: 85 });
+  assert.deepEqual(await content(), before);
+  assert.equal(await evaluate(page, () => window.unchangedUndoView === document.querySelector('[model-id="delay"]')), true,
+    "Undo rebuilt a component whose graphics were unchanged");
+  assert.equal(await evaluate(page, () => window.unchangedLayerRow?.isConnected), true,
+    "Undo rebuilt the unchanged layer tree");
   await clickSelector(page, '[data-command="redo"]'); assert.deepEqual(await content(), moved);
+  assert.equal(await evaluate(page, () => window.unchangedUndoView === document.querySelector('[model-id="delay"]')), true,
+    "Redo rebuilt a component whose graphics were unchanged");
   await clickWire("w1"); await clickWire("w2", 8);
   await dragWire("w1", true); assert.deepEqual(await content(), moved, "Escape did not restore the group");
   console.log("[wire-group] real mouse group drag, Undo/Redo and Escape passed");
@@ -109,8 +122,8 @@ try {
     const control = document.querySelector('[data-property-component-color-row] .property-color-control');
     const bounds = control.getBoundingClientRect();
     const boxes = [...control.querySelectorAll('button,input[type=color]')].map(e => { const b=e.getBoundingClientRect(); return {x:b.x,y:b.y,w:b.width,h:b.height}; });
-    const labels = [...document.querySelectorAll(".property-pin-header span, .property-row > span:first-child")]
-      .filter(label => label.getBoundingClientRect().width && /^(Show|Show label|Show value)$/.test(label.textContent.trim()))
+    const labels = [...document.querySelectorAll(".property-row > span:first-child")]
+      .filter(label => label.getBoundingClientRect().width && /^(Output pin|Out pin|OUT pin|Show label|Show value)$/i.test(label.textContent.trim()))
       .map(label => {
         const text = document.createRange();
         text.selectNodeContents(label);

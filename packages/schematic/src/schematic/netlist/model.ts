@@ -1,3 +1,4 @@
+import type { VoltageWaveformPoint } from "../voltageWaveformModel";
 import type { ComponentType } from "../types";
 import type { VoltageSourceType } from "../voltageSourceModel";
 import type { NetlistDeviceConfig } from "./profiles";
@@ -25,9 +26,14 @@ export interface NetlistInstance {
   ref: string;
   master: string;
   type: ComponentType;
-  kind: "primitive" | "mos" | "source" | "probe" | "bjt" | "modeledPassive" | "subckt";
+  kind: "primitive" | "mos" | "source" | "probe" | "bjt" | "diode" | "controlled" | "modeledPassive" | "complexPassive" | "mutual" | "switch" | "amplifier" | "subckt";
   nodes: string[];
   params: Record<string, string>;
+  controlRefs?: readonly string[];
+  coupledRefs?: readonly [string, string];
+  waveform?: readonly VoltageWaveformPoint[];
+  secondToneNode?: string;
+  secondToneRef?: string;
   sourceKind?: VoltageSourceType | "dc";
 }
 
@@ -39,6 +45,7 @@ export interface NetlistDesign {
   diagnostics: NetlistDiagnostic[];
   groundPort?: string;
   sheets?: NetlistDesign[];
+  topSheetName?: string;
   globalNets?: string[];
 }
 

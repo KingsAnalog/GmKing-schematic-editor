@@ -51,7 +51,7 @@ describe("digital logic symbols", () => {
         instance.variantId = logicGateVariantId(inputCount);
         const resolved = resolveComponentDef(instance);
         expect(resolved.size).toEqual(logicGateSize(inputCount));
-        expect(resolved.pins).toEqual(logicGatePins(inputCount));
+        expect(resolved.pins).toEqual(logicGatePins(inputCount).filter(pin => pin.id !== "vdd" && pin.id !== "gnd"));
         expect(resolved.pins.slice(0, -1).map((pin) => pin.y))
           .toEqual([...logicGateInputOffsets(inputCount)]);
         expect(resolved.pins[0]).toMatchObject({ id: "in1", role: "in", x: -40 });

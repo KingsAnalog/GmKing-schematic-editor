@@ -12,7 +12,7 @@ const actual = Object.fromEntries((Object.keys(COMPONENT_CATALOG) as ComponentTy
   const hash = createHash("sha256");
   for (const instance of componentArtworkCases(type)) {
     hash.update(JSON.stringify(resolveComponentVisualModel(instance), (key, value) =>
-      key === "artworkScale" || key === "terminalLeadPath" ? undefined : value instanceof Set ? [...value] : value));
+      key === "artworkScale" || key === "terminalLeadPath" || key === "wireLeads" ? undefined : value instanceof Set ? [...value] : value));
     hash.update(renderComponentSvg(instance));
   }
   return [type, hash.digest("hex")];

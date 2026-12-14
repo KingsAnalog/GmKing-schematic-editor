@@ -1,3 +1,4 @@
+import { isComplexPassive } from "../complexPassiveModel";
 import type { AnalysisPortSelection, NetlistComponent } from "../types";
 import { resolveComponentAnalysisModel } from "./componentAnalysisRegistry";
 import { smallSignalParameters, smallSignalSetting } from "./smallSignalModel";
@@ -16,7 +17,7 @@ export function matchDifferentialCircuit(components: NetlistComponent[], ports: 
   devices.forEach(({ instance, pins }) => {
     const index = colors.length;
     const model = resolveComponentAnalysisModel(instance);
-    const interchangeable = ["resistor", "capacitor", "inductor", "impedance", "currentProbe", "voltageSource"].includes(model);
+    const interchangeable = ["resistor", "capacitor", "inductor", "impedance", "admittance", "currentProbe", "voltageSource"].includes(model);
     colors.push(instance.type + ":" + Object.keys(pins).sort().join(","));
     neighbors.push([]);
     for (const [pin, net] of Object.entries(pins)) {
@@ -107,7 +108,7 @@ export function matchDefaultSmallSignal(
     const b = right.instance;
     const parameters = smallSignalParameters(a.type);
     if (!parameters) {
-      if (left.def.valueKey && valueOf(left) !== valueOf(right)) mismatched.push(a.ref + " / " + b.ref);
+      if ((left.def.valueKey || isComplexPassive(a.type)) && valueOf(left) !== valueOf(right)) mismatched.push(a.ref + " / " + b.ref);
       continue;
     }
     let usesDefaults = false;

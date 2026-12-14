@@ -39,6 +39,8 @@ export interface ApplySchematicCellSelectionStylesOptions {
   readonly hoverIds: ReadonlySet<string>;
   readonly presentationMode: boolean;
   readonly resolution?: NetResolution;
+  readonly resizeHandlesId?: string;
+  readonly pinLeadWidths?: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
 export interface SetSchematicPresentationStateOptions<Grid> {
@@ -87,6 +89,8 @@ export function applySchematicCellSelectionStyles({
   selectedIds,
   hoverIds,
   presentationMode,
+  resizeHandlesId,
+  pinLeadWidths,
   resolution
 }: ApplySchematicCellSelectionStylesOptions) {
   let netResolution = resolution;
@@ -132,6 +136,8 @@ export function applySchematicCellSelectionStyles({
       const selected = selectedIds.has(componentId) || hoverIds.has(componentId);
       cell.attr(componentCellAttrs(instance, {
         lineEnds: document.display?.lineEnds,
+        pinStrokeWidths: pinLeadWidths?.get(componentId),
+        resizeHandles: componentId === resizeHandlesId,
         selected,
         presentationMode,
         flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(document, instance)

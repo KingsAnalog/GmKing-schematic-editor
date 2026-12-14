@@ -15,6 +15,7 @@ import { converterLabelFontSize, converterLabelPosition, converterLabelText } fr
 import { symbolAccentStrokeWidth, symbolStrokeWidth } from "./symbols/symbolRegistry";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { mosfetCircleGeometry } from "./symbols/mosSymbols";
+import { bjtCircleGeometry } from "./symbols/transistorSymbols";
 import { spntSwitchBladeSymbol, switchBladeSymbol } from "./symbols/switchSymbols";
 import { spntPosition, spntThrowCount } from "./spntSwitchModel";
 import { voltageSourceWaveformContent } from "./symbols/sourceSymbols";
@@ -187,9 +188,10 @@ function componentNameAnchor(
     const controlPin = def.pins.find((pin) => pin.role === "gate" || pin.role === "base");
     const lowerBiasedPin = def.pins.find((pin) => pin.role === "source" || pin.role === "emitter");
     if (controlPin && lowerBiasedPin) {
-      if ((def.type === "nmos" || def.type === "pmos") && transistorCircleVisible(instance)) {
+      if (transistorCircleVisible(instance)) {
         const scale = def.geometryScale ?? 1;
-        const circle = mosfetCircleGeometry(def.size.width, def.size.height, SYMBOL_STROKE_WIDTH, scale);
+        const geometry = controlPin.role === "gate" ? mosfetCircleGeometry : bjtCircleGeometry;
+        const circle = geometry(def.size.width, def.size.height, SYMBOL_STROKE_WIDTH, scale);
         const labelDistance = circle.radius + SYMBOL_STROKE_WIDTH * scale / 2 + REF_LABEL_FONT_SIZE / 2;
         return {
           x: instance.mirrored ? def.size.width - circle.x : circle.x,
@@ -205,6 +207,9 @@ function componentNameAnchor(
           + (lowerBiasedPin.y - controlPin.y) * TRANSISTOR_REF_LABEL_SOURCE_BIAS
       };
     }
+  }
+  if (def.symbol === "controlledVoltageSource" || def.symbol === "controlledCurrentSource" || def.symbol === "voltageProbe") {
+    return { x: def.size.width / 2 + 36 * (def.geometryScale ?? 1), y: def.size.height / 2 };
   }
   const margin = def.terminalClass === "twoTerminal" || def.type === "switch" || def.type === "inductor"
     ? TWO_TERMINAL_REF_LABEL_MARGIN : REF_LABEL_MARGIN;
@@ -222,9 +227,11 @@ function componentNameAnchor(
     } : anchor;
   }
 
+  const supply = def.pins.find(pin => pin.id === "vdd");
+  const top = supply ? Math.min(symbolBox.y, def.size.height / 2 + supply.y) : symbolBox.y;
   return {
     x: def.size.width / 2,
-    y: symbolBox.y - margin
+    y: top - margin
   };
 }
 

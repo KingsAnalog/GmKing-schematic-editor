@@ -19,6 +19,19 @@ Open `http://127.0.0.1:8001`. After library changes, run `npm run build:lib` and
 
 `npm run lint` runs the official Obsidian ESLint rules across the workspace. Outstanding findings are reported; lint currently runs as an advisory CI step.
 
+### Diode models
+
+In the property editor or instance browser, select the default PDIODE, switch to NDIODE, pick a diode model from the process selected in Options, or enter a primitive model name with the Custom process. Set W and L in meters using engineering suffixes (both default to `1u`) and the parallel multiplier M (default 1). The read-only Area shows W × L in µm² per diode. PDIODE and NDIODE use a 1 µm² reference junction. SPICE and Spectre export the selected model name directly. The testbench must include the appropriate model definitions for default, process, and custom models. SKY130 export uses area and perimeter in µm² and µm, GF180MCU uses m² and m, and the IHP antenna diode subcircuits take W and L directly.
+
+### Controlled sources and probes
+
+VCVS and VCCS measure V(+) − V(−) at a voltage probe on the same sheet. CCCS and CCVS use the current from p to n through a current probe. A differential current probe supplies the upper-branch current minus the lower-branch current. Enter the probe's reference designator or use Pick in the property editor. Reference changes made in the property editor also update links to that probe. Either symbol view uses the same electrical convention.
+
+The voltage probe measures an open circuit. A current probe is an ideal zero-voltage branch. SPICE and Spectre exports use the measured nodes or branches, and differential current controls export the difference as a behavioral expression. A four-terminal controlled source from a prior beta needs to be rewired with the corresponding probe. The Sallen–Key example uses the updated convention.
+
+
+In Analysis, set `rd` for the diode at the intended bias point and enable `rs` (series resistance), `Cj` (junction capacitance), or `Cd` (diffusion capacitance) as needed. An enabled field left blank uses a symbolic parameter. The analysis uses `rs + (rd || 1/(s·(Cj + Cd)))` and does not derive these values from the exported model or solve the DC operating point.
+
 ## Obsidian
 
 Build with `npm run build`. Copy `main.js`, `styles.css`, and `manifest.json` from `apps/obsidian/dist` into `<vault>/.obsidian/plugins/schematic-editor/`, then enable **GmKing** in Community plugins. Run **GmKing: Insert schematic** in the command palette; edit the inserted block in Live Preview. Circuit data stays in the note's JSON code block.

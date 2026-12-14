@@ -136,7 +136,7 @@ describe("inductor coupling model", () => {
     expect(documentInductorCouplings(document)[0].coefficient).toBe("k78");
   });
 
-  it("derives a numeric turns ratio and suppresses symbolic ratios", () => {
+  it("derives a numeric turns ratio and allows manual overrides", () => {
     const numeric = schematic([
       inductor("l1", "L1", 0, 0, 0, "4m"),
       inductor("l2", "L2", 0, 80, 0, "1m")
@@ -145,7 +145,8 @@ describe("inductor coupling model", () => {
     expect(inductorCouplingLabel(numeric, ratioCoupling)).toBe("2:1");
 
     numeric.components[0].values.main = "Lp";
-    expect(inductorCouplingLabel(numeric, ratioCoupling)).toBe("");
+    expect(inductorCouplingLabel(numeric, ratioCoupling)).toBe("1:1");
+    expect(inductorCouplingLabel(numeric, { ...ratioCoupling, turnsRatio: [7, 3] })).toBe("7:3");
   });
 
   it("preserves label mode independently of label visibility", () => {

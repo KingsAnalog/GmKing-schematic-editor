@@ -1,6 +1,7 @@
 import { componentScale } from "./componentScaleModel";
 import { componentSymbolPaths } from "./componentSymbolPaths";
 import { hierarchyArtwork } from "./hierarchyArtwork";
+import { voltageProbePolaritySymbol } from "./symbols/sourceSymbols";
 import { mosfetCircleGeometry } from "./symbols/mosSymbols";
 import { transistorCircleVisible } from "./transistorCircleModel";
 import { GRID_SIZE, type ComponentDef, type ComponentInstance, type ComponentType, type Point } from "./types";
@@ -8,7 +9,7 @@ import { GRID_SIZE, type ComponentDef, type ComponentInstance, type ComponentTyp
 export const SHORT_PIN_VALUE_KEY = "shortPin";
 
 const excluded = new Set<ComponentType>([
-  "vcvs", "vccs", "cccs", "ccvs", "gm",
+  "gm",
   "rectangle", "triangle", "circle", "polygon", "polyline", "arc", "annotation"
 ]);
 
@@ -90,6 +91,19 @@ function pointAlongLead(pin: Point, inner: Point, step: number, clearance: numbe
 export function resolveShortPinGeometry(instance: ComponentInstance, normal: ComponentDef): ComponentDef {
   const scale = componentScale(instance);
   const { width, height } = normal.size;
+  if (normal.symbol === "voltageProbe-polarity") {
+    // This view has no leads to trim. Keep the established pin spacing and draw the signs from it.
+    if (scale === 0.5) return normal;
+    const pinDistance = 3 * GRID_SIZE;
+    const pins = normal.pins.map(pin => ({
+      ...pin,
+      y: Math.sign(pin.y) * pinDistance,
+      approach: { x: 0, y: -Math.sign(pin.y) }
+    }));
+    return { ...normal, pins, shortLeadPaths: {
+      path: voltageProbePolaritySymbol(width, height, pinDistance), accentPath: "", pinMarksPath: ""
+    } };
+  }
   const artwork = hierarchyArtwork(instance);
   const paths = artwork ? { path: artwork.path, accentPath: "", pinMarksPath: "" }
     : pickLeadPaths(componentSymbolPaths(instance, normal));
@@ -112,9 +126,14 @@ export function resolveShortPinGeometry(instance: ComponentInstance, normal: Com
     }
     const guide = { x: interior.x - width / 2, y: interior.y - height / 2 };
     const step = GRID_SIZE / Math.min(1, scale);
-    const preferred = pointAlongLead(pin, guide, step, clearance);
-    const target = preferred === pin && !circleVisible
-      ? pointAlongLead(pin, guide, step, 0) : preferred;
+    // The normal inverter supply leads extend one grid farther than their original endpoints.
+    // Short mode still measures from the original endpoints before trimming the longer artwork.
+    const shortOrigin = (normal.type === "inverter" || normal.type === "digitalBuffer")
+      && (pin.id === "vdd" || pin.id === "gnd")
+      ? { ...pin, y: Math.sign(pin.y) * 2 * GRID_SIZE } : pin;
+    const preferred = pointAlongLead(shortOrigin, guide, step, clearance);
+    const target = preferred === shortOrigin && !circleVisible
+      ? pointAlongLead(shortOrigin, guide, step, 0) : preferred;
     return { ...pin, x: target.x, y: target.y,
       approach: { x: Math.sign(guide.x - pin.x), y: Math.sign(guide.y - pin.y) } };
   });

@@ -318,8 +318,8 @@ export function localizeAnalysisDiagnostic(text: string): string {
     if (duplicateAssignment) return "扫频参数重复：" + duplicateAssignment[1] + "。";
     const reserved = /^(.+): "(.+)" is reserved in symbolic analysis\. Use a different parameter name\.$/.exec(text);
     if (reserved) return reserved[1] + "：符号分析保留名称“" + reserved[2] + "”，请更换参数名。";
-    const paired = /^(Matched unspecified transistor parameters|Differential parameter mismatch): (.+)$/.exec(text);
-    if (paired) return (paired[1].startsWith("Matched") ? "已按匹配处理未指定的晶体管参数：" : "差分器件参数失配：") + paired[2];
+    const paired = /^(Matched unspecified small-signal parameters|Differential parameter mismatch): (.+)$/.exec(text);
+    if (paired) return (paired[1].startsWith("Matched") ? "已按匹配处理未指定的小信号参数：" : "差分器件参数失配：") + paired[2];
     const impedance = /^(Zin|Zout) · (.+)$/.exec(text);
     if (impedance) return impedance[1] + " · " + localizeAnalysisDiagnostic(impedance[2]);
     const device = /^(.*): (shorted or redundant ideal voltage branch|small-signal terminal is floating|use a valid small-signal value or symbol)\.$/.exec(text);
@@ -355,6 +355,7 @@ const NETLIST_DIAGNOSTIC_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(.+) is not connected; using (.+)\.$/, "$1 未连接，已使用 $2。"],
   [/^Net "(.*)" on (.+) is not a valid SPICE identifier\.$/, "$2 上的网络名称“$1”不是有效的 SPICE 标识符。"],
   [/^(.+) has no bulk pin; bulk connects to (.+)\.$/, "$1 无体端引脚，体端接至 $2。"],
+  [/^(.+) needs a VDD network for its implicit control connection\.$/, "$1 的隐式控制端连接需要 VDD 网络。"],
   [/^(.+) needs a VDD network for its implicit bulk connection\.$/, "$1 的隐式体端连接需要 VDD 网络。"],
   [/^(.+) bulk is floating; using (.+)\.$/, "$1 的体端悬空，已使用 $2。"],
   [/^(.+) (M|NF) must be a positive integer; using 1\.$/, "$1 的 $2 须为正整数，已使用 1。"],

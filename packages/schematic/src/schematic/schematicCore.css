@@ -471,6 +471,7 @@
 }
 
 .schematic-editor-root .property-form,
+.schematic-editor-root [data-property-coupling-existing-fields]:not([hidden]),
 .schematic-editor-root .property-component-identity-fields,
 .schematic-editor-root .property-vsource-fields,
 .schematic-editor-root .property-triangle-fields,
@@ -518,37 +519,11 @@
   gap: 6px;
 }
 
-.schematic-editor-root .property-pin-header,
-.schematic-editor-root .property-pin-row {
-  display: grid;
-  grid-template-columns: minmax(44px, 1fr) 3rem minmax(5rem, 1.5fr) 3rem;
-  align-items: center;
-  gap: 6px;
-}
-
-.schematic-editor-root .property-pin-header {
-  color: var(--schematic-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.schematic-editor-root .property-pin-row {
-  font-size: 0.82rem;
-}
-
-.schematic-editor-root .property-pin-header.is-visibility-only,
-.schematic-editor-root .property-pin-row.is-visibility-only {
-  grid-template-columns: minmax(44px, 1fr) 3rem;
-}
-
-.schematic-editor-root .property-pin-row > span,
 .schematic-editor-root .property-static-row span,
 .schematic-editor-root .property-row span {
   color: var(--schematic-muted);
 }
 
-.schematic-editor-root .property-pin-row select,
 .schematic-editor-root .property-row input:not([type="checkbox"]),
 .schematic-editor-root .property-row select {
   width: 100%;
@@ -612,6 +587,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 5px;
   min-width: 0;
+}
+
+.schematic-editor-root [data-property-coupling-turns-row] .property-inline-action {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
 }
 
 .schematic-editor-root .property-inline-action button,
@@ -753,10 +733,6 @@
   outline-offset: 1px;
 }
 
-.schematic-editor-root .property-segmented-compact button {
-  min-height: 28px;
-  padding-inline: 3px;
-}
 
 .schematic-editor-root .property-color-control {
   position: relative;

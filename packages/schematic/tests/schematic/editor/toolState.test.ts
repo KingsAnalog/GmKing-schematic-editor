@@ -487,6 +487,15 @@ describe("schematic tool state", () => {
     expect(projectSchematicEscapeKeyIntent({ ...baseEscapeKeyInput, ...input })).toEqual(expected);
   });
 
+  it.each([
+    ["ArrowLeft", { x: -1, y: 0 }], ["ArrowRight", { x: 1, y: 0 }],
+    ["ArrowUp", { x: 0, y: -1 }], ["ArrowDown", { x: 0, y: 1 }]
+  ] as const)("projects %s to a canvas pan in routing mode", (key, direction) => {
+    expect(projectSchematicKeyboardShortcut({ key }, "wire"))
+      .toEqual({ kind: "pan", direction, preventDefault: true, stopPropagation: true });
+    expect(projectSchematicKeyboardShortcut({ key, altKey: true }, "wire")).toEqual(noKeyboardShortcutIntent);
+  });
+
   it("leaves Escape handling outside the regular schematic keyboard shortcut projection", () => {
     expect(projectSchematicKeyboardShortcut({ key: "Escape" }, "select")).toEqual(noKeyboardShortcutIntent);
   });

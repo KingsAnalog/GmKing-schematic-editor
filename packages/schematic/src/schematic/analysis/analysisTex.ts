@@ -1,7 +1,7 @@
 import nerdamer from "nerdamer/all";
 import { smallSignalParameterTex } from "./smallSignalModel";
 
-const factorOrder = [/^\d/, /^s\b/, /^gm(?:b)?(?:_|$)/, /^ro(?:_|$)/, /^rpi(?:_|$)/, /^A/, /^G/, /^R/, /^L/, /^C/];
+const factorOrder = [/^\d/, /^s\b/, /^gm(?:b)?(?:_|$)/, /^ro(?:_|$)/, /^rpi(?:_|$)/, /^r[ds](?:_|$)/, /^A/, /^G/, /^R/, /^L/, /^C/];
 const factorNames = new Intl.Collator("en", { numeric: true });
 
 export function formatAnalysisTex(expression: string): string {
@@ -15,7 +15,7 @@ export function formatAnalysisTex(expression: string): string {
       .replace(/\//g, "\\div ");
   }
   return orderProducts(tex).replace(
-    /\b(?:(gmb|gm|ro|rpi|Cgs|Cgd|Cgb|Cdb|Csb|Cpi|Cmu)_(?:\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))|([RLCG])([A-Z][A-Z0-9]*)\b|([A-Za-z]+)(\d+)\b)/g,
+    /\b(?:(gmb|gm|ro|rpi|rd|rs|Cgs|Cgd|Cgb|Cdb|Csb|Cpi|Cmu|Cj|Cd)_(?:\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))|([RLCG])([A-Z][A-Z0-9]*)\b|([A-Za-z]+)(\d+)\b)/g,
     (_match, parameter, bracedRef, ref, family, suffix, name, digits) => parameter
       ? smallSignalParameterTex(parameter, bracedRef ?? ref)
       : family ? family + "_{" + suffix + "}" : name + "_{" + digits + "}"

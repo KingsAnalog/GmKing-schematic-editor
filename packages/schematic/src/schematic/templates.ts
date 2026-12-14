@@ -64,14 +64,12 @@ export const SCHEMATIC_TEMPLATES: Record<SchematicTemplateId, SchematicTemplateD
     wires: [
       { points: [{ x: 40, y: -20 }, { x: 40, y: -100 }] },
       { points: [{ x: 40, y: -100 }, { x: 60, y: -100 }] },
-      { points: [{ x: 140, y: -100 }, { x: 160, y: -100 }] },
-      { points: [{ x: 160, y: -100 }, { x: 160, y: -20 }] },
+      { points: [{ x: 140, y: -100 }, { x: 140, y: -20 }] },
       { points: [{ x: 60, y: -160 }, { x: 60, y: -100 }] },
       { points: [{ x: 140, y: -160 }, { x: 140, y: -100 }] },
       { points: [{ x: 40, y: 20 }, { x: 40, y: 100 }] },
       { points: [{ x: 40, y: 100 }, { x: 60, y: 100 }] },
-      { points: [{ x: 140, y: 100 }, { x: 160, y: 100 }] },
-      { points: [{ x: 160, y: 100 }, { x: 160, y: 20 }] },
+      { points: [{ x: 140, y: 100 }, { x: 140, y: 20 }] },
       { points: [{ x: 60, y: 160 }, { x: 60, y: 100 }] },
       { points: [{ x: 140, y: 160 }, { x: 140, y: 100 }] }
     ]

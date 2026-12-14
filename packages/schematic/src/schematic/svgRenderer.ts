@@ -1,6 +1,7 @@
 import { noteFillStyle, noteTextColor } from "./notes/noteAppearance";
 import { noteAnchorOffset, noteRotation } from "./notes/noteGeometry";
 import { junctionId } from "./junctionIdentity";
+import { connectedLeadWidths } from "./componentLeadWidths";
 import { renderComponentSvg } from "./componentSvgRenderer";
 import { componentExportBounds } from "./componentExportBounds";
 import { netLabelPosition, NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT } from "./netLabelModel";
@@ -129,6 +130,7 @@ export function renderSchematicSvgScene(
   const width = Math.ceil(viewBox.width);
   const height = Math.ceil(viewBox.height);
   const namespace = svgIdFragment(options.namespace);
+  const leadWidths = connectedLeadWidths(scene.wires, scene.connections, scene.busWireIds);
   const objects = [
     ...(scene.inductorCouplings ?? []).map((coupling) => ({
       id: coupling.id,
@@ -142,6 +144,7 @@ export function renderSchematicSvgScene(
       id: component.id,
       svg: renderComponentSvg(component, {
         lineEnds: scene.display?.lineEnds,
+        pinStrokeWidths: leadWidths.get(component.id),
         presentationMode: options.presentationMode,
         flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(scene, component)
       })

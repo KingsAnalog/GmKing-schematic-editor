@@ -6,7 +6,7 @@ import { componentCellPosition } from "./view-geometry";
 import type { ComponentInstance } from "./types";
 import { CLOCK_BUBBLE_STROKE_WIDTH } from "./symbols/clockSymbols";
 import { SCHEMATIC_FONT_STACK } from "./schematicFont";
-import { lineEndAttrs } from "./lineDisplay";
+import { accentLineEndAttrs, lineEndAttrs } from "./lineDisplay";
 import { isOpenLibraryShapeType } from "./libraryShapeStyleModel";
 
 const PORT_MARKER_SIZE = 3 * SYMBOL_STROKE_WIDTH;
@@ -49,13 +49,17 @@ export function renderComponentSvg(
       fill: "none",
       stroke: model.color,
       strokeWidth: model.accentStrokeWidth,
-      strokeLinecap: model.def.type === "comparator" || model.def.type === "diffComparator" || model.def.type === "slicer" ? "round" : "butt",
+      ...accentLineEndAttrs(model.def.type, model.lineEnds),
       opacity: model.symbolOpacity
     }),
     renderPath("symbolTerminalLeads", model.terminalLeadPath, {
       transform: symbolTransform, fill: "none", stroke: model.color,
       strokeWidth: SYMBOL_STROKE_WIDTH / model.artworkScale, opacity: model.symbolOpacity
     }),
+    ...[...model.wireLeads].map(([width, d]) => renderPath("wireMatchedLead", d, {
+      transform: symbolTransform, fill: "none", stroke: model.color,
+      strokeWidth: width / model.artworkScale, opacity: model.symbolOpacity
+    })),
     renderPath("symbolPinMarks", model.pinMarksPath, {
       transform: symbolTransform,
       fill: "none",

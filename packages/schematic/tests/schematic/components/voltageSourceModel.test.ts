@@ -58,10 +58,10 @@ describe("voltage source configuration", () => {
     expect(cell.attr("symbolBody/d")).toBeTruthy();
   });
   it.each([
-    ["sine", ["Frequency name 1", "Frequency 1", "Amplitude 1 (Vpk)", "Phase for Sinusoid 1", "Sine DC level", "Delay time"]],
+    ["sine", ["Mode", "Frequency name 1", "Frequency 1", "Amplitude 1 (Vpk)", "Phase for Sinusoid 1", "Sine DC level", "Delay time"]],
     ["pulse", ["Frequency name 1", "Delay time", "Zero value", "One value", "Period of waveform", "Rise time", "Fall time", "Type of rising & falling edge", "Pulse width"]],
     ["exp", ["Zero value", "One value", "Rise time start", "Rise time constant", "Fall time start", "Fall time constant", "Exp period"]],
-    ["bit", ["Delay time", "Zero value", "One value", "Period of waveform", "Rise time", "Fall time", "Rise delay", "Fall delay"]]
+    ["bit", ["Bit sequence", "Repeat count", "Delay time", "Zero value", "One value", "Period of waveform", "Rise time", "Fall time", "Rise delay", "Fall delay"]]
   ])("provides the reference fields for %s", (type, labels) => {
     expect(voltageSourceFields(type as string).map(field => field.label)).toEqual(labels);
   });
@@ -75,7 +75,7 @@ describe("voltage source configuration", () => {
     expect(panel.variants?.label).toBe("Source type");
     expect(panel.variants?.options.map(option => option.id)).toEqual(["dc", "sine", "pulse", "exp", "bit", "pwl", "ramp", "noise"]);
     expect(panel.value).toBeUndefined();
-    expect(panel.sourceFields).toHaveLength(6);
+    expect(panel.sourceFields).toHaveLength(7);
   });
 
   it("rejects removed waveform types and persists the current sine amplitude", () => {
@@ -96,7 +96,9 @@ describe("voltage source configuration", () => {
   it("stores noise amplitude in the current schema and renders the waveform at every rotation", () => {
     const { source, field, document } = fixture("noise");
     expect(field("main", "Vn").changed).toBe(true);
-    expect(voltageSourceFields("noise")).toEqual([{ key: "main", label: "Amplitude" }]);
+    expect(voltageSourceFields("noise").map(field => field.key)).toEqual([
+      "main", "vsource:noise:interval", "vsource:noise:duration", "vsource:noise:seed"
+    ]);
     expect(parseSchematicContent(serializeSchematicContent(contentFromDocument(document))).components[0].variantId).toBe("noise");
     for (const rotation of [0, 90, 180, 270] as const) {
       source.rotation = rotation;
