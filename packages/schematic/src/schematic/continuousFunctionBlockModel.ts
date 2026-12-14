@@ -4,6 +4,7 @@ import {
   isFunctionBlockType,
   type FilterKind
 } from "./functionBlockModel";
+import { DEFAULT_DELAY_PADE_ORDER, DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
 import type { ComponentInstance, ComponentType } from "./types";
 
 export const FUNCTION_BLOCK_LEAK_FREQUENCY_KEY = "leak";
@@ -30,6 +31,7 @@ export function functionBlockFieldKeys(type: ComponentType): readonly string[] {
   if (type === "integrator") return ["gain", FUNCTION_BLOCK_LEAK_FREQUENCY_KEY];
   if (type === "differentiator") return ["gain", DIFFERENTIATOR_HIGH_FREQUENCY_KEY];
   if (type === "filter") return ["gain", FILTER_F0_VALUE_KEY, FILTER_Q_VALUE_KEY];
+  if (type === "delay") return [DELAY_PADE_ORDER_KEY];
   return [];
 }
 
@@ -40,6 +42,10 @@ export function functionBlockFieldValue(instance: Pick<ComponentInstance, "value
   if (key === DIFFERENTIATOR_HIGH_FREQUENCY_KEY) return stored || DEFAULT_DIFFERENTIATOR_HIGH_FREQUENCY;
   if (key === FILTER_F0_VALUE_KEY) return stored || DEFAULT_FILTER_F0;
   if (key === FILTER_Q_VALUE_KEY) return stored || DEFAULT_FILTER_Q;
+  if (key === DELAY_PADE_ORDER_KEY) {
+    const raw = instance.values[DELAY_PADE_ORDER_KEY]?.trim();
+    return raw && (DELAY_PADE_ORDER_OPTIONS as readonly string[]).includes(raw) ? raw : DEFAULT_DELAY_PADE_ORDER;
+  }
   return stored || "";
 }
 
@@ -48,7 +54,8 @@ export function isFunctionBlockFieldKey(key: string) {
     || key === FUNCTION_BLOCK_LEAK_FREQUENCY_KEY
     || key === DIFFERENTIATOR_HIGH_FREQUENCY_KEY
     || key === FILTER_F0_VALUE_KEY
-    || key === FILTER_Q_VALUE_KEY;
+    || key === FILTER_Q_VALUE_KEY
+    || key === DELAY_PADE_ORDER_KEY;
 }
 
 export function setFunctionBlockField(instance: ComponentInstance, key: string, value: string) {

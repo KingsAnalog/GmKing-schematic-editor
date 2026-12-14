@@ -3,6 +3,8 @@ import { amplifierCircuit, amplifierNumber, amplifierParameters, isBehavioralAmp
 import { isNonlinearAnalogBuffer, nonlinearAnalogBufferDiagnostic, singleInputAmplifierParameters } from "../singleInputAmplifierModel";
 import { fixedSwitchPlan } from "../fixedSwitchModel";
 import { sumPlan } from "../sumModel";
+import { multiplyBiasRaw, multiplyGainRaw, multiplyPlan } from "../multiplyModel";
+import { delayAnalysisPlan, delayPadeNote } from "../delayModel";
 import {
   continuousFunctionBlockDiagnostic,
   continuousFunctionBlockResponse,
@@ -31,6 +33,7 @@ import { exactNumber, smallSignalParameters, smallSignalSetting, smallSignalTerm
 import { formatAnalysisTex as toTeX } from "./analysisTex";
 import { reservedAnalysisSymbol } from "./analysisSymbols";
 import { simplifyRational, summarizeTransfer } from "./transferSummary";
+import { transferFrequencyResponse } from "./frequencyResponse";
 import { clearPolynomialDenominators, dividePolynomial, exactRationalPolynomial, expandPolynomial } from "./rationalPolynomial";
 
 type Matrix = string[][];
@@ -588,7 +591,7 @@ function stampComponent(
   system: MnaSystem,
   component: NetlistComponent,
   terms: readonly SmallSignalTerm[],
-  options: { mode: SolveMode; sourceId?: string; removedSourceId?: string; polarity: string; drive?: string; resistanceBranches: boolean; control?: NetlistComponent }
+  options: { mode: SolveMode; sourceId?: string; removedSourceId?: string; polarity: string; drive?: string; resistanceBranches: boolean; control?: NetlistComponent; smallSignal?: AnalysisPortSelection["smallSignal"] }
 ) {
   const value = valueOf(component);
   const model = analysisModelOf(component);
@@ -606,6 +609,18 @@ function stampComponent(
     const sumTerms = plan.terms.map(term => ({ net: component.pins[term.pinId], gain: term.sign }));
     if (sumTerms.some(term => !term.net)) throw new Error(component.instance.ref + ": a SUM input pin is floating.");
     system.stampVoltageControlledSum(component.instance.ref, output, "0", sumTerms);
+    return;
+  }
+  if (model === "multiply") {
+    const plan = analysisMultiplyPlan(component, options.smallSignal);
+    if (!plan.output || plan.errors.length) throw new Error(plan.errors[0] ?? component.instance.ref + ": the multiplier is incomplete.");
+    system.stampVoltageControlledSum(component.instance.ref, plan.output, "0", plan.terms);
+    return;
+  }
+  if (model === "delay") {
+    const plan = delayAnalysisPlan(component.instance);
+    if (!plan.transfer || plan.error) throw new Error(plan.error ?? component.instance.ref + ": the delay model is incomplete.");
+    system.stampVcvs("@delay:" + component.instance.id, component.pins.out, "0", component.pins.in, "0", plan.transfer);
     return;
   }
   if (model === "functionBlock") {
@@ -645,6 +660,54 @@ function stampComponent(
     if (model === "cccs") probeBranchKeys(control).forEach((key, index) => system.stampCccs(p, n, key, index === 0 ? value : neg(value)));
     if (model === "ccvs") system.stampCcvs(component.instance.ref, p, n, probeBranchKeys(control), value);
   }
+}
+
+function analysisMultiplyPlan(component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"]) {
+  const { instance, pins } = component;
+  const plan = multiplyPlan(instance);
+  const errors = plan.errors.map(error => error.message);
+  const read = (raw: string, label: string, unit: string) => {
+    const value = parseEngineeringValue(raw, { baseUnit: unit });
+    if (value !== null && Number.isFinite(value)) return exactNumber(value);
+    if (/^[a-zA-Z][a-zA-Z0-9_]*$/.test(raw) && !reservedAnalysisSymbol(raw)) return raw;
+    throw new Error(`${label}: use a valid operating-point value or symbol.`);
+  };
+  let gain = "0";
+  try {
+    gain = read(multiplyGainRaw(instance), `${instance.ref}.main`, "");
+  } catch (error) {
+    errors.push((error as Error).message);
+  }
+  const biases = plan.inputPinIds.map(pinId => {
+    const raw = multiplyBiasRaw(instance, pinId, settings);
+    if (raw === undefined) {
+      errors.push(`${instance.ref}.${pinId}: missing DC operating point V0; enter it in Analysis > Small-signal models.`);
+      return "0";
+    }
+    try {
+      return read(raw, `${instance.ref}.${pinId}`, "V");
+    } catch (error) {
+      errors.push((error as Error).message);
+      return "0";
+    }
+  });
+  const output = plan.outputPinId ? pins[plan.outputPinId] : undefined;
+  if (plan.outputPinId && !output) {
+    errors.push(`${instance.ref}.${plan.outputPinId}: multiplier output terminal is floating.`);
+  }
+  const terms = plan.inputPinIds.flatMap((pinId, index) => {
+    const net = pins[pinId];
+    if (!net) {
+      errors.push(`${instance.ref}.${pinId}: multiplier input terminal is floating.`);
+      return [];
+    }
+    let coefficient = gain;
+    for (let other = 0; other < biases.length; other += 1) {
+      if (other !== index) coefficient = mul(coefficient, biases[other]);
+    }
+    return [{ net, gain: coefficient }];
+  });
+  return { output, terms, errors, inputPinIds: plan.inputPinIds, outputPinId: plan.outputPinId };
 }
 
 function analysisSingleInputAmplifierPlan(component: NetlistComponent) {
@@ -693,6 +756,33 @@ function analysisFunctionBlockResponse(component: NetlistComponent) {
     values[FILTER_Q_VALUE_KEY] = read(FILTER_Q_VALUE_KEY, "", { positive: true });
   }
   return continuousFunctionBlockResponse(instance.type, filterKindForInstance(instance), values);
+}
+
+function delayHasFeedback(component: NetlistComponent, components: readonly NetlistComponent[]) {
+  const input = component.pins.in;
+  const output = component.pins.out;
+  if (!input || !output) return false;
+  if (input === output) return true;
+  const parent = new Map<string, string>();
+  const find = (value: string): string => {
+    const current = parent.get(value) ?? value;
+    if (current === value) return value;
+    const root = find(current);
+    parent.set(value, root);
+    return root;
+  };
+  const union = (left: string, right: string) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent.set(a, b);
+  };
+  const ground = (net: string) => !net || net === "0" || net.toUpperCase() === "GND";
+  for (const other of components) {
+    if (other.instance.id === component.instance.id) continue;
+    const nets = [...new Set(Object.values(other.pins).filter(net => !ground(net)))];
+    for (let index = 1; index < nets.length; index += 1) union(nets[0], nets[index]);
+  }
+  return find(input) === find(output);
 }
 
 function analysisAmplifierPlan(component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"]) {
@@ -857,7 +947,8 @@ function buildSystem(
       removedSourceId: testPort?.branchKey === "Zin_test" && source && analysisModelOf(source) === "voltageSource"
         ? source.instance.id : undefined,
       polarity: !selection.sourceId && source?.pins.p === selection.inputN ? "-1" : ONE,
-      resistanceBranches
+      resistanceBranches,
+      smallSignal: selection.smallSignal
     });
   });
   if (mode === "transfer") {
@@ -906,8 +997,8 @@ function validate(
       const net = resolution.nets.get(component.pins[pinId]);
       return !net || (component.pins[pinId] !== "0" && !net.explicit && net.pins.length === 1 && !net.wireIds.length);
     };
-    const parameters = smallSignalParameters(component.instance.type);
-    if (parameters) {
+    const parameters = smallSignalParameters(component.instance);
+    if (parameters && component.instance.type !== "multiply") {
       for (const pin of component.def.pins) {
         if (floating(pin.id)) {
           diagnostics.push(`${component.instance.ref}.${pin.label}: small-signal terminal is floating.`);
@@ -957,6 +1048,14 @@ function validate(
         if (floating(pinId)) diagnostics.push(`${component.instance.ref}.${pinId}: SUM terminal is floating.`);
       }
     }
+    if (analysisModelOf(component) === "multiply") {
+      const plan = analysisMultiplyPlan(component, selection.smallSignal);
+      diagnostics.push(...plan.errors);
+      const effective = plan.outputPinId ? [plan.outputPinId, ...plan.inputPinIds] : plan.inputPinIds;
+      for (const pinId of new Set(effective)) {
+        if (floating(pinId)) diagnostics.push(`${component.instance.ref}.${pinId}: multiplier terminal is floating.`);
+      }
+    }
     if (analysisModelOf(component) === "functionBlock") {
       for (const pin of ["in", "out"]) {
         if (component.def.pins.some(candidate => candidate.id === pin) && floating(pin)) {
@@ -964,6 +1063,21 @@ function validate(
         }
       }
       try { analysisFunctionBlockResponse(component); } catch (error) { diagnostics.push((error as Error).message); }
+    }
+    if (analysisModelOf(component) === "delay") {
+      for (const pin of ["in", "out"]) {
+        if (component.def.pins.some(candidate => candidate.id === pin) && floating(pin)) {
+          diagnostics.push(`${component.instance.ref}.${pin.toUpperCase()}: delay terminal is floating.`);
+        }
+      }
+      try {
+        const plan = delayAnalysisPlan(component.instance);
+        if (plan.error) throw new Error(plan.error);
+        if (plan.padeOrder === null && plan.transfer && plan.transfer !== "1"
+          && delayHasFeedback(component, components)) {
+          diagnostics.push(`${component.instance.ref}: exact delay in a feedback network is not supported by the symbolic solver; select a Padé approximation order.`);
+        }
+      } catch (error) { diagnostics.push((error as Error).message); }
     }
     if (isControlledSource(component.instance.type)) {
       const probe = analysisControlProbe(component, netlist);
@@ -1354,8 +1468,16 @@ export function analyzeClosedLoop(document: SchematicDocument, cut: ClosedLoopSe
   }
 }
 
-export function analyzeSchematic(document: SchematicDocument, requested: AnalysisPortSelection, quantity: AnalysisQuantity = "all"): AnalysisResult {
+export function analyzeSchematic(
+  document: SchematicDocument,
+  requested: AnalysisPortSelection,
+  quantity: AnalysisQuantity = "all",
+  frequencyHz?: number
+): AnalysisResult {
   try {
+    if (frequencyHz !== undefined && (!Number.isFinite(frequencyHz) || frequencyHz <= 0)) {
+      return { ok: false, diagnostics: ["Enter a positive frequency in Hz."] };
+    }
     const resolution = resolveSchematicNets(document);
     const netlist = extractNetlist(document, resolution);
     const components = analysisComponents(netlist);
@@ -1398,9 +1520,16 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
         result.transferExpression = structured.expression;
       }
       result.transferTex = structured?.compactTex ?? toTeX(transfer);
+      if (frequencyHz !== undefined) {
+        try {
+          result.frequencyResponse = transferFrequencyResponse(result.transferExpression, frequencyHz);
+        } catch (error) {
+          result.diagnostics.push(error instanceof Error ? error.message : String(error));
+        }
+      }
       result.modelNotes = components.flatMap(({ instance, def }) => {
-        const parameters = smallSignalParameters(instance.type);
-        if (!parameters) return [];
+        const parameters = smallSignalParameters(instance);
+        if (!parameters || instance.type === "multiply") return [];
         const fields = Object.keys(parameters).filter(name => smallSignalSetting(instance, selection.smallSignal, name) !== "off");
         const threePin = "gmb" in parameters && !def.pins.some(pin => pin.id === "b");
         const mapped = threePin ? fields.filter(name => name !== "gmb" && name !== "Csb").map(name =>
@@ -1417,6 +1546,9 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
         }
       }).notes);
     if (switchNotes.length > 0) result.modelNotes = [...(result.modelNotes ?? []), ...switchNotes];
+    const delayNotes = components.flatMap(component => analysisModelOf(component) !== "delay" ? [] :
+      [delayPadeNote(component.instance)].filter((note): note is string => !!note));
+    if (delayNotes.length > 0) result.modelNotes = [...(result.modelNotes ?? []), ...delayNotes];
 
     const computeImpedance = (p: string, n: string, branchKey: string) => {
       if (p === n) return ZERO;

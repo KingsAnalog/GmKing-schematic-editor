@@ -312,7 +312,9 @@ function circularOperator(
   type: Extract<ComponentType, "plus" | "multiply">,
   label: string,
   valuePrefix: string,
-  editablePinMode = false
+  editablePinMode = false,
+  valueField?: ValueFieldDef,
+  extraDefaults: Record<string, string> = {}
 ) {
   return component({
     type,
@@ -322,9 +324,11 @@ function circularOperator(
     valuePrefix,
     defaultLabelVisible: false,
     editablePinVisibility: true,
+    ...(valueField ?? {}),
     ...(editablePinMode ? { editablePinMode: true } : {}),
     defaultValues: {
       "pinVisible:top": "false",
+      ...extraDefaults,
       ...(editablePinMode
         ? {
             "pinMode:left": "positive",
@@ -668,7 +672,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     ["meter", "Voltmeter", "voltageProbe"], ["polarity", "Plus and minus", "voltageProbe-polarity"]
   ]),
   plus: circularOperator("plus", "+", "SUM", true),
-  multiply: circularOperator("multiply", "×", "MUL"),
+  multiply: circularOperator("multiply", "×", "MUL", false, GAIN_VALUE, { main: "1" }),
   adc: component({
     type: "adc",
     label: "ADC",

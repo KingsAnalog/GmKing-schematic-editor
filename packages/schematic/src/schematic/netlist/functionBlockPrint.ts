@@ -20,12 +20,21 @@ export function functionBlockDefinitions(design: NetlistDesign, format: NetlistF
   const lines: string[] = [];
   for (const instance of instances) {
     if (instance.kind !== "functionBlock" || names.has(instance.master)
-      || !isContinuousFunctionBlockType(instance.type)) continue;
+      || (!isContinuousFunctionBlockType(instance.type) && instance.type !== "delay")) continue;
     let name = instance.master;
     for (let suffix = 2; occupied.has(name.toLowerCase()); suffix++) name = instance.master + "_" + suffix;
     occupied.add(name.toLowerCase());
     names.set(instance.master, name);
     const type = instance.type;
+    if (type === "delay") {
+      const entries = Object.keys(instance.params);
+      const defaults = entries.map(key => key + "=" + definitionDefault(key)).join(" ");
+      if (spice) lines.push(".subckt " + name + " in out" + (defaults ? " " + defaults : ""));
+      else lines.push("subckt " + name + " (in out)", "  parameters " + defaults);
+      lines.push(...delayElements(spice));
+      lines.push((spice ? ".ends " : "ends ") + name, "");
+      continue;
+    }
     const filterKind = (type === "filter"
       ? instance.master.slice(instance.master.lastIndexOf("_") + 1)
       : "lowpass") as FilterKind;
@@ -66,10 +75,29 @@ export function printFunctionBlockInstance(
 
 function definitionDefault(key: string) {
   if (key === "leak") return "0";
+  if (key === "delay") return "0";
   if (key === "fh") return "1G";
   if (key === "f0") return "1k";
   if (key === "q") return "0.7071";
   return "1";
+}
+
+function delayElements(spice: boolean) {
+  const value = spice ? "{delay}" : "delay";
+  if (spice) {
+    return [
+      "  E_in in_buf 0 in 0 1",
+      `  T_delay in_buf 0 tl_out 0 Z0=50 TD=${value}`,
+      "  R_term tl_out 0 50",
+      "  E_out out 0 tl_out 0 1"
+    ];
+  }
+  return [
+    "  E_in (in_buf 0 in 0) vcvs gain=1",
+    `  T_delay (in_buf 0 tl_out 0) tline z0=50 td=${value}`,
+    "  R_term (tl_out 0) resistor r=50",
+    "  E_out (out 0 tl_out 0) vcvs gain=1"
+  ];
 }
 
 function functionBlockElement(element: ContinuousFunctionBlockElement, spice: boolean) {

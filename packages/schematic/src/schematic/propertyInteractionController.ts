@@ -3,6 +3,7 @@ import type { ComponentClock } from "./clockModel";
 import type { DffSettingProperty, DffSettings } from "./dffModel";
 import type { FilterKind, FunctionBlockTimeDomain } from "./functionBlockModel";
 import { isFunctionBlockFieldKey } from "./continuousFunctionBlockModel";
+import { isDigitalTimingKey } from "./digitalModel";
 import { SWITCH_FIXED_STATE_VALUE_KEY } from "./switchModel";
 import type { MosViewSettings } from "./mosViewModel";
 import type { WireDecorationPatch } from "./wire/wireDecoration";
@@ -337,7 +338,7 @@ export class SchematicPropertyInteractionController {
 
 function sourceFieldCommand(key: string, value: string): SchematicPropertyBatchCommand {
   if (key.startsWith("amp:")) return { kind: "amplifier-field", key, value };
-  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key)) {
+  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key) || isDigitalTimingKey(key)) {
     return { kind: "component-field", key, value };
   }
   return { kind: "voltage-source-field", key, value };

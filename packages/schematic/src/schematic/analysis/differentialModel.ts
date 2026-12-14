@@ -106,7 +106,7 @@ export function matchDefaultSmallSignal(
   for (const [left, right] of pairs) {
     const a = left.instance;
     const b = right.instance;
-    const parameters = smallSignalParameters(a.type);
+    const parameters = smallSignalParameters(a);
     if (!parameters) {
       if ((left.def.valueKey || isComplexPassive(a.type)) && valueOf(left) !== valueOf(right)) mismatched.push(a.ref + " / " + b.ref);
       continue;

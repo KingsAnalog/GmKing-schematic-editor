@@ -1,5 +1,6 @@
 import { amplifierDefinitions, printAmplifierInstance } from "./amplifierPrint";
 import { functionBlockDefinitions, printFunctionBlockInstance } from "./functionBlockPrint";
+import { digitalDefinitions, printDigitalInstance } from "./digitalPrint";
 import type { NetlistDesign, NetlistFormat, NetlistInstance } from "./model";
 import { diodeGeometry } from "../diodeGeometry";
 import { diodeModelFormat } from "./profiles";
@@ -14,6 +15,7 @@ export function printNetlist(design: NetlistDesign, format: NetlistFormat) {
     const equivalents = complexPassiveDefinitions(design, format);
     const amplifiers = addAmplifierDefinitions(design, format, equivalents.names);
     const functionBlocks = addFunctionBlockDefinitions(design, format, equivalents.names);
+    const digitals = addDigitalDefinitions(design, format, equivalents.names);
     const switches = spice ? switchDefinitions(design) : undefined;
     const top = design.sheets.find(sheet => sheet.name === design.topSheetName);
     const sheets = top ? [top, ...design.sheets.filter(sheet => sheet !== top)] : design.sheets;
@@ -28,7 +30,7 @@ export function printNetlist(design: NetlistDesign, format: NetlistFormat) {
       for (const instance of sheet.instances) lines.push(`  ${spice ? spiceInstance(instance, sheet, equivalents.names, switches!.names) : spectreInstance(instance, sheet, equivalents.names)}`);
       lines.push(`${spice ? ".ends" : "ends"} ${sheet.name}`, "");
     }
-    lines.push(...equivalents.lines, ...amplifiers, ...functionBlocks, ...(switches?.lines ?? []));
+    lines.push(...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...(switches?.lines ?? []));
     return lines.join("\n");
   }
   return format === "spice" ? printSpice(design) : printSpectre(design);
@@ -43,11 +45,12 @@ export function printSpice(source: NetlistDesign) {
   const equivalents = complexPassiveDefinitions(design, "spice");
   const amplifiers = addAmplifierDefinitions(design, "spice", equivalents.names);
   const functionBlocks = addFunctionBlockDefinitions(design, "spice", equivalents.names);
+  const digitals = addDigitalDefinitions(design, "spice", equivalents.names);
   const switches = switchDefinitions(design);
   lines.push(subcktHeader(design, ".subckt"));
   design.instances.forEach((instance) => lines.push(`  ${spiceInstance(instance, design, equivalents.names, switches.names)}`));
   lines.push(`.ends ${design.name}`);
-  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...switches.lines];
+  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...switches.lines];
   if (definitions.length) lines.push("", ...definitions.slice(0, -1));
   return `${lines.join("\n")}\n`;
 }
@@ -93,10 +96,11 @@ export function printSpectre(design: NetlistDesign) {
   const equivalents = complexPassiveDefinitions(design, "spectre");
   const amplifiers = addAmplifierDefinitions(design, "spectre", equivalents.names);
   const functionBlocks = addFunctionBlockDefinitions(design, "spectre", equivalents.names);
+  const digitals = addDigitalDefinitions(design, "spectre", equivalents.names);
   lines.push(design.ports.length ? `subckt ${design.name} (${design.ports.join(" ")})` : `subckt ${design.name}`);
   design.instances.forEach((instance) => lines.push(`  ${spectreInstance(instance, design, equivalents.names)}`));
   lines.push(`ends ${design.name}`);
-  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks];
+  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals];
   if (definitions.length) lines.push("", ...definitions.slice(0, -1));
   return `${lines.join("\n")}\n`;
 }
@@ -111,6 +115,12 @@ function addFunctionBlockDefinitions(design: NetlistDesign, format: NetlistForma
   const blocks = functionBlockDefinitions(design, format, names.values());
   for (const [key, name] of blocks.names) names.set(key, name);
   return blocks.lines;
+}
+
+function addDigitalDefinitions(design: NetlistDesign, format: NetlistFormat, names: Map<string, string>) {
+  const digital = digitalDefinitions(design, format, names.values());
+  for (const [key, name] of digital.names) names.set(key, name);
+  return digital.lines;
 }
 
 const RLC_ELEMENTS = {
@@ -202,6 +212,15 @@ function passiveValue(instance: NetlistInstance, design: NetlistDesign, format: 
   return format === "spice" ? "{" + divided + "}" : "(" + divided + ")";
 }
 
+function multiplyInstance(instance: NetlistInstance, format: NetlistFormat) {
+  const [output, ...inputs] = instance.nodes;
+  const factors = inputs.map(net => `v(${net},0)`).join("*");
+  const expression = factors ? `${instance.params.gain}*${factors}` : instance.params.gain;
+  return format === "spice"
+    ? `${instance.ref} ${output} 0 v={${expression}}`
+    : `${instance.ref} (${output} 0) bsource v=${expression}`;
+}
+
 function subcktHeader(design: NetlistDesign, keyword: string) {
   return `${keyword} ${design.name}${design.ports.length ? ` ${design.ports.join(" ")}` : ""}`;
 }
@@ -217,6 +236,9 @@ function spiceInstance(instance: NetlistInstance, design: NetlistDesign, equival
   if (instance.kind === "amplifier") return printAmplifierInstance(instance, equivalents, "spice",
     value => formatValue(design, value, "spice"));
   if (instance.kind === "functionBlock") return printFunctionBlockInstance(instance, equivalents, "spice",
+    value => formatValue(design, value, "spice"));
+  if (instance.kind === "multiply") return multiplyInstance(instance, "spice");
+  if (instance.kind === "digital") return printDigitalInstance(instance, equivalents, "spice",
     value => formatValue(design, value, "spice"));
   if (instance.kind === "subckt") {
     const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : `X${instance.ref}`;
@@ -334,6 +356,9 @@ function spectreInstance(instance: NetlistInstance, design: NetlistDesign, equiv
   if (instance.kind === "amplifier") return printAmplifierInstance(instance, equivalents, "spectre",
     value => formatValue(design, value, "spectre"));
   if (instance.kind === "functionBlock") return printFunctionBlockInstance(instance, equivalents, "spectre",
+    value => formatValue(design, value, "spectre"));
+  if (instance.kind === "multiply") return multiplyInstance(instance, "spectre");
+  if (instance.kind === "digital") return printDigitalInstance(instance, equivalents, "spectre",
     value => formatValue(design, value, "spectre"));
   if (instance.kind === "subckt") return `${instance.ref} (${nodes}) ${instance.master}`;
   if (instance.kind === "mos") {

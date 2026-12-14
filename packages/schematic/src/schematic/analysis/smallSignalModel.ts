@@ -1,5 +1,6 @@
 import { amplifierFields, amplifierValueKey, isBehavioralAmplifier } from "../amplifierModel";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
+import { multiplyBiasRaw, multiplyPlan } from "../multiplyModel";
 import type { AnalysisPortSelection, ComponentInstance, NetlistComponent } from "../types";
 import { reservedAnalysisSymbol } from "./analysisSymbols";
 
@@ -9,6 +10,9 @@ export const DIODE_SMALL_SIGNAL = { rd: "Ω", rs: "Ω", Cj: "F", Cd: "F" };
 
 export function smallSignalParameterTex(name: string, ref: string) {
   const device = ref.replace(/[^a-zA-Z0-9]/g, "\\_");
+  if (name === "left" || name === "top" || name === "bottom") {
+    return "V_{0,\\mathrm{" + name[0].toUpperCase() + name.slice(1) + "}}(\\mathrm{" + device + "})";
+  }
   const amplifierTex: Record<string, string> = { gbw: "\\mathrm{GBW}", fp1: "f_{p1}", fp2: "f_{p2}",
     r2: "R_2", c2: "C_2", cout: "C_{out}", vcm: "V_{CM}", rcm: "R_{CM}" };
   if (amplifierTex[name]) return amplifierTex[name] + "\\,(\\mathrm{" + device + "})";
@@ -16,7 +20,14 @@ export function smallSignalParameterTex(name: string, ref: string) {
   return name[0] + "_{" + index + "," + device + "}";
 }
 
-export function smallSignalParameters(type: ComponentInstance["type"]): Record<string, string> | undefined {
+export function smallSignalParameters(
+  device: ComponentInstance["type"] | ComponentInstance
+): Record<string, string> | undefined {
+  const type = typeof device === "string" ? device : device.type;
+  if (type === "multiply") {
+    if (typeof device === "string") return { left: "V", top: "V", bottom: "V" };
+    return Object.fromEntries(multiplyPlan(device).inputPinIds.map(pinId => [pinId, "V"]));
+  }
   if (type === "nmos" || type === "pmos") return MOS_SMALL_SIGNAL;
   if (type === "npn" || type === "pnp") return BJT_SMALL_SIGNAL;
   if (type === "diode") return DIODE_SMALL_SIGNAL;
@@ -30,6 +41,7 @@ export function isRequiredSmallSignalParameter(name: string) {
 }
 
 export function smallSignalSetting(device: ComponentInstance, settings: AnalysisPortSelection["smallSignal"], name: string) {
+  if (device.type === "multiply") return multiplyBiasRaw(device, name, settings) ?? "";
   if (isBehavioralAmplifier(device.type)) {
     return settings?.[device.id]?.[name] ?? (device.values[amplifierValueKey(name)]?.trim() || "off");
   }
@@ -62,7 +74,8 @@ export function smallSignalTerms(
   diodeJunction = "@diode:" + component.instance.id
 ): SmallSignalTerm[] {
   const { instance, pins } = component;
-  const parameters = smallSignalParameters(instance.type);
+  if (instance.type === "multiply") return [];
+  const parameters = smallSignalParameters(instance);
   if (!parameters || isBehavioralAmplifier(instance.type)) return [];
   const terms: SmallSignalTerm[] = [];
   const add = (name: string, p: string, n: string, cp = p, cn = n) => {

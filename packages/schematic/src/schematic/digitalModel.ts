@@ -1,0 +1,101 @@
+import { resolveComponentDef } from "./catalog";
+import { componentClockForInstance, supportsOptionalClock } from "./clockModel";
+import { isLogicGateType } from "./logicGateModel";
+import { normalizeComparatorLevels } from "./symbols/amplifierSymbols";
+import { parseEngineeringValue } from "../shared/engineeringUnits";
+import type { ComponentInstance, ComponentType } from "./types";
+
+export const DIGITAL_TIMING_KEYS = ["td", "trise", "tfall"] as const;
+export type DigitalTimingKey = (typeof DIGITAL_TIMING_KEYS)[number];
+export const DEFAULT_DIGITAL_TIMING = "0";
+export const DIGITAL_TIMING_LABELS: Record<DigitalTimingKey, string> = {
+  td: "Propagation delay",
+  trise: "Rise time",
+  tfall: "Fall time"
+};
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export type DigitalKind = "logic" | "comparator" | "diffComparator" | "slicer";
+
+export function digitalKind(type: ComponentType): DigitalKind | null {
+  if (type === "inverter" || type === "digitalBuffer" || isLogicGateType(type)) return "logic";
+  if (type === "comparator") return "comparator";
+  if (type === "diffComparator") return "diffComparator";
+  if (type === "slicer") return "slicer";
+  return null;
+}
+
+export function isDigitalLogicType(type: ComponentType): boolean {
+  return type === "inverter" || type === "digitalBuffer" || isLogicGateType(type);
+}
+
+export function isDigitalTimingKey(key: string): key is DigitalTimingKey {
+  return (DIGITAL_TIMING_KEYS as readonly string[]).includes(key);
+}
+
+export function validDigitalTimingValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length > 128 || /[\r\n]/.test(value)) return false;
+  if (!trimmed) return true;
+  const parsed = parseEngineeringValue(trimmed, { baseUnit: "s" });
+  return (parsed !== null && Number.isFinite(parsed) && parsed >= 0) || IDENTIFIER.test(trimmed);
+}
+
+export function setDigitalTimingField(instance: ComponentInstance, key: DigitalTimingKey, value: string) {
+  if (!isDigitalLogicType(instance.type) || !isDigitalTimingKey(key)
+    || !validDigitalTimingValue(value)) return { kind: "noop", reason: "invalid-value" } as const;
+  const next = value.trim();
+  if (digitalTimingValue(instance, key) === next) return { kind: "noop", reason: "unchanged" } as const;
+  if (!next || next === DEFAULT_DIGITAL_TIMING) delete instance.values[key];
+  else instance.values[key] = next;
+  return { kind: "changed" } as const;
+}
+
+export function digitalTimingValue(instance: ComponentInstance, key: DigitalTimingKey): string {
+  return instance.values[key]?.trim() || DEFAULT_DIGITAL_TIMING;
+}
+
+export function digitalTimingValues(instance: ComponentInstance) {
+  return {
+    td: digitalTimingValue(instance, "td"),
+    trise: digitalTimingValue(instance, "trise"),
+    tfall: digitalTimingValue(instance, "tfall")
+  };
+}
+
+export function digitalInputPinIds(instance: ComponentInstance): string[] {
+  const def = resolveComponentDef(instance);
+  if (instance.type === "inverter" || instance.type === "digitalBuffer") {
+    return def.pins.some(pin => pin.id === "in") ? ["in"] : [];
+  }
+  if (isLogicGateType(instance.type)) {
+    return def.pins.filter(pin => pin.role === "in").map(pin => pin.id);
+  }
+  if (instance.type === "comparator" || instance.type === "diffComparator") return ["inp", "inn"];
+  if (instance.type === "slicer") return ["in"];
+  return [];
+}
+
+export function digitalOutputPinIds(instance: ComponentInstance): string[] {
+  return instance.type === "diffComparator" ? ["outp", "outn"] : ["out"];
+}
+
+export function digitalSupplyPinIds(instance: ComponentInstance) {
+  const def = resolveComponentDef(instance);
+  return {
+    vdd: def.pins.some(pin => pin.id === "vdd"),
+    gnd: def.pins.some(pin => pin.id === "gnd")
+  };
+}
+
+/** Clocked comparators and slicers keep the existing unsupported-device diagnostic. */
+export function digitalClockDiagnostic(instance: ComponentInstance): string | null {
+  if (!supportsOptionalClock(instance.type)) return null;
+  return componentClockForInstance(instance) === "none"
+    ? null
+    : `${instance.ref} (${instance.type}) is not supported by the structural netlist.`;
+}
+
+export function slicerLevelCount(instance: ComponentInstance): number {
+  return Math.max(1, normalizeComparatorLevels(instance.values.levels));
+}

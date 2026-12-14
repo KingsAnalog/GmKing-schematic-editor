@@ -83,6 +83,8 @@ import {
   filterKindForInstance,
   functionBlockTimeDomainForInstance
 } from "./functionBlockModel";
+import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
+import { DIGITAL_TIMING_KEYS, DIGITAL_TIMING_LABELS, digitalTimingValue, isDigitalLogicType } from "./digitalModel";
 import {
   transistorCircleVisible
 } from "./transistorCircleModel";
@@ -463,6 +465,24 @@ function buildComponentInput(
         : [{ key: DIFFERENTIATOR_HIGH_FREQUENCY_KEY, label: "High-frequency pole", unit: "Hz" }];
     input.sourceFields = fields.map(({ key, label, unit }) => ({
       key, label, unit, value: aggregateValues(components.map(component => functionBlockFieldValue(component, key)))
+    }));
+  }
+
+  if (components.every(component => component.type === "delay")) {
+    input.sourceFields = [{
+      key: DELAY_PADE_ORDER_KEY,
+      label: "Padé order",
+      options: [...DELAY_PADE_ORDER_OPTIONS],
+      value: aggregateValues(components.map(component => functionBlockFieldValue(component, DELAY_PADE_ORDER_KEY)))
+    }];
+  }
+
+  if (components.every(component => isDigitalLogicType(component.type))) {
+    input.sourceFields = DIGITAL_TIMING_KEYS.map(key => ({
+      key,
+      label: DIGITAL_TIMING_LABELS[key],
+      unit: "s",
+      value: aggregateValues(components.map(component => digitalTimingValue(component, key)))
     }));
   }
 

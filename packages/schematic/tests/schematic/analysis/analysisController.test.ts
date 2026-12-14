@@ -359,6 +359,24 @@ describe("SchematicAnalysisController", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1][1]).not.toHaveProperty("sweep");
   });
+
+  it("passes the exact-delay frequency and localizes invalid input before the worker", async () => {
+    const run = vi.fn<SchematicAnalysisClient["run"]>(async () => successResult("frequency"));
+    const { controller, fakeRoot, diagnostics } = createHarness({ client: { run } });
+    const frequency = fakeRoot.ownerDocument.createElement("input");
+    frequency.dataset.analysisFrequency = "";
+    frequency.value = "1M";
+    fakeRoot.appendChild(frequency);
+    controller.setSelection({ inputP: "IN", inputN: "0", outputP: "OUT", outputN: "0" });
+    await controller.compute("transfer");
+    expect(run).toHaveBeenLastCalledWith(expect.any(Number), expect.objectContaining({
+      frequencyHz: 1e6
+    }));
+    frequency.value = "0";
+    await controller.compute("transfer");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(diagnosticTexts(diagnostics)).toEqual(["Enter a positive frequency in Hz."]);
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });

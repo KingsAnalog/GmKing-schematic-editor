@@ -14,6 +14,8 @@ import { COMPONENT_CLOCK_OPTIONS, COMPONENT_CLOCK_VALUE_KEY, supportsOptionalClo
 import { DFF_VALUE_KEYS, DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
 import { DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY } from "./differentialOutputModel";
 import { FILTER_KIND_OPTIONS, FILTER_KIND_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS, FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, isFunctionBlockType } from "./functionBlockModel";
+import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
+import { DIGITAL_TIMING_KEYS, isDigitalLogicType, validDigitalTimingValue } from "./digitalModel";
 import {
   DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
   FILTER_F0_VALUE_KEY,
@@ -136,6 +138,13 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     valid: isNetlistModelText, expected: "a filter natural frequency on one line" },
   { key: FILTER_Q_VALUE_KEY, supports: only("filter"),
     valid: isNetlistModelText, expected: "a filter Q value on one line" },
+  enumeration(DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS, only("delay")),
+  ...DIGITAL_TIMING_KEYS.map(key => ({
+    key,
+    supports: (component: ComponentInstance) => isDigitalLogicType(component.type),
+    valid: validDigitalTimingValue,
+    expected: "a nonnegative time or parameter name on one line"
+  })),
   ...(Object.keys(DFF_VALUE_KEYS) as DffSettingProperty[]).map(property => enumeration(DFF_VALUE_KEYS[property], DFF_SETTING_OPTIONS[property].map(option => option.value), only("dff"))),
   enumeration(INDUCTOR_DOT_VALUE_KEY, ["none", "p", "n"], only("inductor")),
   enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),

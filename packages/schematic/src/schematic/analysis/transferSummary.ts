@@ -255,7 +255,7 @@ function findNumericRoots(terms: string[]): AnalysisPolynomial["numericRoots"] {
   if (!degree) return [];
   if (degree > MAX_NUMERIC_DEGREE || terms.some(term => nerdamer(term).variables().length)) return;
   try {
-    const values = terms.map(term => Number(nerdamer(term).evaluate().text()));
+    const values = terms.map(term => Number(nerdamer(term).evaluate().valueOf()));
     if (values.some(value => !Number.isFinite(value))) return;
     // Rescale s to balance the endpoint coefficients before solving, then check the residual.
     const scale = Math.exp((Math.log(Math.abs(values[0])) - Math.log(Math.abs(values[degree]))) / degree);

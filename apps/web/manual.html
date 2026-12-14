@@ -51,6 +51,7 @@
           <p><strong>Differential mode</strong> reports the output voltage difference for differential drive. <strong>Common mode</strong> reports the average output voltage for common drive. <strong>CMRR</strong> instead compares the output voltage difference for both drives as an exact ratio in decibels. Zero common-to-differential gain gives ideal infinite rejection, or an undefined ratio if both gains are zero. The editor matches unspecified transistor parameters on electrically corresponding branches and flags detected mismatches.</p>
           <p>Choose <strong>Loop</strong> and select an in-series current probe. The <strong>different_iprobe</strong> inserts both channels together and lets you select differential or common excitation. The loop test uses two independent small-signal excitations at the probe ports while retaining the surrounding circuit and turning off independent AC drives. Read the return ratio with the characteristic equation <code>1 + T = 0</code>.</p>
           <p>Expand <strong>Frequency sweep</strong> and enable it before computing <strong>T(s)</strong>. Set start and stop frequencies in Hz and optionally change the number of logarithmically spaced points. For each symbolic parameter in the result, enter its numeric value in SI units, one assignment per line such as <code>RL=10k</code> or <code>CL=1n</code>. The crossing table lists 0 dB crossings with phase margins and negative-real-axis crossings with gain margins. The panel reports missing parameters, and identifies ranges with zero or multiple crossings. A plotted Bode diagram is planned.</p>
+          <p>For an exact delay, leave <strong>Padé order</strong> off, enter a frequency in <strong>Frequency (Hz)</strong>, and compute <strong>H(s)</strong>. The result shows the magnitude and phase of H(j2πf). Padé approximations use the same frequency entry. A delay in a feedback or parallel network requires a Padé approximation.</p>
           <p>Symbolic analysis reserves <code>E</code>, <code>e</code>, <code>pi</code>, <code>i</code>, <code>Infinity</code> and <code>NaN</code>. Rename an affected component parameter, for example from <code>E</code> to <code>E1</code>.</p>
           <p>For analysis, a three-terminal MOSFET has its bulk tied to its source. For SPICE and Spectre output, the implicit bulk goes to ground for NMOS and VDD for PMOS. Four-terminal devices use the connected bulk in both cases.</p>
           <p>Sine voltage sources can export one or two tones. Each tone has its own frequency name, frequency, amplitude and phase. The Bit, Ramp and Noise modes export piecewise-linear waveforms to SPICE and Spectre. Set the bit sequence, period and repeat count for Bit. Set the RMS voltage, sample interval, duration and seed for Noise to make the waveform repeatable.</p>
@@ -62,6 +63,11 @@
           <p>The Integrator block's <strong>Leakage pole</strong> defaults to 0 Hz, leaving the ideal transfer function <code>K/s</code> with an origin pole. Set a finite leakage pole when you need a DC operating point or an AC analysis that depends on it; the finite leak provides a DC path. The ideal <code>leak=0</code> default remains unchanged.</p>
           <p>For transient simulation with an ideal integrator, set the state initial value and startup explicitly in the testbench. For example, when the exported sheet subcircuit is named <code>schematic</code>, the testbench instance is <code>XDUT</code>, and the internal instance is <code>XINT1</code>, the following verified ngspice testbench examples use <code>.ic v(xdut.xint1.x1)=0.5</code> and <code>.tran 10m 10m 0 1m UIC</code>. The internal state node name is shown only as a testbench example; it depends on the exported hierarchy and is not a stable user interface.</p>
           <p>An ideal integrator has no DC feedback path, so <code>.op</code> can report a singular matrix. A successful process exit code does not make the solver's fallback voltage a valid DC operating point. Use a finite leakage pole or provide the startup conditions required by your testbench.</p>
+        </section>
+        <section>
+          <h2>Logic gates and slicer</h2>
+          <p>Logic gate timing uses <strong>td</strong> as the 50% propagation delay and <strong>trise</strong>/<strong>tfall</strong> as the 10%–90% / 90%–10% edge times. The smallest causal 50% delay is 0.625×edge time; when td is shorter, the edge starts immediately and follows that lower bound. Pulses shorter than the output transition are compressed and can be suppressed before reaching 50%.</p>
+          <p>The Slicer's <strong>Levels</strong> value is the number of decision thresholds, not the number of output levels. Levels=N places N thresholds at VDD×(k+0.5)/N for k=0…N−1 and produces N+1 output levels at VDD×k/N for k=0…N. An input exactly equal to a threshold selects the higher level.</p>
         </section>
         <section>
           <h2>Save and reopen a schematic</h2>
@@ -123,6 +129,7 @@
           <p><strong>差模</strong>结果是差模激励下的输出电压差，<strong>共模</strong>结果是共模激励下的输出电压平均值。<strong>CMRR</strong> 使用两种激励各自的输出电压差，显示精确比值的分贝表达式。共模激励的差分输出为零时显示理想无限抑制，两种激励的差分输出都为零时显示未定义。编辑器会按电气对应关系匹配未指定的小信号参数，并提示发现的失配。</p>
           <p>选择<strong>环路</strong>并选中串联在环路中的电流探针。使用差分电流探针时可选择差模或共模。求解保留探针周围的电路并将独立信号源交流置零，采用 <code>1 + T = 0</code> 的回返比约定。</p>
           <p>展开<strong>频率扫描</strong>并勾选启用。输入起止频率，可调整对数采样点数。每行按 <code>NAME=value</code> 输入一个符号参数的 SI 数值，例如 <code>RL=10k</code> 或 <code>CL=1n</code>。计算 <strong>T(s)</strong> 后，交越表列出 0 dB 交越及相位裕度，也列出负实轴相位交越及增益裕度。缺少参数、范围内无交越或存在多次交越时会有提示。波特图绘制留待后续实现。</p>
+          <p>对精确延时，保持<strong>Padé 阶数</strong>为 off，在<strong>频率 (Hz)</strong> 中输入频率并计算 <strong>H(s)</strong>，结果会显示 H(j2πf) 的幅值和相位。Padé 近似使用相同的频率输入。延时处于反馈或并联网络时需选择 Padé 近似。</p>
           <p>符号分析保留 <code>E</code>、<code>e</code>、<code>pi</code>、<code>i</code>、<code>Infinity</code> 和 <code>NaN</code>。如器件参数名与之冲突，请改用其他名称，例如将 <code>E</code> 改为 <code>E1</code>。</p>
           <p>三端 MOS 在分析时体源相连。生成 SPICE 或 Spectre 网表时，三端 NMOS 的体接地，三端 PMOS 的体接 VDD。四端 MOS 在两种场景中均使用实际的体端连线。</p>
           <p>正弦电压源可导出单音或双音，两个音调的频率名称、频率、幅值和相位可独立设置。Bit、Ramp 和 Noise 以分段线性波形导出到 SPICE 和 Spectre。Bit 可设置比特序列、周期和重复次数。Noise 使用 RMS 电压、采样间隔、持续时间和随机种子生成可重现的波形。</p>
@@ -134,6 +141,11 @@
           <p>积分器的<strong>泄漏极点</strong>默认为 0 Hz，此时为理想积分器，传递函数为 <code>K/s</code>，在原点有一个极点。需要 DC 工作点，或需要依赖该工作点的 AC 分析时，可设置有限的泄漏极点，为积分器提供直流反馈路径；<code>leak=0</code> 的默认值保持不变。</p>
           <p>使用理想积分器做瞬态仿真时，应在测试台显式设定状态初值和启动方式。例如，导出的图页子电路名为 <code>schematic</code>、测试台实例为 <code>XDUT</code>、内部实例为 <code>XINT1</code> 时，以下是已验证的 ngspice 测试台示例：<code>.ic v(xdut.xint1.x1)=0.5</code> 和 <code>.tran 10m 10m 0 1m UIC</code>。内部状态节点名称仅作为测试台示例，取决于导出的层次，不属于稳定的用户接口。</p>
           <p>理想积分器没有直流反馈通路，<code>.op</code> 可能报奇异矩阵。即使进程退出码为 0，求解器回退得到的电压也不能视为有效的 DC 工作点；请根据所需分析改用有限泄漏极点，或在测试台提供启动条件。</p>
+        </section>
+        <section>
+          <h2>逻辑门与限幅器</h2>
+          <p>逻辑门时序中，<strong>td</strong> 为输入判决到输出 50% 的传播延时，<strong>trise</strong>/<strong>tfall</strong> 为输出 10%–90% / 90%–10% 的边沿时间。最小因果 50% 延时为 0.625×边沿时间；当 td 更短时，边沿立即开始并遵循该下限。短于输出过渡时间的脉冲会被压缩，若未达到 50% 则会被抑制。</p>
+          <p>限幅器的<strong>电平数</strong>表示判决阈值数量，而不是输出电平数量。Levels=N 在 VDD×(k+0.5)/N（k=0…N−1）处设置 N 个阈值，并产生 VDD×k/N（k=0…N）的 N+1 个输出电平。输入恰好等于阈值时进入较高一档。</p>
         </section>
         <section>
           <h2>保存与重新打开图纸</h2>

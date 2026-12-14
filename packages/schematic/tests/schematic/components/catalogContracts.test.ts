@@ -74,7 +74,7 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   diffIProbe: "differentialCurrentProbe",
   voltageProbe: "annotation",
   plus: "sum",
-  multiply: "annotation",
+  multiply: "multiply",
   adc: "annotation",
   dac: "annotation",
   vcvs: "vcvs",
@@ -115,7 +115,7 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   polygon: "blackBox",
   integrator: "functionBlock",
   differentiator: "functionBlock",
-  delay: "blackBox",
+  delay: "delay",
   filter: "functionBlock",
   annotation: "annotation",
   sheetPort: "annotation",
@@ -177,6 +177,7 @@ describe("schematic catalog contracts", () => {
       ota: { label: "Transconductance", unit: "S" },
       comparator: { label: "Levels" },
       slicer: { label: "Levels" },
+      multiply: { label: "Gain" },
       diffAmp: { label: "Gain" },
       diffOta: { label: "Transconductance", unit: "S" },
       diffComparator: { label: "Levels" },
@@ -213,7 +214,6 @@ describe("schematic catalog contracts", () => {
       "diffIProbe",
       "voltageProbe",
       "plus",
-      "multiply",
       "filter",
       "inverter",
       "digitalBuffer",
@@ -352,12 +352,12 @@ describe("schematic catalog contracts", () => {
       terminalClass: "fourTerminal",
       valuePrefix: "MUL",
       editablePinVisibility: true,
-      defaultValues: { "pinVisible:top": "false" },
+      defaultValues: { "pinVisible:top": "false", main: "1" },
       size: { width: 80, height: 80 },
       symbol: "multiply"
     });
     expect(multiply.editablePinMode).toBeUndefined();
-    expect(analysisModel("multiply")).toBe("annotation");
+    expect(analysisModel("multiply")).toBe("multiply");
     expect(multiply.pins).toEqual(plus.pins);
     expect(multiplySymbol(multiply.size.width, multiply.size.height)).toBe(
       operatorSymbol(multiply.size.width, multiply.size.height)

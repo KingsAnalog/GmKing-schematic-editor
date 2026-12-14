@@ -70,7 +70,7 @@ const TEMPLATE_REF_PREFIXES: Record<ComponentType, string> = {
 export function fixtureComponent(type: ComponentType, ref: string, x: number, y: number, rotation = 0): ComponentInstance {
   const def = getComponentDef(type);
   const values = { ...(def.defaultValues ?? {}) };
-  if (def.valueKey === "main") values.main = ref;
+  if (def.valueKey === "main" && def.defaultValues?.main === undefined) values.main = ref;
   return {
     id: ref,
     type,

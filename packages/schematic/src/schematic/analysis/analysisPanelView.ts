@@ -6,6 +6,7 @@ import { analysisChoices, type AnalysisChoiceField } from "./analysisChoices";
 import { resolveComponentAnalysisModel } from "./componentAnalysisRegistry";
 import { isRequiredSmallSignalParameter, smallSignalParameters, smallSignalParameterTex, smallSignalSetting } from "./smallSignalModel";
 import { parseLoopSweepOptions } from "./loopSweepOptions";
+import { parseAnalysisFrequency } from "./analysisFrequencyOptions";
 
 const COMPUTE_BUTTON_TEXT = "Compute H(s), ZIN(s), Zout(s)";
 const ANALYSIS_OUTPUT_SELECTOR = "[data-analysis-transfer], [data-analysis-zin], [data-analysis-zout], [data-analysis-summary], [data-analysis-transfer-label]";
@@ -77,6 +78,11 @@ export function readAnalysisLoopSweep(root: HTMLElement) {
     '[data-analysis-sweep-field="' + name + '"]'
   )?.value ?? "";
   return parseLoopSweepOptions(read("start"), read("stop"), read("points"), read("parameters"));
+}
+
+export function readAnalysisFrequency(root: HTMLElement): number | undefined {
+  const raw = root.querySelector<HTMLInputElement>("[data-analysis-frequency]")?.value ?? "";
+  return raw.trim() ? parseAnalysisFrequency(raw) : undefined;
 }
 
 function renderDifferentialInputs(
@@ -332,7 +338,7 @@ export function renderSmallSignalSettings(root: HTMLElement, schematic: Schemati
   const select = root.querySelector<HTMLSelectElement>("[data-analysis-model-device]");
   const panel = root.querySelector<HTMLElement>("[data-analysis-model-parameters]");
   if (!section || !select || !panel) return;
-  const devices = schematic.components.filter(device => !device.temporarilyDeleted && smallSignalParameters(device.type));
+  const devices = schematic.components.filter(device => !device.temporarilyDeleted && smallSignalParameters(device));
   section.hidden = devices.length === 0;
   const currentId = select.value;
   const document = select.ownerDocument;
@@ -343,7 +349,7 @@ export function renderSmallSignalSettings(root: HTMLElement, schematic: Schemati
     return;
   }
   select.value = selected.id;
-  panel.replaceChildren(...Object.entries(smallSignalParameters(selected.type)!).map(([name, unit]) => {
+  panel.replaceChildren(...Object.entries(smallSignalParameters(selected)!).map(([name, unit]) => {
     const row = document.createElement("label");
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
@@ -351,7 +357,7 @@ export function renderSmallSignalSettings(root: HTMLElement, schematic: Schemati
     toggle.setAttribute("aria-label", t("analysis.enableParameter", "Enable parameter") + " " + name);
     const setting = smallSignalSetting(selected, selection.smallSignal, name);
     toggle.checked = setting !== "off";
-    toggle.disabled = isRequiredSmallSignalParameter(name);
+    toggle.disabled = isRequiredSmallSignalParameter(name) || selected.type === "multiply";
     const value = document.createElement("input");
     value.type = "text";
     value.dataset.analysisParameterValue = name;
@@ -472,6 +478,7 @@ function appendTransferSummary(panel: HTMLElement, result: AnalysisResult): HTML
     line.textContent = note;
     panel.append(line);
   }
+  if (result.frequencyResponse) appendFrequencyResponse(panel, result.frequencyResponse);
   const summary = result.transferSummary;
   if (!summary) {
     panel.append(t("analysis.summaryUnavailable", "The expression could not be expressed as a polynomial within the calculation budget."));
@@ -520,4 +527,22 @@ function appendTransferSummary(panel: HTMLElement, result: AnalysisResult): HTML
     panel.append(details);
   }
   return Array.from(panel.querySelectorAll("output"));
+}
+
+function appendFrequencyResponse(panel: HTMLElement, response: NonNullable<AnalysisResult["frequencyResponse"]>) {
+  const document = panel.ownerDocument;
+  const group = document.createElement("section");
+  group.dataset.analysisFrequencyResponse = "";
+  const heading = document.createElement("h4");
+  heading.textContent = t("analysis.frequencyResponse", "Frequency response");
+  const line = document.createElement("p");
+  const number = (value: number) => {
+    const rounded = Number(value.toPrecision(6));
+    return String(Object.is(rounded, -0) ? 0 : rounded);
+  };
+  line.textContent = `${t("analysis.frequency", "Frequency (Hz)")}: ${number(response.frequencyHz)} Hz · `
+    + `${t("analysis.magnitude", "Magnitude")}: ${number(response.magnitude)} · `
+    + `${t("analysis.phase", "Phase")}: ${number(response.phaseDeg)}°`;
+  group.append(heading, line);
+  panel.append(group);
 }

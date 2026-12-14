@@ -10,7 +10,8 @@ self.addEventListener("message", (event: MessageEvent<SchematicAnalysisWorkerReq
       ? analyzeClosedLoop(document, request.closedLoop)
       : "probeLoop" in request ? analyzeProbeLoop(document, request.probeLoop)
       : "differential" in request ? analyzeDifferential(document, request.differential)
-      : analyzeSchematic(document, request.selection, request.quantity);
+      : analyzeSchematic(document, request.selection, request.quantity,
+        "selection" in request ? request.frequencyHz : undefined);
     if ("sweep" in request && request.sweep && result.ok) {
       try {
         if (!result.transferSummary) throw new Error("A loop sweep requires a rational transfer polynomial.");

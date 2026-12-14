@@ -4,7 +4,7 @@ import type { LoopSweepOptions } from "./loopSweepOptions";
 const SYMBOLIC_ANALYSIS_WORKER_FAILED_MESSAGE = "Symbolic analysis worker failed.";
 
 export type SchematicAnalysisWorkerPayload = { document: SchematicDocument } & (
-  { selection: AnalysisPortSelection; quantity?: AnalysisQuantity }
+  { selection: AnalysisPortSelection; quantity?: AnalysisQuantity; frequencyHz?: number }
   | { differential: AnalysisPortSelection }
   | { closedLoop: ClosedLoopSelection; sweep?: LoopSweepOptions }
   | { probeLoop: ProbeLoopSelection; sweep?: LoopSweepOptions }

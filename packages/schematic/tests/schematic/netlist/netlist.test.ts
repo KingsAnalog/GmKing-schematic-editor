@@ -369,8 +369,8 @@ describe("structural netlist", () => {
   });
 
   it("reports unsupported devices and defaults missing MOS parameters", () => {
-    const inverter = fixtureComponent("inverter", "X1", 600, 100);
-    const unsupported = buildStructuralNetlist(fixtureDocument({ components: [inverter], wires: [] }));
+    const flipFlop = fixtureComponent("dff", "X1", 600, 100);
+    const unsupported = buildStructuralNetlist(fixtureDocument({ components: [flipFlop], wires: [] }));
     expect(unsupported.diagnostics).toContainEqual(expect.objectContaining({
       code: "UNSUPPORTED_DEVICE",
       severity: "error",

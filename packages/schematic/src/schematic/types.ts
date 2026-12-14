@@ -409,6 +409,12 @@ export interface LoopSweep {
   diagnostics: string[];
 }
 
+export interface AnalysisFrequencyResponse {
+  frequencyHz: number;
+  magnitude: number;
+  phaseDeg: number;
+}
+
 export interface AnalysisResult {
   ok: boolean;
   diagnostics: string[];
@@ -431,4 +437,5 @@ export interface AnalysisResult {
     | { status: "unavailable"; diagnostic: string };
   loopMode?: "single" | ProbeLoopSelection["excitation"];
   loopSweep?: LoopSweep;
+  frequencyResponse?: AnalysisFrequencyResponse;
 }

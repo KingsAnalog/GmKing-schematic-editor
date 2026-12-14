@@ -4,6 +4,7 @@ import { isNonlinearAnalogBuffer, nonlinearAnalogBufferDiagnostic, singleInputAm
 import { fixedSwitchPlan } from "../fixedSwitchModel";
 import { switchFixedState, switchNetlistParameters } from "../switchModel";
 import { sumPlan } from "../sumModel";
+import { multiplyGainRaw, multiplyPlan } from "../multiplyModel";
 import {
   continuousFunctionBlockDiagnostic,
   DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
@@ -14,7 +15,18 @@ import {
   isContinuousFunctionBlockType,
   type ContinuousFunctionBlockValues
 } from "../continuousFunctionBlockModel";
-import { filterKindForInstance } from "../functionBlockModel";
+import { filterKindForInstance, functionBlockTimeDomainForInstance } from "../functionBlockModel";
+import { delayDiagnostic, delayTimeValue } from "../delayModel";
+import {
+  digitalClockDiagnostic,
+  digitalInputPinIds,
+  digitalKind,
+  digitalOutputPinIds,
+  digitalSupplyPinIds,
+  digitalTimingValue,
+  isDigitalLogicType,
+  slicerLevelCount
+} from "../digitalModel";
 import { bitWaveform, noiseWaveform, rampWaveform, type VoltageWaveformPoint } from "../voltageWaveformModel";
 import { buildWindingPlan, type WindingSegment } from "../windingModel";
 import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
@@ -68,8 +80,10 @@ const SUPPORTED_TYPES = new Set<ComponentType>([
   ...MOS_TYPES,
   ...BJT_TYPES,
   "diode", "admittance", "impedance", "switch", "spntSwitch", "transmissionGate", "iprobe", "diffIProbe",
-  "opAmp", "ota", "diffAmp", "diffOta", "analogBuffer", "amp", "gm", "plus",
-  "integrator", "differentiator", "filter",
+  "opAmp", "ota", "diffAmp", "diffOta", "analogBuffer", "amp", "gm", "plus", "multiply",
+  "integrator", "differentiator", "filter", "delay",
+  "inverter", "digitalBuffer", "and", "nand", "or", "nor", "xor", "xnor",
+  "comparator", "diffComparator", "slicer",
   ...CONTROLLED_SOURCE_TYPES
 ]);
 
@@ -104,6 +118,7 @@ const PASSIVE_MASTER: Record<"resistor" | "capacitor" | "inductor", string> = {
 };
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const cleanNumber = (value: number) => String(Number(value.toPrecision(12)));
 
 export function buildStructuralNetlist(
   document: SchematicDocument,
@@ -586,6 +601,31 @@ export function buildStructuralNetlist(
       continue;
     }
 
+    if (instance.type === "multiply") {
+      const plan = multiplyPlan(instance);
+      for (const issue of plan.errors) {
+        report("MULTIPLY_CONFIGURATION", "error", issue.message, instance.id, issue.pinId);
+      }
+      if (plan.errors.length > 0 || !plan.outputPinId) continue;
+      const rawGain = multiplyGainRaw(instance);
+      let gain: string;
+      const numeric = amplifierNumber(rawGain, "");
+      if (numeric !== null && Number.isFinite(numeric)) gain = cleanNumber(numeric);
+      else if (IDENTIFIER.test(rawGain)) gain = addParameter(rawGain, "1", instance.id);
+      else {
+        report("MULTIPLY_CONFIGURATION", "error",
+          `${instance.ref}: invalid multiplier gain "${rawGain}"; use a number or parameter name.`, instance.id);
+        continue;
+      }
+      const ref = uniqueRef(instance.ref.toUpperCase().startsWith("B") ? instance.ref : "B" + instance.ref);
+      instances.push({
+        componentId: instance.id, ref, master: "multiply", type: instance.type, kind: "multiply",
+        nodes: [pinNet(plan.outputPinId), ...plan.inputPinIds.map(pinNet)],
+        params: { gain }
+      });
+      continue;
+    }
+
     if (isContinuousFunctionBlockType(instance.type)) {
       const diagnostic = continuousFunctionBlockDiagnostic(instance);
       if (diagnostic) {
@@ -637,6 +677,109 @@ export function buildStructuralNetlist(
         componentId: instance.id, ref, master, type, kind: "functionBlock",
         nodes: [pinNet("in"), pinNet("out")], params
       });
+      continue;
+    }
+
+    if (instance.type === "delay") {
+      if (functionBlockTimeDomainForInstance(instance) !== "continuous") {
+        report("UNSUPPORTED_FUNCTION_BLOCK", "error", delayDiagnostic(instance) ?? `${instance.ref}: discrete-time delay is not supported.`, instance.id);
+        continue;
+      }
+      const diagnostic = delayDiagnostic(instance);
+      if (diagnostic) {
+        report("DELAY_CONFIGURATION", "error", diagnostic, instance.id);
+        continue;
+      }
+      const raw = delayTimeValue(instance);
+      let delay: string;
+      const numeric = amplifierNumber(raw, "s");
+      if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) delay = cleanNumber(numeric);
+      else if (IDENTIFIER.test(raw)) delay = addParameter(raw, "1n", instance.id);
+      else {
+        report("DELAY_CONFIGURATION", "error",
+          `${instance.ref}: invalid delay "${raw}"; use a nonnegative time or a parameter name.`, instance.id);
+        continue;
+      }
+      const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      instances.push({
+        componentId: instance.id, ref, master: "gmking_delay", type: instance.type, kind: "functionBlock",
+        nodes: [pinNet("in"), pinNet("out")], params: { delay }
+      });
+      continue;
+    }
+
+    const digital = digitalKind(instance.type);
+    if (digital) {
+      const clockDiagnostic = digitalClockDiagnostic(instance);
+      if (clockDiagnostic) {
+        report("UNSUPPORTED_DEVICE", "error", clockDiagnostic, instance.id);
+        continue;
+      }
+      const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      if (digital === "logic") {
+        const readTime = (key: "td" | "trise" | "tfall") => {
+          const raw = digitalTimingValue(instance, key);
+          const numeric = parseEngineeringValue(raw, { baseUnit: "s" });
+          if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) return cleanNumber(numeric);
+          if (IDENTIFIER.test(raw)) return addParameter(raw, "0", instance.id);
+          report("DIGITAL_CONFIGURATION", "error",
+            `${instance.ref}.${key}: invalid time "${raw}"; use a nonnegative time or a symbol.`, instance.id);
+          return null;
+        };
+        const td = readTime("td");
+        const trise = readTime("trise");
+        const tfall = readTime("tfall");
+        if (td === null || trise === null || tfall === null) continue;
+        const inputNets = digitalInputPinIds(instance).map(pinNet);
+        const outputNets = digitalOutputPinIds(instance).map(pinNet);
+        const supplies = digitalSupplyPinIds(instance);
+        const vdd = supplies.vdd ? pinNet("vdd") : "VDD";
+        const gnd = supplies.gnd ? pinNet("gnd") : "0";
+        const ideal = parseEngineeringValue(trise, { baseUnit: "s" }) === 0
+          && parseEngineeringValue(tfall, { baseUnit: "s" }) === 0;
+        const zeroDelay = ideal && parseEngineeringValue(td, { baseUnit: "s" }) === 0;
+        const tdValue = parseEngineeringValue(td, { baseUnit: "s" });
+        const triseValue = parseEngineeringValue(trise, { baseUnit: "s" });
+        const tfallValue = parseEngineeringValue(tfall, { baseUnit: "s" });
+        let timingSuffix: string;
+        if (ideal) timingSuffix = zeroDelay ? "_ideal0" : "_ideal";
+        else if (tdValue !== null && triseValue !== null && tfallValue !== null) {
+          const preRise = Math.max(0, tdValue - 0.625 * triseValue);
+          const preFall = Math.max(0, tdValue - 0.625 * tfallValue);
+          const common = Math.min(preRise, preFall);
+          const delta = Math.abs(preRise - preFall);
+          if (delta <= 1e-18) timingSuffix = common <= 1e-18 ? "_direct" : "_delay";
+          else if (preFall > preRise) {
+            timingSuffix = common <= 1e-18 ? "_stretch_high" : "_stretch_high_delay";
+          } else timingSuffix = common <= 1e-18 ? "_stretch_low" : "_stretch_low_delay";
+        } else timingSuffix = "_parametric";
+        const master = `gmking_logic_${instance.type.toLowerCase()}_${inputNets.length}${timingSuffix}`;
+        const nodes = [...outputNets, ...inputNets, vdd, gnd];
+        if (isDigitalLogicType(instance.type)) {
+          instances.push({
+            componentId: instance.id, ref, master, type: instance.type, kind: "digital",
+            nodes, params: { td, trise, tfall }
+          });
+        }
+        continue;
+      }
+      if (digital === "comparator") {
+        instances.push({
+          componentId: instance.id, ref, master: "gmking_comparator", type: instance.type, kind: "digital",
+          nodes: [pinNet("out"), pinNet("inp"), pinNet("inn"), "VDD"], params: {}
+        });
+      } else if (digital === "diffComparator") {
+        instances.push({
+          componentId: instance.id, ref, master: "gmking_diffcomparator", type: instance.type, kind: "digital",
+          nodes: [pinNet("outp"), pinNet("outn"), pinNet("inp"), pinNet("inn"), "VDD"], params: {}
+        });
+      } else {
+        const levels = slicerLevelCount(instance);
+        instances.push({
+          componentId: instance.id, ref, master: `gmking_slicer_${levels}`, type: instance.type, kind: "digital",
+          nodes: [pinNet("out"), pinNet("in"), "VDD"], params: {}
+        });
+      }
       continue;
     }
 

@@ -307,11 +307,15 @@ export function localizeAnalysisDiagnostic(text: string): string {
       "Some frequencies have zero or undefined loop magnitude.": "部分频率的环路幅值为零或未定义。",
       "No 0 dB crossing found in the sweep range.": "扫频范围内未找到 0 dB 交越。",
       "No negative-real-axis phase crossing found in the sweep range.": "扫频范围内未找到负实轴相位交越。",
-      "Multiple loop crossings found.": "在扫频范围内找到了多次环路交越。"
+      "Multiple loop crossings found.": "在扫频范围内找到了多次环路交越。",
+      "Enter a positive frequency in Hz.": "请输入大于零的频率（Hz）。",
+      "The transfer function has zero magnitude at this frequency.": "该频率下传递函数的幅值为零。",
+      "The transfer function has a non-finite value at this frequency.": "该频率下传递函数的数值不是有限值。",
+      "The transfer function is undefined at this frequency.": "该频率下传递函数未定义。"
     };
     if (Object.hasOwn(modeMessages, text)) return modeMessages[text];
     const sweepParameter = /^Supply numeric values for (.+)\.$/.exec(text);
-    if (sweepParameter) return "请为以下扫频参数填写数值：" + sweepParameter[1] + "。";
+    if (sweepParameter) return "请为以下参数填写数值：" + sweepParameter[1] + "。";
     const invalidAssignment = /^Invalid loop sweep parameter: (.+)\. Use NAME=value in SI units\.$/.exec(text);
     if (invalidAssignment) return "无效的扫频参数：" + invalidAssignment[1] + "。请输入 NAME=value，数值使用 SI 单位。";
     const duplicateAssignment = /^Duplicate loop sweep parameter: (.+)\.$/.exec(text);

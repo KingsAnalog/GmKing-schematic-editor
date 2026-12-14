@@ -54,7 +54,7 @@ export function applyPlacementCommitToDocument(document: SchematicDocument, comm
 export function buildPlacedComponent(type: ComponentType, point: Point, options: BuildPlacedComponentOptions): ComponentInstance {
   const def = getComponentDef(type);
   const values = { ...(def.defaultValues ?? {}) };
-  if (def.valueKey === "main") values.main = options.ref;
+  if (def.valueKey === "main" && def.defaultValues?.main === undefined) values.main = options.ref;
   return {
     id: options.id,
     type,

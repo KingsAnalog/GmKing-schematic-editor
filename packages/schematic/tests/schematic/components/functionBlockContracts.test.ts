@@ -70,7 +70,7 @@ describe("function block catalog and data contracts", () => {
         defaultVariantId: DEFAULT_FUNCTION_BLOCK_VIEW[type],
         symbol: "function-block"
       });
-      expect(resolveComponentAnalysisModel(instance), type).toBe(type === "delay" ? "blackBox" : "functionBlock");
+      expect(resolveComponentAnalysisModel(instance), type).toBe(type === "delay" ? "delay" : "functionBlock");
       const hasGain = type === "integrator" || type === "differentiator";
       expect(def.valueKey, type).toBe(hasGain ? "gain" : type === "delay" ? "delay" : undefined);
       expect(def.valueLabel, type).toBe(hasGain ? "Gain" : type === "delay" ? "Value" : undefined);
@@ -141,7 +141,7 @@ describe("function block catalog and data contracts", () => {
     });
   });
 
-  it("keeps the delay block as a black box while continuous function blocks have models", () => {
+  it("keeps black-box diagnostics only for unsupported analysis models", () => {
     FUNCTION_BLOCK_TYPES.forEach((type) => {
       const ref = `${EXPECTED_PREFIX[type]}1`;
       const component = fixtureComponent(type, ref, 0, 0);
@@ -151,9 +151,8 @@ describe("function block catalog and data contracts", () => {
       );
       expect(result.ok, type).toBe(false);
       if (type === "delay") {
-        expect(result.diagnostics, type).toContain(
-          `${ref} is a black box without a symbolic analysis model.`
-        );
+        expect(result.diagnostics.join(" "), type).toContain("invalid delay");
+        expect(result.diagnostics.join(" "), type).not.toContain("is a black box");
       } else {
         expect(result.diagnostics.join(" "), type).not.toContain("is a black box");
       }

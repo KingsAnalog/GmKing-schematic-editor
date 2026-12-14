@@ -28,6 +28,8 @@ export type AnalysisModel =
   | "fixedSwitch"
   | "singleInputAmplifier"
   | "sum"
+  | "multiply"
+  | "delay"
   | "functionBlock"
   | "blackBox"
   | "annotation";
@@ -53,7 +55,7 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   diffIProbe: { model: "differentialCurrentProbe" },
   voltageProbe: { model: "annotation" },
   plus: { model: "sum" },
-  multiply: { model: "annotation" },
+  multiply: { model: "multiply" },
   adc: { model: "annotation" },
   dac: { model: "annotation" },
   vcvs: { model: "vcvs" },
@@ -94,7 +96,7 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   polygon: { model: "blackBox" },
   integrator: { model: "functionBlock" },
   differentiator: { model: "functionBlock" },
-  delay: { model: "blackBox" },
+  delay: { model: "delay" },
   filter: { model: "functionBlock" },
   annotation: { model: "annotation" },
   sheetPort: { model: "annotation" },
