@@ -1,6 +1,6 @@
-import { isBehavioralAmplifier, validAmplifierField } from "./amplifierModel";
+import { isBehavioralAmplifier, isSingleInputAmplifier, validAmplifierField } from "./amplifierModel";
 import { COMPLEX_PASSIVE_VALUE_KEYS, isComplexPassive } from "./complexPassiveModel";
-import { SWITCH_CONTROL_POSITION_KEY, SWITCH_PARAMETERS } from "./switchModel";
+import { SWITCH_CONTROL_POSITION_KEY, SWITCH_FIXED_STATE_VALUE_KEY, SWITCH_PARAMETERS } from "./switchModel";
 import { CONTROL_PROBE_KEY, isControlledSource } from "./controlledSourceModel";
 import { SHORT_PIN_VALUE_KEY, supportsShortPins } from "./shortPinModel";
 import { resolveComponentDef, resolveComponentPinOptions } from "./catalog";
@@ -14,6 +14,12 @@ import { COMPONENT_CLOCK_OPTIONS, COMPONENT_CLOCK_VALUE_KEY, supportsOptionalClo
 import { DFF_VALUE_KEYS, DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
 import { DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY } from "./differentialOutputModel";
 import { FILTER_KIND_OPTIONS, FILTER_KIND_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS, FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, isFunctionBlockType } from "./functionBlockModel";
+import {
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY
+} from "./continuousFunctionBlockModel";
 import { INDUCTOR_DOT_VALUE_KEY, INDUCTOR_TAP_VALUE_KEY, INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS, INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS } from "./inductorModel";
 import { RECTANGLE_WIDTH_VALUE_KEY, RECTANGLE_HEIGHT_VALUE_KEY, RECTANGLE_FREE_SHAPE_MIN_SIZE_GRID, RECTANGLE_MAX_SIZE_GRID } from "./rectangleComponentModel";
 import { SPNT_POSITION_VALUE_KEY, validSpntPosition } from "./spntSwitchModel";
@@ -120,13 +126,25 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   enumeration(COMPONENT_CLOCK_VALUE_KEY, COMPONENT_CLOCK_OPTIONS.map(option => option.id), component => supportsOptionalClock(component.type)),
   enumeration(FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS.map(option => option.value), component => isFunctionBlockType(component.type)),
   enumeration(FILTER_KIND_VALUE_KEY, FILTER_KIND_OPTIONS.map(option => option.value), only("filter")),
+  { key: "gain", supports: component => isFunctionBlockType(component.type),
+    valid: isNetlistModelText, expected: "a function-block gain expression on one line" },
+  { key: FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, supports: only("integrator"),
+    valid: isNetlistModelText, expected: "an integrator leakage-pole frequency on one line" },
+  { key: DIFFERENTIATOR_HIGH_FREQUENCY_KEY, supports: only("differentiator"),
+    valid: isNetlistModelText, expected: "a differentiator high-frequency pole on one line" },
+  { key: FILTER_F0_VALUE_KEY, supports: only("filter"),
+    valid: isNetlistModelText, expected: "a filter natural frequency on one line" },
+  { key: FILTER_Q_VALUE_KEY, supports: only("filter"),
+    valid: isNetlistModelText, expected: "a filter Q value on one line" },
   ...(Object.keys(DFF_VALUE_KEYS) as DffSettingProperty[]).map(property => enumeration(DFF_VALUE_KEYS[property], DFF_SETTING_OPTIONS[property].map(option => option.value), only("dff"))),
   enumeration(INDUCTOR_DOT_VALUE_KEY, ["none", "p", "n"], only("inductor")),
   enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),
   { key: SWITCH_CONTROL_POSITION_KEY, supports: only("switch"), valid: value => value === "top" || value === "bottom", expected: "top or bottom" },
   ...SWITCH_PARAMETERS.map(({ key }) => ({
-    key, supports: only("switch"), valid: isNetlistModelText, expected: "a switch parameter on one line"
+    key, supports: (component: ComponentInstance) => component.type === "switch" || component.type === "spntSwitch" || component.type === "transmissionGate",
+    valid: isNetlistModelText, expected: "a switch parameter on one line"
   })),
+  enumeration(SWITCH_FIXED_STATE_VALUE_KEY, ["auto", "on", "off"], only("transmissionGate")),
   enumeration(INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS.map(option => option.value), only("inductor")),
   enumeration(INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS.map(option => option.id), only("inductor")),
   { key: POLYLINE_POINTS_VALUE_KEY, supports: only("polyline"), valid: value => parsePolylinePoints(value) !== null,
@@ -192,7 +210,7 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     expected: "a number from 0 to 1"
   },
   { key: SPNT_POSITION_VALUE_KEY, supports: only("spntSwitch"), valid: (value, component) => validSpntPosition(component, value), expected: "a switch position from 0 (open) to the number of throws" },
-  { key: "amp:", prefix: true, supports: component => isBehavioralAmplifier(component.type),
+  { key: "amp:", prefix: true, supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
     valid: (value, component, key) => value.length <= 128 && validAmplifierField(component, key), expected: "a valid amplifier setting" },
   { key: "vsource:", prefix: true, supports: only("voltageSource"), valid: (value, _component, key) => validVoltageSourceFieldValue(key, value), expected: "a valid voltage source setting" },
   {

@@ -2,6 +2,8 @@ import type { ComponentType, ComponentVariantId, GainPolarity, OperatorPinMode }
 import type { ComponentClock } from "./clockModel";
 import type { DffSettingProperty, DffSettings } from "./dffModel";
 import type { FilterKind, FunctionBlockTimeDomain } from "./functionBlockModel";
+import { isFunctionBlockFieldKey } from "./continuousFunctionBlockModel";
+import { SWITCH_FIXED_STATE_VALUE_KEY } from "./switchModel";
 import type { MosViewSettings } from "./mosViewModel";
 import type { WireDecorationPatch } from "./wire/wireDecoration";
 import { executeSchematicPropertyBatchCommand, type SchematicPropertyBatchCommand, type SchematicPropertyBatchCommandResult, type SchematicPropertyBatchSelection } from "./propertyBatchCommands";
@@ -235,10 +237,10 @@ export class SchematicPropertyInteractionController {
       onComponentValueVisibilityChange: (visible) => this.setSelectedComponentValueVisibility(visible),
       onComponentGainPolarityChange: (polarity) => this.setSelectedComponentGainPolarity(polarity),
       onComponentDifferentialOutputsChange: (same) => this.setSelectedComponentDifferentialOutputs(same),
-      onVoltageSourceFieldChange: (key, value) => this.run({ kind: key.startsWith("amp:") ? "amplifier-field" : "voltage-source-field", key, value }),
+      onVoltageSourceFieldChange: (key, value) => this.run(sourceFieldCommand(key, value)),
       onVoltageSourceFieldEditStart: key => this.begin(`source-field:${key}`),
       onVoltageSourceFieldCommit: (key, value) => this.commit(
-        `source-field:${key}`, { kind: key.startsWith("amp:") ? "amplifier-field" : "voltage-source-field", key, value }
+        `source-field:${key}`, sourceFieldCommand(key, value)
       ),
       onVoltageSourceFieldCancel: key => this.cancel(`source-field:${key}`),
       onComponentValueChange: (value) => this.setSelectedComponentValue(value),
@@ -331,6 +333,14 @@ export class SchematicPropertyInteractionController {
       onNetLabelCancel: () => this.cancel("net-label")
     };
   }
+}
+
+function sourceFieldCommand(key: string, value: string): SchematicPropertyBatchCommand {
+  if (key.startsWith("amp:")) return { kind: "amplifier-field", key, value };
+  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key)) {
+    return { kind: "component-field", key, value };
+  }
+  return { kind: "voltage-source-field", key, value };
 }
 
 function libraryShapeStyleEditKind(property: LibraryShapeStyleProperty) {

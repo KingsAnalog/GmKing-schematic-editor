@@ -1,5 +1,6 @@
 import { setAmplifierField } from "./amplifierModel";
-import { setSwitchControlPosition, type SwitchControlPosition } from "./switchModel";
+import { setSwitchControlPosition, setSwitchFixedState, SWITCH_FIXED_STATE_VALUE_KEY, type SwitchControlPosition } from "./switchModel";
+import { isFunctionBlockFieldKey, setFunctionBlockField } from "./continuousFunctionBlockModel";
 import { acceptsControlProbe, CONTROL_PROBE_KEY, isControlProbe, probeReference } from "./controlledSourceModel";
 import { setShortPins, shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { setComponentScale, supportsComponentScale, type ComponentScale } from "./componentScaleModel";
@@ -143,6 +144,7 @@ export type SchematicPropertyBatchCommand =
   | { kind: "component-color"; color: string | null }
   | { kind: "component-value"; value: string }
   | { kind: "amplifier-field"; key: string; value: string }
+  | { kind: "component-field"; key: string; value: string }
   | { kind: "voltage-source-field"; key: string; value: string }
   | { kind: "component-time-domain"; timeDomain: FunctionBlockTimeDomain }
   | { kind: "component-filter-kind"; filterKind: FilterKind }
@@ -434,6 +436,9 @@ function preflightCommand(
       );
     case "amplifier-field":
       return preflightComponentMutation(targets, component => setAmplifierField(cloneComponent(component), command.key, command.value));
+    case "component-field":
+      if (typeof command.key !== "string" || typeof command.value !== "string") return invalidValue();
+      return preflightComponentMutation(targets, component => setComponentField(cloneComponent(component), command.key, command.value));
     case "voltage-source-field":
       return preflightComponentMutation(targets, component =>
         setVoltageSourceField(cloneComponent(component), command.key, command.value)
@@ -760,6 +765,9 @@ function applyCommand(
       break;
     case "amplifier-field":
       applyComponents(targets, changed, component => setAmplifierField(component, command.key, command.value));
+      break;
+    case "component-field":
+      applyComponents(targets, changed, component => setComponentField(component, command.key, command.value));
       break;
     case "voltage-source-field":
       applyComponents(targets, changed, component => setVoltageSourceField(component, command.key, command.value));
@@ -1807,6 +1815,15 @@ function rejectedResult(
   };
 }
 
+function setComponentField(component: ComponentInstance, key: string, value: string): { kind?: string; reason?: string } {
+  if (key === SWITCH_FIXED_STATE_VALUE_KEY) {
+    if (value !== "auto" && value !== "on" && value !== "off") return { kind: "noop", reason: "invalid-value" };
+    return setSwitchFixedState(component, value);
+  }
+  if (isFunctionBlockFieldKey(key)) return setFunctionBlockField(component, key, value);
+  return { kind: "noop", reason: "invalid-value" };
+}
+
 function successStatus(command: SchematicPropertyBatchCommand, count: number) {
   switch (command.kind) {
     case "triangle-pins": return "Triangle pins updated.";
@@ -1822,6 +1839,8 @@ function successStatus(command: SchematicPropertyBatchCommand, count: number) {
       return `Ink color updated for ${count} object${count === 1 ? "" : "s"}.`;
     case "amplifier-field":
       return "Amplifier setting updated.";
+    case "component-field":
+      return "Component setting updated.";
     case "voltage-source-field":
       return "Voltage source setting updated.";
     case "component-value":

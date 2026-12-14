@@ -26,7 +26,7 @@ export interface NetlistInstance {
   ref: string;
   master: string;
   type: ComponentType;
-  kind: "primitive" | "mos" | "source" | "probe" | "bjt" | "diode" | "controlled" | "modeledPassive" | "complexPassive" | "mutual" | "switch" | "amplifier" | "subckt";
+  kind: "primitive" | "mos" | "source" | "probe" | "bjt" | "diode" | "controlled" | "modeledPassive" | "complexPassive" | "mutual" | "switch" | "amplifier" | "functionBlock" | "subckt";
   nodes: string[];
   params: Record<string, string>;
   controlRefs?: readonly string[];

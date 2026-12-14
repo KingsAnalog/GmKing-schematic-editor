@@ -6,6 +6,17 @@ export type BehavioralAmplifier = typeof AMPLIFIERS[number];
 export function isBehavioralAmplifier(type: ComponentType): type is BehavioralAmplifier {
   return (AMPLIFIERS as readonly string[]).includes(type);
 }
+const SINGLE_INPUT_AMPLIFIERS = ["analogBuffer", "amp", "gm"] as const;
+export type SingleInputAmplifierType = typeof SINGLE_INPUT_AMPLIFIERS[number];
+export function isSingleInputAmplifier(type: ComponentType): type is SingleInputAmplifierType {
+  return (SINGLE_INPUT_AMPLIFIERS as readonly string[]).includes(type);
+}
+export function singleInputAmplifierCircuitType(type: SingleInputAmplifierType): BehavioralAmplifier {
+  return type === "gm" ? "ota" : "opAmp";
+}
+export function singleInputAmplifierFields(type: SingleInputAmplifierType) {
+  return amplifierFields(singleInputAmplifierCircuitType(type), false);
+}
 export const isCurrentAmplifier = (type: BehavioralAmplifier) => type === "ota" || type === "diffOta";
 export const isDifferentialAmplifier = (type: BehavioralAmplifier) => type === "diffAmp" || type === "diffOta";
 export const amplifierValueKey = (field: string) => "amp:" + field;
@@ -44,8 +55,12 @@ export function amplifierFields(type: BehavioralAmplifier, transient = false) {
 }
 
 export function validAmplifierField(instance: ComponentInstance, key: string) {
-  return isBehavioralAmplifier(instance.type)
-    && amplifierFields(instance.type, true).some(({ field }) => amplifierValueKey(field) === key);
+  const fields = isBehavioralAmplifier(instance.type)
+    ? amplifierFields(instance.type, true)
+    : isSingleInputAmplifier(instance.type)
+      ? singleInputAmplifierFields(instance.type)
+      : [];
+  return fields.some(({ field }) => amplifierValueKey(field) === key);
 }
 
 export function setAmplifierField(instance: ComponentInstance, key: string, value: string) {

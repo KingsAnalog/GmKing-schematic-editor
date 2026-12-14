@@ -25,6 +25,10 @@ export type AnalysisModel =
   | "mosfet"
   | "bjt"
   | "diode"
+  | "fixedSwitch"
+  | "singleInputAmplifier"
+  | "sum"
+  | "functionBlock"
   | "blackBox"
   | "annotation";
 
@@ -48,7 +52,7 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   iprobe: { model: "currentProbe" },
   diffIProbe: { model: "differentialCurrentProbe" },
   voltageProbe: { model: "annotation" },
-  plus: { model: "annotation" },
+  plus: { model: "sum" },
   multiply: { model: "annotation" },
   adc: { model: "annotation" },
   dac: { model: "annotation" },
@@ -72,26 +76,26 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   xor: { model: "annotation" },
   xnor: { model: "annotation" },
   dff: { model: "annotation" },
-  analogBuffer: { model: "annotation" },
-  amp: { model: "annotation" },
-  gm: { model: "annotation" },
+  analogBuffer: { model: "singleInputAmplifier" },
+  amp: { model: "singleInputAmplifier" },
+  gm: { model: "singleInputAmplifier" },
   nmos: { model: "mosfet" },
   pmos: { model: "mosfet" },
   npn: { model: "bjt" },
   pnp: { model: "bjt" },
-  switch: { model: "annotation" },
-  spntSwitch: { model: "annotation" },
-  transmissionGate: { model: "blackBox" },
+  switch: { model: "fixedSwitch" },
+  spntSwitch: { model: "fixedSwitch" },
+  transmissionGate: { model: "fixedSwitch" },
   rectangle: { model: "blackBox" },
   triangle: { model: "blackBox" },
   polyline: { model: "blackBox" },
   arc: { model: "blackBox" },
   circle: { model: "blackBox" },
   polygon: { model: "blackBox" },
-  integrator: { model: "blackBox" },
-  differentiator: { model: "blackBox" },
+  integrator: { model: "functionBlock" },
+  differentiator: { model: "functionBlock" },
   delay: { model: "blackBox" },
-  filter: { model: "blackBox" },
+  filter: { model: "functionBlock" },
   annotation: { model: "annotation" },
   sheetPort: { model: "annotation" },
   sheetBlock: { model: "blackBox" }

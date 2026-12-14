@@ -7,7 +7,8 @@ import type { ComponentInstance, SchematicDocument } from "./types";
 
 export function instanceParameterGroup(component: ComponentInstance | null) {
   if (component?.type === "nmos" || component?.type === "pmos") return "mos";
-  if (component?.type === "diode" || component?.type === "switch") return component.type;
+  if (component?.type === "diode") return component.type;
+  if (component?.type === "switch" || component?.type === "spntSwitch" || component?.type === "transmissionGate") return "switch";
   if (component && isComplexPassive(component.type)) return "complex";
 }
 

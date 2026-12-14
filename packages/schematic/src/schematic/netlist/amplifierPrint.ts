@@ -1,4 +1,5 @@
-import { amplifierCircuit, isBehavioralAmplifier, isDifferentialAmplifier, type AmplifierElement, type AmplifierParameters } from "../amplifierModel";
+import { amplifierCircuit, isBehavioralAmplifier, isDifferentialAmplifier, isSingleInputAmplifier,
+  singleInputAmplifierCircuitType, type AmplifierElement, type AmplifierParameters } from "../amplifierModel";
 import type { NetlistDesign, NetlistFormat, NetlistInstance } from "./model";
 
 export function amplifierDefinitions(design: NetlistDesign, format: NetlistFormat, usedNames: Iterable<string>) {
@@ -12,19 +13,29 @@ export function amplifierDefinitions(design: NetlistDesign, format: NetlistForma
   const names = new Map<string, string>();
   const lines: string[] = [];
   for (const instance of instances) {
-    if (instance.kind !== "amplifier" || names.has(instance.master) || !isBehavioralAmplifier(instance.type)) continue;
+    if (instance.kind !== "amplifier" || names.has(instance.master)) continue;
+    const singleInput = isSingleInputAmplifier(instance.type);
+    const behavioralType = isBehavioralAmplifier(instance.type) ? instance.type : null;
+    if (!singleInput && !behavioralType) continue;
     let name = instance.master;
     for (let suffix = 2; occupied.has(name.toLowerCase()); suffix++) name = instance.master + "_" + suffix;
     occupied.add(name.toLowerCase());
     names.set(instance.master, name);
-    const differential = isDifferentialAmplifier(instance.type);
-    const ports = differential ? "inp inn outp outn vdd vss" : "inp inn out vdd vss";
+    const differential = behavioralType ? isDifferentialAmplifier(behavioralType) : false;
+    const ports = singleInput ? "in out" : differential ? "inp inn outp outn vdd vss" : "inp inn out vdd vss";
     const entries = Object.keys(instance.params);
     const defaults = entries.map(key => key + "=1").join(" ");
     if (spice) lines.push(".subckt " + name + " " + ports + " " + defaults);
     else lines.push("subckt " + name + " (" + ports + ")", "  parameters " + defaults);
-    const elements = amplifierCircuit(instance.type, Object.fromEntries(entries.map(key => [key, key])) as AmplifierParameters,
-      { inp: "inp", inn: "inn", outp: differential ? "outp" : "out", outn: differential ? "outn" : "vss", vdd: "vdd", vss: "vss" },
+    const circuitType = singleInput
+      ? singleInputAmplifierCircuitType(instance.type as Parameters<typeof singleInputAmplifierCircuitType>[0])
+      : behavioralType!;
+    const circuitParams = Object.fromEntries(entries.map(key => [key, key])) as AmplifierParameters;
+    if (singleInput) circuitParams.gain = "polarity*gain";
+    const elements = amplifierCircuit(circuitType, circuitParams,
+      singleInput
+        ? { inp: "in", inn: "0", outp: "out", outn: "0", vdd: "0", vss: "0" }
+        : { inp: "inp", inn: "inn", outp: differential ? "outp" : "out", outn: differential ? "outn" : "vss", vdd: "vdd", vss: "vss" },
       key => "n_" + key);
     lines.push(...elements.map(element => "  " + amplifierElement(element, spice, entries)));
     lines.push((spice ? ".ends " : "ends ") + name, "");

@@ -19,6 +19,8 @@ export const COMPONENT_NAMES_ZH: Readonly<Record<string, string>> = {
 
 export const PARAMETER_LABELS_ZH: Readonly<Record<string, string>> = {
   "Input resistance": "\u8f93\u5165\u7535\u963b", "Output resistance": "\u8f93\u51fa\u7535\u963b",
+  "Leakage pole": "\u6cc4\u6f0f\u6781\u70b9", "High-frequency pole": "\u9ad8\u9891\u6781\u70b9",
+  "Natural frequency": "\u81ea\u7136\u9891\u7387", "Q": "Q", "Auto": "\u81ea\u52a8",
   "Dominant pole": "\u4e3b\u6781\u70b9", "Second pole": "\u6b21\u6781\u70b9",
   "Second-pole resistance": "\u6b21\u6781\u70b9\u7535\u963b", "Second-pole capacitance": "\u6b21\u6781\u70b9\u7535\u5bb9",
   "Output capacitance": "\u8f93\u51fa\u7535\u5bb9", "Output common-mode voltage": "\u8f93\u51fa\u5171\u6a21\u7535\u538b",

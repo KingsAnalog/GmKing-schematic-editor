@@ -1,5 +1,13 @@
-import { amplifierFields, amplifierValueKey, isBehavioralAmplifier } from "./amplifierModel";
-import { switchControlPosition } from "./switchModel";
+import { amplifierFields, amplifierValueKey, isBehavioralAmplifier, isSingleInputAmplifier, singleInputAmplifierFields } from "./amplifierModel";
+import { SWITCH_FIXED_STATE_VALUE_KEY, switchControlPosition, switchFixedState } from "./switchModel";
+import {
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY,
+  functionBlockFieldValue,
+  isContinuousFunctionBlockType
+} from "./continuousFunctionBlockModel";
 import { shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { DEFAULT_NOTE_ANCHOR } from "./notes/noteGeometry";
 import { COMPONENT_SCALES, componentScale, supportsComponentScale } from "./componentScaleModel";
@@ -431,11 +439,40 @@ function buildComponentInput(
     }
   }
 
-  if (isBehavioralAmplifier(first.type) && components.every(component => component.type === first.type)) {
-    input.sourceFields = amplifierFields(first.type, true).map(({ field, label, unit }) => {
+  if (components.every(component => component.type === first.type)
+    && (isBehavioralAmplifier(first.type) || isSingleInputAmplifier(first.type))) {
+    const fields = isBehavioralAmplifier(first.type)
+      ? amplifierFields(first.type, true)
+      : singleInputAmplifierFields(first.type);
+    input.sourceFields = fields.map(({ field, label, unit }) => {
       const key = amplifierValueKey(field);
       return { key, label, unit, value: aggregateValues(components.map(component => component.values[key] ?? "")) };
     });
+  }
+
+  if (components.every(component => component.type === first.type)
+    && isContinuousFunctionBlockType(first.type)) {
+    const fields = first.type === "filter"
+      ? [
+          { key: "gain", label: "Gain", unit: "" },
+          { key: FILTER_F0_VALUE_KEY, label: "Natural frequency", unit: "Hz" },
+          { key: FILTER_Q_VALUE_KEY, label: "Q", unit: "" }
+        ]
+      : first.type === "integrator"
+        ? [{ key: FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, label: "Leakage pole", unit: "Hz" }]
+        : [{ key: DIFFERENTIATOR_HIGH_FREQUENCY_KEY, label: "High-frequency pole", unit: "Hz" }];
+    input.sourceFields = fields.map(({ key, label, unit }) => ({
+      key, label, unit, value: aggregateValues(components.map(component => functionBlockFieldValue(component, key)))
+    }));
+  }
+
+  if (components.every(component => component.type === "transmissionGate")) {
+    input.sourceFields = [{
+      key: SWITCH_FIXED_STATE_VALUE_KEY,
+      label: "State",
+      options: ["auto", "on", "off"],
+      value: aggregateValues(components.map(component => switchFixedState(component) ?? "auto"))
+    }];
   }
 
   if (components.every(component => component.type === "switch")) {

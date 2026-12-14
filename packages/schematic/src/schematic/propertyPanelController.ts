@@ -884,7 +884,13 @@ export class SchematicPropertyPanelController {
         for (const button of Array.from(input.children) as HTMLButtonElement[]) button.dataset.propertyVsourceSegmentField = field.key;
       } else if (field.options) {
         const select = input as HTMLSelectElement;
-        select.replaceChildren(...field.options.map(value => this.createOption(value, value || "Default")));
+        select.replaceChildren(...field.options.map(value => this.createOption(
+          value,
+          value === "auto" ? parameterLabel("Auto")
+            : value === "on" ? parameterLabel("On")
+              : value === "off" ? parameterLabel("Off")
+                : value || "Default"
+        )));
         this.syncSelectAggregate(select, field.value);
       } else {
         this.syncTextAggregate(input as HTMLInputElement, field.value);

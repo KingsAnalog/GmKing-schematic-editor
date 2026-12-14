@@ -1,8 +1,22 @@
-import { amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferentialAmplifier,
+import { amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferentialAmplifier, isSingleInputAmplifier,
   validAmplifierNumber, type AmplifierParameters } from "../amplifierModel";
+import { isNonlinearAnalogBuffer, nonlinearAnalogBufferDiagnostic, singleInputAmplifierParameters } from "../singleInputAmplifierModel";
+import { fixedSwitchPlan } from "../fixedSwitchModel";
+import { switchFixedState, switchNetlistParameters } from "../switchModel";
+import { sumPlan } from "../sumModel";
+import {
+  continuousFunctionBlockDiagnostic,
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY,
+  functionBlockFieldValue,
+  isContinuousFunctionBlockType,
+  type ContinuousFunctionBlockValues
+} from "../continuousFunctionBlockModel";
+import { filterKindForInstance } from "../functionBlockModel";
 import { bitWaveform, noiseWaveform, rampWaveform, type VoltageWaveformPoint } from "../voltageWaveformModel";
 import { buildWindingPlan, type WindingSegment } from "../windingModel";
-import { switchNetlistParameters } from "../switchModel";
 import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
 import {
   CONTROLLED_SOURCE_TYPES, controlProbeDiagnostic, currentProbePinPairs, findControlProbe, isControlledSource, isCurrentControlled
@@ -53,7 +67,9 @@ const SUPPORTED_TYPES = new Set<ComponentType>([
   ...SOURCE_TYPES,
   ...MOS_TYPES,
   ...BJT_TYPES,
-  "diode", "admittance", "impedance", "switch", "iprobe", "diffIProbe", "opAmp", "ota", "diffAmp", "diffOta",
+  "diode", "admittance", "impedance", "switch", "spntSwitch", "transmissionGate", "iprobe", "diffIProbe",
+  "opAmp", "ota", "diffAmp", "diffOta", "analogBuffer", "amp", "gm", "plus",
+  "integrator", "differentiator", "filter",
   ...CONTROLLED_SOURCE_TYPES
 ]);
 
@@ -381,6 +397,37 @@ export function buildStructuralNetlist(
       continue;
     }
 
+    if (isSingleInputAmplifier(instance.type)) {
+      if (isNonlinearAnalogBuffer(instance)) {
+        report("UNSUPPORTED_AMPLIFIER_MODE", "error", nonlinearAnalogBufferDiagnostic(instance.ref), instance.id);
+        continue;
+      }
+      let plan: ReturnType<typeof singleInputAmplifierParameters>;
+      try {
+        plan = singleInputAmplifierParameters(instance, ({ field, raw, unit, fallback }) => {
+          const value = amplifierNumber(raw, unit);
+          if (value !== null && validAmplifierNumber(field, value)) return String(value);
+          if (value === null && IDENTIFIER.test(raw)) {
+            const defaultValue = field === "gain" ? (instance.type === "gm" ? "1m" : "1") : fallback;
+            return addParameter(raw, defaultValue, instance.id);
+          }
+          throw new Error(instance.ref + "." + field + ": use a valid amplifier value or parameter name.");
+        });
+      } catch (error) {
+        report("INVALID_AMPLIFIER_MODEL", "error", (error as Error).message, instance.id);
+        continue;
+      }
+      const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      const params = { ...plan.params, polarity: plan.sign };
+      const typeKey = instance.type === "analogBuffer" ? "buffer" : instance.type;
+      const master = "gmking_" + typeKey + "_" + Object.keys(params).join("_").toLowerCase();
+      instances.push({
+        componentId: instance.id, ref, master, type: instance.type, kind: "amplifier",
+        nodes: [pinNet("in"), pinNet("out")], params
+      });
+      continue;
+    }
+
     if (isComplexPassive(instance.type)) {
       try {
         const { series, params } = complexPassiveEquivalent(instance,
@@ -487,6 +534,109 @@ export function buildStructuralNetlist(
       const ref = instance.ref.startsWith("S") ? instance.ref : uniqueRef("S" + instance.ref);
       instances.push({ componentId: instance.id, ref, type: instance.type, kind: "switch", master: "relay",
         nodes: [pinNet("p"), pinNet("n"), control, ground], params });
+      continue;
+    }
+
+    if (instance.type === "spntSwitch" || instance.type === "transmissionGate") {
+      const plan = fixedSwitchPlan(instance, {
+        visiblePins: entry.def.pins.map(pin => pin.id),
+        controlConnected: pinId => {
+          const internal = entry.pins[pinId];
+          const net = internal ? resolution.nets.get(internal) : undefined;
+          return !!net && (net.pins.length > 1 || net.wireIds.length > 0);
+        },
+        invalid: (label, value) => {
+          report("INVALID_VALUE", "error",
+            `${instance.ref}: invalid ${label.toLowerCase()} "${value}"; using the default.`, instance.id);
+        }
+      });
+      for (const message of plan.errors) report("SWITCH_STATE_REQUIRED", "error", message, instance.id);
+      for (const message of plan.notes) report("SWITCH_CONTROL_IGNORED", "warning", message, instance.id);
+      if (plan.errors.length > 0 || plan.branches.length === 0) continue;
+      plan.branches.forEach((branch, index) => {
+        const ref = uniqueRef("R" + instance.ref + (plan.branches.length > 1 ? "_" + (index + 1) : ""));
+        instances.push({
+          componentId: instance.id, ref, master: "R", type: "resistor", kind: "primitive",
+          nodes: [pinNet(branch.from), pinNet(branch.to)], params: { value: branch.resistance }
+        });
+      });
+      continue;
+    }
+
+    if (instance.type === "plus") {
+      const plan = sumPlan(instance);
+      for (const message of plan.errors) report("SUM_CONFIGURATION", "error", message, instance.id);
+      if (plan.errors.length > 0 || !plan.outputPinId) continue;
+      const internalNet = () => {
+        let name = nextName();
+        while (options.globalNets?.some(candidate => candidate.toLowerCase() === name.toLowerCase())) name = nextName();
+        return name;
+      };
+      const ground = canonical("0");
+      let previous = pinNet(plan.outputPinId);
+      plan.terms.forEach((term, index) => {
+        const next = index === plan.terms.length - 1 ? ground : internalNet();
+        const ref = uniqueRef("E" + instance.ref + (index === 0 ? "" : "_" + (index + 1)));
+        instances.push({
+          componentId: instance.id, ref, master: "vcvs", type: "vcvs", kind: "controlled",
+          nodes: [previous, next, pinNet(term.pinId), ground], params: { gain: term.sign }
+        });
+        previous = next;
+      });
+      continue;
+    }
+
+    if (isContinuousFunctionBlockType(instance.type)) {
+      const diagnostic = continuousFunctionBlockDiagnostic(instance);
+      if (diagnostic) {
+        report("UNSUPPORTED_FUNCTION_BLOCK", "error", diagnostic, instance.id);
+        continue;
+      }
+      const read = (
+        key: string,
+        unit: string,
+        fallback: string,
+        options: { positive?: boolean; nonnegative?: boolean } = {}
+      ) => {
+        const raw = functionBlockFieldValue(instance, key).trim();
+        const value = amplifierNumber(raw, unit);
+        if (value !== null && Number.isFinite(value)
+          && (!options.positive || value > 0) && (!options.nonnegative || value >= 0)) return String(value);
+        if (value === null && IDENTIFIER.test(raw)) return addParameter(raw, fallback, instance.id);
+        report("INVALID_VALUE", "error",
+          `${instance.ref}.${key}: invalid continuous-time value "${raw}"; using ${fallback}.`, instance.id);
+        return fallback;
+      };
+      const type = instance.type;
+      const values: ContinuousFunctionBlockValues = {
+        gain: read("gain", "", "1")
+      };
+      if (type === "integrator") {
+        values[FUNCTION_BLOCK_LEAK_FREQUENCY_KEY] = read(FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, "Hz", "0", { nonnegative: true });
+      } else if (type === "differentiator") {
+        values[DIFFERENTIATOR_HIGH_FREQUENCY_KEY] = read(DIFFERENTIATOR_HIGH_FREQUENCY_KEY, "Hz", "1G", { positive: true });
+      } else {
+        values[FILTER_F0_VALUE_KEY] = read(FILTER_F0_VALUE_KEY, "Hz", "1k", { positive: true });
+        values[FILTER_Q_VALUE_KEY] = read(FILTER_Q_VALUE_KEY, "", "0.7071", { positive: true });
+      }
+      const params: Record<string, string> = { gain: values.gain };
+      if (type === "integrator") params[FUNCTION_BLOCK_LEAK_FREQUENCY_KEY] = values[FUNCTION_BLOCK_LEAK_FREQUENCY_KEY]!;
+      if (type === "differentiator") params[DIFFERENTIATOR_HIGH_FREQUENCY_KEY] = values[DIFFERENTIATOR_HIGH_FREQUENCY_KEY]!;
+      if (type === "filter") {
+        params[FILTER_F0_VALUE_KEY] = values[FILTER_F0_VALUE_KEY]!;
+        params[FILTER_Q_VALUE_KEY] = values[FILTER_Q_VALUE_KEY]!;
+      }
+      const master = type === "filter" ? "gmking_filter_" + filterKindForInstance(instance) : "gmking_" + type;
+      const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      if (type === "integrator" && parseEngineeringValue(params[FUNCTION_BLOCK_LEAK_FREQUENCY_KEY]) === 0) {
+        report("IDEAL_INTEGRATOR_NO_DC_PATH", "warning",
+          `${instance.ref}: an ideal integrator has an origin pole and no DC feedback path; set the leakage pole, add external feedback, or provide a simulator initial condition.`,
+          instance.id);
+      }
+      instances.push({
+        componentId: instance.id, ref, master, type, kind: "functionBlock",
+        nodes: [pinNet("in"), pinNet("out")], params
+      });
       continue;
     }
 
@@ -709,6 +859,10 @@ export function buildStructuralNetlist(
     const pin = net.pins[0];
     if (SKIP_TYPES.has(pin.componentType) || !SUPPORTED_TYPES.has(pin.componentType)) return;
     if (pin.componentType === "inductor" && pin.pinId === "ct" && net.wireIds.length === 0) return;
+    if (pin.componentType === "transmissionGate" && (pin.pinId === "en" || pin.pinId === "enbar")) {
+      const component = document.components.find(candidate => candidate.id === pin.componentId);
+      if (component && switchFixedState(component)) return;
+    }
     if (net.wireIds.length === 0) {
       report(
         "FLOATING_PIN",

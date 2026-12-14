@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureComponent, fixtureWire } from "../support/fixtures";
 import { fixtureDocument } from "../support/fixtureDocument";
 import { componentPinPoint } from "../../../src/schematic/connectivity";
+import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { parseSchematicDocumentFile, serializeSchematicDocumentFile } from "../../../src/schematic/schematicDocumentCodec";
 import { NETLIST_MODEL_VALUE_KEY, PROCESS_IDS, processProfile } from "../../../src/schematic/netlist/profiles";
 import {
@@ -9,7 +10,7 @@ import {
   defaultDeviceConfig,
   printNetlist
 } from "../../../src/schematic/netlist/index";
-import type { ComponentInstance, Wire } from "../../../src/schematic/types";
+import type { ComponentInstance, NetLabel, Wire } from "../../../src/schematic/types";
 
 function wireBetween(
   id: string,
@@ -39,6 +40,22 @@ function dividerDocument() {
       wireBetween("w4", v1, "n", gnd, "g")
     ]
   });
+}
+
+function labeledParts(parts: [ComponentInstance, Record<string, string>][]) {
+  const netLabels: NetLabel[] = [];
+  const wires = parts.flatMap(([part, names]) => resolveComponentDef(part).pins.flatMap(pin => {
+    const name = names[pin.id];
+    if (!name) return [];
+    const start = componentPinPoint(part, pin.id);
+    const point = pin.x === 0
+      ? { x: start.x, y: start.y + Math.sign(pin.y || 1) * 20 }
+      : { x: start.x + Math.sign(pin.x) * 20, y: start.y };
+    const id = part.id + "-" + pin.id;
+    netLabels.push({ id: "label-" + id, name, attachment: { wireId: id, point } });
+    return [fixtureWire(id, [start, point])];
+  }));
+  return fixtureDocument({ components: parts.map(([part]) => part), wires, netLabels });
 }
 
 function mosDocument() {
@@ -144,6 +161,53 @@ describe("structural netlist", () => {
     const spectre = printNetlist(design, "spectre");
     expect(spectre).toMatch(/S2 \(\S+ \S+ VDD 0\) relay rclosed=1 ropen=1000000000000 vt1=0.001 vt2=0.001/);
     expect(spectre).toMatch(/S3 \([^)]+\) relay rclosed=2 ropen=900000000 vt1=1 vt2=1.5/);
+  });
+
+  it("exports fixed-state SPNT and transmission-gate branches with explicit nodes in both formats", () => {
+    const spnt = fixtureComponent("spntSwitch", "S1", 100, 100);
+    spnt.variantId = "3-throw";
+    spnt.values.switchPosition = "2";
+    spnt.values["switch:ron"] = "2";
+    spnt.values["switch:roff"] = "5";
+    const spntDocument = labeledParts([[spnt, { common: "COM", throw1: "T1", throw2: "T2", throw3: "T3" }]]);
+    const spntDesign = buildStructuralNetlist(spntDocument);
+    expect(spntDesign.diagnostics.filter(item => item.severity === "error")).toEqual([]);
+    const branches = spntDesign.instances.filter(instance => instance.componentId === spnt.id);
+    expect(branches.map(instance => [instance.kind, instance.nodes, instance.params.value])).toEqual([
+      ["primitive", ["COM", "T1"], "5"],
+      ["primitive", ["COM", "T2"], "2"],
+      ["primitive", ["COM", "T3"], "5"]
+    ]);
+    expect(printNetlist(spntDesign, "spice")).toContain(`${branches[1].ref} COM T2 2`);
+    expect(printNetlist(spntDesign, "spectre")).toContain(`${branches[1].ref} (COM T2) resistor r=2`);
+    spnt.values.switchPosition = "0";
+    expect(buildStructuralNetlist(spntDocument).instances.filter(instance => instance.componentId === spnt.id)
+      .map(instance => instance.params.value)).toEqual(["5", "5", "5"]);
+
+    const gate = fixtureComponent("transmissionGate", "TG1", 300, 100);
+    gate.values["switch:state"] = "on";
+    gate.values["switch:ron"] = "2";
+    gate.values["switch:roff"] = "5";
+    const gateDocument = labeledParts([[gate, { a: "A", b: "B" }]]);
+    const gateDesign = buildStructuralNetlist(gateDocument);
+    expect(gateDesign.diagnostics.filter(item => item.severity === "error")).toEqual([]);
+    expect(gateDesign.instances.find(instance => instance.componentId === gate.id)).toMatchObject({
+      kind: "primitive", nodes: ["A", "B"], params: { value: "2" }
+    });
+    const spice = printNetlist(gateDesign, "spice");
+    const spectre = printNetlist(gateDesign, "spectre");
+    expect(spice).toMatch(/R\S*TG1 A B 2/);
+    expect(spectre).toMatch(/R\S*TG1 \(A B\) resistor r=2/);
+
+    gate.values["switch:state"] = "off";
+    expect(buildStructuralNetlist(gateDocument).instances.find(instance => instance.componentId === gate.id))
+      .toMatchObject({ params: { value: "5" } });
+    delete gate.values["switch:state"];
+    const unset = buildStructuralNetlist(gateDocument);
+    expect(unset.diagnostics).toContainEqual(expect.objectContaining({
+      code: "SWITCH_STATE_REQUIRED", severity: "error", componentId: gate.id
+    }));
+    expect(unset.instances.some(instance => instance.componentId === gate.id)).toBe(false);
   });
 
   function complexLoad(type: "impedance" | "admittance", real: string, imaginary: string, frequency = "2.4G") {

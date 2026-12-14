@@ -58,6 +58,12 @@
           <p>Export generates a parameterized SPICE or Spectre subcircuit instance for each amplifier. Show the supply pins to wire VDD and VSS directly. Hidden pins use VDD and ground. VCM defines the differential voltage amplifier reference, or enables common-mode control in a differential OTA. Slew rate limits the dominant stage in transient simulation (V/s for voltage outputs, A/s for OTAs). Enter output swing headroom to enable rail limiting. Use connected supplies and, for differential parts, a VCM setting.</p>
         </section>
         <section>
+          <h2>Integrators</h2>
+          <p>The Integrator block's <strong>Leakage pole</strong> defaults to 0 Hz, leaving the ideal transfer function <code>K/s</code> with an origin pole. Set a finite leakage pole when you need a DC operating point or an AC analysis that depends on it; the finite leak provides a DC path. The ideal <code>leak=0</code> default remains unchanged.</p>
+          <p>For transient simulation with an ideal integrator, set the state initial value and startup explicitly in the testbench. For example, when the exported sheet subcircuit is named <code>schematic</code>, the testbench instance is <code>XDUT</code>, and the internal instance is <code>XINT1</code>, the following verified ngspice testbench examples use <code>.ic v(xdut.xint1.x1)=0.5</code> and <code>.tran 10m 10m 0 1m UIC</code>. The internal state node name is shown only as a testbench example; it depends on the exported hierarchy and is not a stable user interface.</p>
+          <p>An ideal integrator has no DC feedback path, so <code>.op</code> can report a singular matrix. A successful process exit code does not make the solver's fallback voltage a valid DC operating point. Use a finite leakage pole or provide the startup conditions required by your testbench.</p>
+        </section>
+        <section>
           <h2>Save and reopen a schematic</h2>
           <p>Workspace tabs are saved in this browser. Use the tab strip to import or paste schematic JSON into a new tab. Use the clipboard with the up arrow to copy the active tab as JSON. A hierarchical project includes all its sheets. Export JSON to keep an editable backup or export SVG or PNG to share an image.</p>
         </section>
@@ -122,6 +128,12 @@
           <p>正弦电压源可导出单音或双音，两个音调的频率名称、频率、幅值和相位可独立设置。Bit、Ramp 和 Noise 以分段线性波形导出到 SPICE 和 Spectre。Bit 可设置比特序列、周期和重复次数。Noise 使用 RMS 电压、采样间隔、持续时间和随机种子生成可重现的波形。</p>
           <p>运算放大器与差分放大器默认使用理想电压输出，OTA 与差分 OTA 默认使用理想电流输出。属性中可选参数留空时沿用理想模型，分析面板可覆盖线性参数。GBW 和主极点频率选填其一，次极点可用频率或 R、C 指定。输出电容与输出阻抗形成的极点也计入器件的两极点上限。OTA 的 GBW 对应有限输出电阻下的空载电压增益。</p>
           <p>每个放大器都会生成一个带参数的 SPICE 或 Spectre 子电路实例。显示电源引脚后可直接连接 VDD 和 VSS，隐藏时使用 VDD 和地。VCM 设定差分电压输出的共模参考，或启用差分 OTA 的共模控制。压摆率限制瞬态下主极点级的变化速度，电压输出型用 V/s，OTA 用 A/s。填写输出摆幅余量可启用限幅，需要连接电源，差分器件还需填写 VCM。</p>
+        </section>
+        <section>
+          <h2>积分器</h2>
+          <p>积分器的<strong>泄漏极点</strong>默认为 0 Hz，此时为理想积分器，传递函数为 <code>K/s</code>，在原点有一个极点。需要 DC 工作点，或需要依赖该工作点的 AC 分析时，可设置有限的泄漏极点，为积分器提供直流反馈路径；<code>leak=0</code> 的默认值保持不变。</p>
+          <p>使用理想积分器做瞬态仿真时，应在测试台显式设定状态初值和启动方式。例如，导出的图页子电路名为 <code>schematic</code>、测试台实例为 <code>XDUT</code>、内部实例为 <code>XINT1</code> 时，以下是已验证的 ngspice 测试台示例：<code>.ic v(xdut.xint1.x1)=0.5</code> 和 <code>.tran 10m 10m 0 1m UIC</code>。内部状态节点名称仅作为测试台示例，取决于导出的层次，不属于稳定的用户接口。</p>
+          <p>理想积分器没有直流反馈通路，<code>.op</code> 可能报奇异矩阵。即使进程退出码为 0，求解器回退得到的电压也不能视为有效的 DC 工作点；请根据所需分析改用有限泄漏极点，或在测试台提供启动条件。</p>
         </section>
         <section>
           <h2>保存与重新打开图纸</h2>

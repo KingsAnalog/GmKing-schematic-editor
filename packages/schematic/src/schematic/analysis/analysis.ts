@@ -1,5 +1,20 @@
 import { amplifierCircuit, amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferentialAmplifier,
-  validAmplifierNumber, type AmplifierElement } from "../amplifierModel";
+  isSingleInputAmplifier, validAmplifierNumber, type AmplifierElement } from "../amplifierModel";
+import { isNonlinearAnalogBuffer, nonlinearAnalogBufferDiagnostic, singleInputAmplifierParameters } from "../singleInputAmplifierModel";
+import { fixedSwitchPlan } from "../fixedSwitchModel";
+import { sumPlan } from "../sumModel";
+import {
+  continuousFunctionBlockDiagnostic,
+  continuousFunctionBlockResponse,
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY,
+  functionBlockFieldValue,
+  isContinuousFunctionBlockType,
+  type ContinuousFunctionBlockValues
+} from "../continuousFunctionBlockModel";
+import { filterKindForInstance } from "../functionBlockModel";
 import nerdamer from "nerdamer/all";
 import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
 import { matchDefaultSmallSignal, matchDifferentialCircuit } from "./differentialModel";
@@ -273,6 +288,12 @@ class MnaSystem {
     const branch = this.stampVoltageSource(key, p, n, ZERO);
     this.addA(branch, this.node(cp), neg(gain));
     this.addA(branch, this.node(cn), gain);
+  }
+
+  stampVoltageControlledSum(key: string, p: string, n: string, terms: readonly { net: string; gain: string }[]) {
+    const branch = this.stampVoltageSource(key, p, n, ZERO);
+    for (const term of terms) this.addA(branch, this.node(term.net), neg(term.gain));
+    return branch;
   }
 
   stampVccs(p: string, n: string, cp: string, cn: string, gm: string) {
@@ -571,6 +592,27 @@ function stampComponent(
 ) {
   const value = valueOf(component);
   const model = analysisModelOf(component);
+  if (model === "fixedSwitch") {
+    const plan = fixedSwitchPlan(component.instance, { visiblePins: component.def.pins.map(pin => pin.id) });
+    for (const branch of plan.branches) {
+      system.stampAdmittance(component.pins[branch.from], component.pins[branch.to], `1/(${branch.resistance})`);
+    }
+    return;
+  }
+  if (model === "sum") {
+    const plan = sumPlan(component.instance);
+    const output = plan.outputPinId ? component.pins[plan.outputPinId] : "";
+    if (!output) throw new Error(plan.errors[0] ?? component.instance.ref + ": the SUM output is not configured.");
+    const sumTerms = plan.terms.map(term => ({ net: component.pins[term.pinId], gain: term.sign }));
+    if (sumTerms.some(term => !term.net)) throw new Error(component.instance.ref + ": a SUM input pin is floating.");
+    system.stampVoltageControlledSum(component.instance.ref, output, "0", sumTerms);
+    return;
+  }
+  if (model === "functionBlock") {
+    const response = analysisFunctionBlockResponse(component);
+    system.stampVcvs("@fb:" + component.instance.id, component.pins.out, "0", component.pins.in, "0", response.transfer);
+    return;
+  }
   if (model === "resistor" && options.resistanceBranches) {
     system.stampImpedance(component.instance.ref, component.pins.p, component.pins.n, value);
   } else if (model === "resistor") {
@@ -605,9 +647,58 @@ function stampComponent(
   }
 }
 
+function analysisSingleInputAmplifierPlan(component: NetlistComponent) {
+  const { instance, pins } = component;
+  if (!isSingleInputAmplifier(instance.type)) return;
+  if (isNonlinearAnalogBuffer(instance)) throw new Error(nonlinearAnalogBufferDiagnostic(instance.ref));
+  const plan = singleInputAmplifierParameters(instance, ({ field, raw, unit }) => {
+    if (!raw) return field + "_" + instance.ref.replace(/[^a-zA-Z0-9]/g, "_");
+    const value = amplifierNumber(raw, unit);
+    if (value !== null && validAmplifierNumber(field, value)) return exactNumber(value);
+    if (value === null && (field === "gain" || /^[a-zA-Z][a-zA-Z0-9_]*$/.test(raw))
+      && !reservedAnalysisSymbol(raw)) return raw;
+    throw new Error(instance.ref + "." + field + ": use a valid amplifier value or symbol.");
+  });
+  const gain = plan.sign === "-1"
+    ? (plan.params.gain === "0" ? "0" : "-(" + plan.params.gain + ")")
+    : plan.params.gain;
+  const prefix = "@amp:" + instance.id + ":";
+  const elements = amplifierCircuit(plan.circuitType, { ...plan.params, gain },
+    { inp: pins.in, inn: "0", outp: pins.out, outn: "0", vdd: "0", vss: "0" }, name => prefix + name);
+  return { elements, prefix, floatingOutput: undefined };
+}
+
+function analysisFunctionBlockResponse(component: NetlistComponent) {
+  const { instance } = component;
+  const diagnostic = continuousFunctionBlockDiagnostic(instance);
+  if (diagnostic) throw new Error(diagnostic);
+  if (!isContinuousFunctionBlockType(instance.type)) {
+    throw new Error(instance.ref + ": no continuous-time transfer model.");
+  }
+  const read = (key: string, unit: string, options: { positive?: boolean; nonnegative?: boolean } = {}) => {
+    const raw = functionBlockFieldValue(instance, key).trim();
+    const value = amplifierNumber(raw, unit);
+    if (value !== null && Number.isFinite(value)
+      && (!options.positive || value > 0) && (!options.nonnegative || value >= 0)) return exactNumber(value);
+    if (value === null && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(raw) && !reservedAnalysisSymbol(raw)) return raw;
+    throw new Error(instance.ref + "." + key + ": use a valid continuous-time value or symbol.");
+  };
+  const values: ContinuousFunctionBlockValues = { gain: read("gain", "") };
+  if (instance.type === "integrator") {
+    values[FUNCTION_BLOCK_LEAK_FREQUENCY_KEY] = read(FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, "Hz", { nonnegative: true });
+  } else if (instance.type === "differentiator") {
+    values[DIFFERENTIATOR_HIGH_FREQUENCY_KEY] = read(DIFFERENTIATOR_HIGH_FREQUENCY_KEY, "Hz", { positive: true });
+  } else {
+    values[FILTER_F0_VALUE_KEY] = read(FILTER_F0_VALUE_KEY, "Hz", { positive: true });
+    values[FILTER_Q_VALUE_KEY] = read(FILTER_Q_VALUE_KEY, "", { positive: true });
+  }
+  return continuousFunctionBlockResponse(instance.type, filterKindForInstance(instance), values);
+}
+
 function analysisAmplifierPlan(component: NetlistComponent, settings: AnalysisPortSelection["smallSignal"]) {
   const { instance, pins } = component;
   const type = instance.type;
+  if (isSingleInputAmplifier(type)) return analysisSingleInputAmplifierPlan(component);
   if (!isBehavioralAmplifier(type)) return;
   const params = amplifierParameters({ ...instance, type }, ({ field, raw, unit }) => {
     if (!raw) return field + "_" + instance.ref.replace(/[^a-zA-Z0-9]/g, "_");
@@ -687,7 +778,23 @@ function buildSystem(
 ) {
   const components = analysisComponents(netlist);
   const supplies = new Set(netlist.components.filter(({ instance }) => instance.type === "vdd").map(({ pins }) => pins.vdd));
-  const nets = new Set([selection.inputP, selection.inputN, ...components.flatMap(component => Object.values(component.pins))]);
+  const componentNets = components.flatMap(component => {
+    const model = analysisModelOf(component);
+    if (model === "fixedSwitch") {
+      return fixedSwitchPlan(component.instance, { visiblePins: component.def.pins.map(pin => pin.id) })
+        .branches.flatMap(branch => [component.pins[branch.from], component.pins[branch.to]]);
+    }
+    if (model === "functionBlock") return [component.pins.in, component.pins.out];
+    if (model === "sum") {
+      const plan = sumPlan(component.instance);
+      return [
+        plan.outputPinId ? component.pins[plan.outputPinId] : "",
+        ...plan.terms.map(term => component.pins[term.pinId])
+      ];
+    }
+    return Object.values(component.pins);
+  });
+  const nets = new Set([selection.inputP, selection.inputN, ...componentNets]);
   for (const net of supplies) nets.add(net);
   if (mode === "transfer" && !selection.currentOutput) {
     nets.add(selection.outputP);
@@ -740,7 +847,8 @@ function buildSystem(
   }
   stampWindings(system, document, components, windingPlan);
   components.forEach((component, index) => {
-    if (analysisModelOf(component) === "inductor" || isBehavioralAmplifier(component.instance.type)) return;
+    if (analysisModelOf(component) === "inductor" || isBehavioralAmplifier(component.instance.type)
+      || isSingleInputAmplifier(component.instance.type)) return;
     stampComponent(system, component, deviceTerms[index], {
       control: isControlledSource(component.instance.type) ? analysisControlProbe(component, netlist) : undefined,
       mode,
@@ -794,11 +902,14 @@ function validate(
       diagnostics.push(`${component.instance.ref} is a black box without a symbolic analysis model.`);
     });
   components.forEach((component) => {
+    const floating = (pinId: string) => {
+      const net = resolution.nets.get(component.pins[pinId]);
+      return !net || (component.pins[pinId] !== "0" && !net.explicit && net.pins.length === 1 && !net.wireIds.length);
+    };
     const parameters = smallSignalParameters(component.instance.type);
     if (parameters) {
       for (const pin of component.def.pins) {
-        const net = resolution.nets.get(component.pins[pin.id]);
-        if (!net || (component.pins[pin.id] !== "0" && !net.explicit && net.pins.length === 1 && !net.wireIds.length)) {
+        if (floating(pin.id)) {
           diagnostics.push(`${component.instance.ref}.${pin.label}: small-signal terminal is floating.`);
         }
       }
@@ -808,6 +919,51 @@ function validate(
           smallSignalValue(component.instance, selection.smallSignal, name, unit);
         }
       } catch (error) { diagnostics.push((error as Error).message); }
+    }
+    if (isSingleInputAmplifier(component.instance.type)) {
+      for (const pin of ["in", "out"]) {
+        if (component.def.pins.some(candidate => candidate.id === pin) && floating(pin)) {
+          diagnostics.push(`${component.instance.ref}.${pin.toUpperCase()}: small-signal terminal is floating.`);
+        }
+      }
+      try { analysisSingleInputAmplifierPlan(component); } catch (error) { diagnostics.push((error as Error).message); }
+    }
+    if (analysisModelOf(component) === "fixedSwitch") {
+      const plan = fixedSwitchPlan(component.instance, {
+        visiblePins: component.def.pins.map(pin => pin.id),
+        controlConnected: pinId => {
+          const net = resolution.nets.get(component.pins[pinId]);
+          return !!net && (net.pins.length > 1 || net.wireIds.length > 0);
+        },
+        invalid: (label, value) => diagnostics.push(`${component.instance.ref}: invalid ${label.toLowerCase()} "${value}"; using the default.`)
+      });
+      diagnostics.push(...plan.errors);
+      const checked = new Set<string>();
+      for (const branch of plan.branches) {
+        for (const pinId of [branch.from, branch.to]) {
+          if (checked.has(pinId)) continue;
+          checked.add(pinId);
+          if (component.def.pins.some(pin => pin.id === pinId) && floating(pinId)) {
+            diagnostics.push(`${component.instance.ref}.${pinId}: switch terminal is floating.`);
+          }
+        }
+      }
+    }
+    if (analysisModelOf(component) === "sum") {
+      const plan = sumPlan(component.instance);
+      diagnostics.push(...plan.errors);
+      const effective = plan.outputPinId ? [plan.outputPinId, ...plan.terms.map(term => term.pinId)] : [];
+      for (const pinId of new Set(effective)) {
+        if (floating(pinId)) diagnostics.push(`${component.instance.ref}.${pinId}: SUM terminal is floating.`);
+      }
+    }
+    if (analysisModelOf(component) === "functionBlock") {
+      for (const pin of ["in", "out"]) {
+        if (component.def.pins.some(candidate => candidate.id === pin) && floating(pin)) {
+          diagnostics.push(`${component.instance.ref}.${pin.toUpperCase()}: function block terminal is floating.`);
+        }
+      }
+      try { analysisFunctionBlockResponse(component); } catch (error) { diagnostics.push((error as Error).message); }
     }
     if (isControlledSource(component.instance.type)) {
       const probe = analysisControlProbe(component, netlist);
@@ -1252,6 +1408,15 @@ export function analyzeSchematic(document: SchematicDocument, requested: Analysi
         return [instance.ref + (threePin ? " (B=S)" : "") + " · " + mapped.join(", ")];
       });
     }
+    const switchNotes = components.flatMap(component => analysisModelOf(component) !== "fixedSwitch" ? [] :
+      fixedSwitchPlan(component.instance, {
+        visiblePins: component.def.pins.map(pin => pin.id),
+        controlConnected: pinId => {
+          const net = resolution.nets.get(component.pins[pinId]);
+          return !!net && (net.pins.length > 1 || net.wireIds.length > 0);
+        }
+      }).notes);
+    if (switchNotes.length > 0) result.modelNotes = [...(result.modelNotes ?? []), ...switchNotes];
 
     const computeImpedance = (p: string, n: string, branchKey: string) => {
       if (p === n) return ZERO;
