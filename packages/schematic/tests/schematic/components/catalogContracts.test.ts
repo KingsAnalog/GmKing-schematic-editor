@@ -457,13 +457,10 @@ describe("schematic catalog contracts", () => {
     expect(converterLabelText(adc.symbol)).toBe("ADC");
     expect(converterLabelText(dac.symbol)).toBe("DAC");
     expect(converterBitsLabel("3")).toBe("3b");
-    expect(converterBitsLabel("k1")).toBe("8b");
     expect(converterLabelText(adc.symbol, "3")).toBe("3b\nADC");
-    expect(converterLabelText(adc.symbol, "k1")).toBe("8b\nADC");
-    expect(converterLabelText(dac.symbol, "k1")).toBe("8b\nDAC");
     expect(converterLabelText("adc-quantizer")).toBe("");
     expect(converterLabelText("adc-quantizer", "3")).toBe("3b ADC");
-    expect(converterLabelFontSize(adc.symbol, "k1")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
+    expect(converterLabelFontSize(adc.symbol, "3")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(converterLabelFontSize("adc-quantizer", "3")).toBe(CONVERTER_QUANTIZER_LABEL_FONT_SIZE);
     expect(converterLabelPosition(adc.symbol, adc.size.width, adc.size.height)).toEqual({ x: cx + a, y: cy });
     expect(converterLabelPosition(dac.symbol, dac.size.width, dac.size.height)).toEqual({ x: cx - a, y: cy });

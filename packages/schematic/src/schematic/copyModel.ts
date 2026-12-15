@@ -4,6 +4,7 @@ import { layerObjectZ, resolveLayerObjects } from "./layerObjectStateModel";
 import { layerObjectStackIds } from "./layerObjectTreeModel";
 import { defaultSchematicLayer, normalizeLayers } from "./layers";
 import { mirrorComponentOrientation, pointKey, rotatePoint, snapPoint } from "./geometry";
+import { mirrorNetLabelOrientation, rotateNetLabelOrientation } from "./netLabelModel";
 import { transformNote } from "./notes/noteGeometry";
 import { cloneConnections, connectGeometry, connectionIdFactory, emptyConnections } from "./connectionGraph";
 import { CONTROL_PROBE_KEY, findControlProbe, isControlledSource } from "./controlledSourceModel";
@@ -317,6 +318,7 @@ export function rotateCopySourceAroundAnchor(copyState: CopyState | null) {
   });
   copyState.source.netLabels.forEach((label) => {
     label.attachment.point = transformPoint(label.attachment.point);
+    rotateNetLabelOrientation(label);
   });
 
   copyState.source.notes.forEach((note) => {
@@ -353,6 +355,7 @@ export function mirrorCopySourceAroundAnchor(copyState: CopyState | null, axis: 
   });
   copyState.source.netLabels.forEach((label) => {
     label.attachment.point = transformPoint(label.attachment.point);
+    mirrorNetLabelOrientation(label, axis);
   });
 
   copyState.source.notes.forEach((note) => {
@@ -492,6 +495,7 @@ function cloneInductorCoupling(coupling: InductorCoupling): InductorCoupling {
   return {
     ...coupling,
     ...(coupling.turnsRatio ? { turnsRatio: [...coupling.turnsRatio] } : {}),
+    ...(coupling.labelOffset ? { labelOffset: { ...coupling.labelOffset } } : {}),
     appearance: coupling.appearance ? { ...coupling.appearance } : undefined
   };
 }

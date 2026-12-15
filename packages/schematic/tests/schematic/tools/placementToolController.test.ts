@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PREVIEW_COMPONENT_ID } from "../../../src/schematic/previewIds";
 import { SchematicPlacementToolController } from "../../../src/schematic/placementToolController";
+import { PALETTE_ORDER } from "../../../src/schematic/catalog";
+import { getDeviceLibrary } from "../../../src/schematic/deviceLibrary";
 
 describe("schematic placement tool controller", () => {
   it("starts with the resistor selected and active by default", () => {
@@ -10,6 +12,31 @@ describe("schematic placement tool controller", () => {
     expect(controller.activeItem).toBe("resistor");
     expect(controller.pose).toEqual({ rotation: 0, mirrored: false });
   });
+
+  it("places the slicer before the four controlled sources in both palette views", () => {
+    const expected = ["slicer", "vcvs", "vccs", "cccs", "ccvs"];
+    const paletteStart = PALETTE_ORDER.indexOf("slicer");
+    expect(PALETTE_ORDER.slice(paletteStart, paletteStart + expected.length)).toEqual(expected);
+    const blocks = getDeviceLibrary("blocks").items;
+    const blocksStart = blocks.indexOf("slicer");
+    expect(blocks.slice(blocksStart, blocksStart + expected.length)).toEqual(expected);
+  });
+
+  it.each(["voltageSource", "currentSource", "battery"] as const)(
+    "places %s horizontally with matching preview and commit orientation",
+    (type) => {
+      const controller = new SchematicPlacementToolController();
+      controller.setItem(type);
+
+      expect(controller.pose).toEqual({ rotation: 0, mirrored: false });
+      expect(controller.buildPreview({ x: 40, y: 60 })?.components[0].rotation).toBe(0);
+      expect(controller.buildCommit({ x: 80, y: 100 }, {
+        createId: () => "component-0",
+        nextRef: () => "V1"
+      })?.fragment.components[0].rotation).toBe(0);
+      expect(controller.rotatePreview().pose.rotation).toBe(90);
+    }
+  );
 
   it("can keep the selected item while no placement item is active", () => {
     const controller = new SchematicPlacementToolController("resistor", { activeItem: null });

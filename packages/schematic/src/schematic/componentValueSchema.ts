@@ -274,18 +274,6 @@ export function componentValueIssue(component: ComponentInstance): ComponentValu
     return { key: "sheet:target", expected: "a target sheet ID" };
   }
   for (const [key, value] of Object.entries(component.values)) {
-    // Older files could contain electrical configuration on library artwork.
-    // Decoding accepts it once; document restoration removes it before use.
-    if ((component.type === "rectangle" || component.type === "triangle")
-      && (key === "labelVisible"
-        || key === "valueVisible"
-        || key.startsWith("rectanglePinCount:")
-        || key.startsWith("trianglePinCount:")
-        || key.startsWith("pinVisible:")
-        || key.startsWith("pinSymbolVisible:")
-        || key.startsWith("pinMode:"))) {
-      continue;
-    }
     const rule = componentValueRule(key);
     if (!rule) {
       if (key === resolveComponentDef(component).valueKey || key === "main" && isComplexPassive(component.type)) continue;

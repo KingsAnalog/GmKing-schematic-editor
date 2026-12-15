@@ -10,6 +10,7 @@ import { resolveComponentVisualModel } from "../../../src/schematic/componentVis
 import {
   DEFAULT_DFF_SETTINGS,
   DFF_VALUE_KEYS,
+  dffPins,
   dffSettings
 } from "../../../src/schematic/dffModel";
 import {
@@ -20,6 +21,7 @@ import {
   logicGateSize,
   logicGateVariantId
 } from "../../../src/schematic/logicGateModel";
+import { logicGateSupplyLeadSymbol } from "../../../src/schematic/symbols/logicGateSymbols";
 import {
   dffAccentStrokeWidth,
   dffAccentSymbol,
@@ -87,6 +89,29 @@ describe("digital logic symbols", () => {
     const bubbleRadius = 3 * a;
     expect(nand).toContain(`A ${bubbleRadius} ${bubbleRadius}`);
     expect(2 * (bubbleRadius + outlineWidth / 2)).toBe(8 * a);
+  });
+
+  it("retracts gate supply endpoints one grid and centers DFF supplies two grids left", () => {
+    LOGIC_GATE_TYPES.forEach((type) => {
+      LOGIC_GATE_INPUT_COUNTS.forEach((inputCount) => {
+        const { width, height } = logicGateSize(inputCount);
+        const pins = logicGatePins(inputCount);
+        expect(pins.find((pin) => pin.id === "vdd")).toMatchObject({ x: 0, y: -height / 2 });
+        expect(pins.find((pin) => pin.id === "gnd")).toMatchObject({ x: 0, y: height / 2 });
+        const lead = logicGateSupplyLeadSymbol(`${type}-${inputCount}`, width, height, pins);
+        expect(lead).toContain(`M ${width / 2} 0 L ${width / 2} `);
+        expect(lead).toContain(`M ${width / 2} ${height} L ${width / 2} `);
+      });
+    });
+
+    const supplies = dffPins(DEFAULT_DFF_SETTINGS).filter((pin) => pin.id === "vdd" || pin.id === "gnd");
+    expect(supplies).toEqual([
+      expect.objectContaining({ id: "vdd", x: 0, y: -70 }),
+      expect.objectContaining({ id: "gnd", x: 0, y: 70 })
+    ]);
+    const body = dffBodySymbol(140, 180, DEFAULT_DFF_SETTINGS, new Set(["vdd", "gnd"]));
+    expect(body).toContain("M 70 20 L 70 42");
+    expect(body).toContain("M 70 160 L 70 138");
   });
 
   it("renders distinct AND/OR/XOR outlines and inversion bubbles for matching gate pairs", () => {

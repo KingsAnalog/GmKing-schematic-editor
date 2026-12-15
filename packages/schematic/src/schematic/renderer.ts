@@ -5,7 +5,7 @@ import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import type { Point, SchematicDisplaySettings, Wire, WireAppearance } from "./types";
 import { junctionRadius, lineEndAttrs } from "./lineDisplay";
 import type { NetLabel } from "./types";
-import { NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT, netLabelPosition, netLabelWidth } from "./netLabelModel";
+import { NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT, netLabelPosition, netLabelTransform, netLabelWidth } from "./netLabelModel";
 import type { NetLabelStatus } from "./netResolution";
 import { wireColor } from "./networkColorModel";
 import { schematicTextFontStack, type SchematicTextFont } from "./schematicFont";
@@ -327,6 +327,7 @@ export function makeNetLabelCell(
   options: { selected?: boolean; status?: NetLabelStatus; preview?: boolean; documentFont?: SchematicTextFont } = {}
 ) {
   const position = netLabelPosition(label);
+  const transform = netLabelTransform(label);
   const cell = new shapes.standard.Rectangle({
     id: label.id,
     position,
@@ -335,10 +336,12 @@ export function makeNetLabelCell(
       body: {
         fill: "transparent",
         stroke: "none",
-        pointerEvents: options.preview ? "none" : "all"
+        pointerEvents: options.preview ? "none" : "all",
+        transform
       },
       label: {
         ...netLabelTextAttrs({ ...options, fontFamily: label.fontFamily }),
+        transform,
         text: label.name
       }
     }

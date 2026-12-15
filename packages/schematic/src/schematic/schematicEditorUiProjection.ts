@@ -578,16 +578,20 @@ function couplingProperties<T extends object>(el: UiBuilder<T>["el"]) {
       el("strong", { "data-property-coupling-pair": true })
     ),
     el("div", { "data-property-coupling-existing-fields": true, hidden: true },
+      el("label", { class: "property-row" },
+        el("span", {}, message("ui.showLabel", "Show label")),
+        el("input", { class: "property-toggle", type: "checkbox",
+          "aria-label": message("ui.showLabel", "Show label"), "data-property-coupling-show-label": true })
+      ),
+      el("label", { class: "property-row" },
+        el("span", {}, message("ui.labelFontSize", "Label font size")),
+        el("input", { type: "number", min: 6, max: 72, step: 1, "data-property-coupling-label-size": true })
+      ),
       el("div", { class: "property-row" },
         el("span", {}, message("ui.color", "Color")),
         propertyColorControl(el, "coupling")
       ),
       el("div", { class: "property-divider", "aria-hidden": "true" }),
-      el("div", { class: "property-row" },
-        el("span", {}, message("ui.label", "Label")),
-        el("div", { class: "property-segmented", role: "group",
-          "aria-label": message("ui.label", "Label"), "data-property-coupling-show-label": true })
-      ),
       el("div", { class: "property-row" },
         el("span", {}, message("ui.couplingLabel", "Coupling label")),
         el("div", { class: "property-segmented", role: "group",

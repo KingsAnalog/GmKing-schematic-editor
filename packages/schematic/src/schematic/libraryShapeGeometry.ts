@@ -64,7 +64,3 @@ export function snapLibraryShapeCenterToVertices(instance: ComponentInstance, ce
     y: center.y + correction.y / vertices.length
   };
 }
-
-/** Backwards-compatible names for callers that only handle rectangles. */
-export const rectangleBodyVertices = libraryShapeVertices;
-export const snapRectangleCenterToVertices = snapLibraryShapeCenterToVertices;

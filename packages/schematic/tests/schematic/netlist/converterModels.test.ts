@@ -106,15 +106,12 @@ function directlyConnectedConverters(adcBits: number, dacBits: number) {
 }
 
 describe("converter bit width and bus ports", () => {
-  it("uses 8 bits for new instances, missing bits, and legacy k1", () => {
+  it("uses 8 bits for new instances and missing bits", () => {
     const adc = component("adc", "ADC1");
     expect(getComponentDef("adc").defaultValues?.[CONVERTER_BITS_VALUE_KEY]).toBe("8");
     expect(getComponentDef("dac").defaultValues?.[CONVERTER_BITS_VALUE_KEY]).toBe("8");
     expect(converterBitsValue(adc)).toBe("8");
     expect(converterBitCount(adc)).toBe(8);
-    const legacy = { ...adc, values: { [CONVERTER_BITS_VALUE_KEY]: "k1" } };
-    expect(converterBitsValue(legacy)).toBe("8");
-    expect(converterBitCount(legacy)).toBe(8);
     const missing = { ...adc, values: {} };
     expect(converterBitsValue(missing)).toBe("8");
     expect(converterBitCount(missing)).toBe(8);
@@ -125,7 +122,7 @@ describe("converter bit width and bus ports", () => {
       expect(converterBitsResolution(String(bits))).toMatchObject({ bits, valid: true });
       expect(converterBusName(String(bits))).toBe(bits === 1 ? "D<0>" : `D<${bits - 1}:0>`);
     }
-    for (const bits of ["0", "-1", "3.5", "abc", String(MAX_CONVERTER_BITS + 1)]) {
+    for (const bits of ["0", "-1", "3.5", "abc", "k1", String(MAX_CONVERTER_BITS + 1)]) {
       expect(converterBitsResolution(bits).valid).toBe(false);
     }
     expect(converterBitCount(component("adc", "ADC1", { [CONVERTER_BITS_VALUE_KEY]: "abc" }))).toBeNull();
@@ -154,8 +151,8 @@ describe("converter bit width and bus ports", () => {
   it("shows the bit width in the Quantizer view", () => {
     const quantizer = { ...component("adc", "ADCQ", { [CONVERTER_BITS_VALUE_KEY]: "16", valueVisible: "false" }), variantId: "quantizer" };
     expect(makeComponentCell(quantizer).attr("label/text")).toBe("16b ADC");
-    expect(makeComponentCell(component("adc", "ADC1")).attr("busPinLabel/text")).toBe("D<7:0>");
-    expect(makeComponentCell(component("dac", "DAC1")).attr("busPinLabel/text")).toBe("D<7:0>");
+    expect(makeComponentCell(component("adc", "ADC1")).attr("busPinLabel/text")).toBe("");
+    expect(makeComponentCell(component("dac", "DAC1")).attr("busPinLabel/text")).toBe("");
   });
 
   it("expands converter bus ports in MSB-to-LSB order for 1, 2, 8, and 16 bits", () => {

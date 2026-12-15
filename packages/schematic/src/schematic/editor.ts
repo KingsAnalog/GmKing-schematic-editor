@@ -242,6 +242,10 @@ import {
 } from "./renderer";
 import { makeInductorCouplingCell } from "./inductorCouplingCell";
 import { inductorCouplingFlipsReferenceLabel } from "./inductorCouplingGeometry";
+import {
+  inductorCouplingLabelOffset,
+  updateInductorCoupling
+} from "./inductorCouplingModel";
 import type { SchematicSelectionContents } from "./selection/selectionSummary";
 import { renderSchematicSelectionSummary } from "./selection/selectionSummaryRenderer";
 import {
@@ -404,6 +408,7 @@ export class SchematicEditor implements SchematicHostedEditor {
   private readonly scheduledFrames = new Set<number>();
   private wireCrossingFramePending = false;
   private referenceDrag?: { id: string; pointerId: number; start: Point; offset: Point; moved: boolean };
+  private couplingLabelDrag?: { id: string; pointerId: number; start: Point; offset: Point; moved: boolean };
   private destroyResult: Promise<void> | null = null;
   private initialized = false;
   private destroyed = false;
@@ -2394,6 +2399,90 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.syncSelectionStyles();
   }
 
+  private readonly beginCouplingLabelDrag = (event: PointerEvent) => {
+    if (this.couplingLabelDrag || this.referenceDrag || event.button !== 0 || !event.isPrimary
+      || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
+      || this.transientToolSession.mode !== "select"
+      || this.inductorInteractions.pendingSourceId || this.controlProbeSourceId
+      || this.noteDraft || this.presentationMode) return;
+    const target = (event.target as Element | null)?.closest('[joint-selector="label"]');
+    const id = target?.closest("[model-id]")?.getAttribute("model-id");
+    const coupling = (this.document.inductorCouplings ?? []).find(candidate => candidate.id === id);
+    const cell = id ? this.graphAdapter.getCell(id) : null;
+    if (!coupling || !coupling.showLabel || !cell || cell.get("layerLocked")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.focusCanvas();
+    this.hostFinishActiveEdits();
+    this.setSelection([coupling.id]);
+    this.couplingLabelDrag = {
+      id: coupling.id,
+      pointerId: event.pointerId,
+      start: this.localPointFromClient(event.clientX, event.clientY),
+      offset: inductorCouplingLabelOffset(coupling),
+      moved: false
+    };
+  };
+
+  private readonly moveCouplingLabelDrag = (event: PointerEvent) => {
+    const drag = this.couplingLabelDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const point = this.localPointFromClient(event.clientX, event.clientY);
+    if (!drag.moved && Math.hypot(point.x - drag.start.x, point.y - drag.start.y) < 1) return;
+    drag.moved = true;
+    const coupling = (this.document.inductorCouplings ?? []).find(candidate => candidate.id === drag.id);
+    if (!coupling) return;
+    const offset = this.draggedCouplingLabelOffset(point, drag);
+    const preview = {
+      ...coupling,
+      labelOffset: offset.x === 0 && offset.y === 0 ? undefined : offset
+    };
+    const cell = makeInductorCouplingCell(this.document, preview, true);
+    if (cell) this.incrementalRenderer.replaceGraphCellPreservingZ(coupling.id, cell);
+  };
+
+  private readonly endCouplingLabelDrag = (event: PointerEvent) => {
+    const drag = this.couplingLabelDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "pointercancel") {
+      this.cancelCouplingLabelDrag();
+      return;
+    }
+    this.couplingLabelDrag = undefined;
+    const coupling = (this.document.inductorCouplings ?? []).find(candidate => candidate.id === drag.id);
+    if (!drag.moved || !coupling) return;
+    const offset = this.draggedCouplingLabelOffset(
+      this.localPointFromClient(event.clientX, event.clientY),
+      drag
+    );
+    const current = inductorCouplingLabelOffset(coupling);
+    if (current.x === offset.x && current.y === offset.y) {
+      this.renderInductorCouplings();
+      return;
+    }
+    this.commitDisplayChange(() => {
+      updateInductorCoupling(this.document, drag.id, { labelOffset: offset });
+    });
+  };
+
+  private draggedCouplingLabelOffset(point: Point, drag: { start: Point; offset: Point }) {
+    return {
+      x: Math.round(drag.offset.x + point.x - drag.start.x),
+      y: Math.round(drag.offset.y + point.y - drag.start.y)
+    };
+  }
+
+  private cancelCouplingLabelDrag() {
+    if (!this.couplingLabelDrag) return;
+    this.couplingLabelDrag = undefined;
+    this.renderInductorCouplings();
+    this.syncSelectionStyles();
+  }
+
   private bindPaperElementViewportCanvasDomInteractions() {
     const { signal } = this.lifecycleController;
     this.options.paperEl.addEventListener("pointerdown", this.beginReferenceDrag, { capture: true, signal });
@@ -2401,6 +2490,11 @@ export class SchematicEditor implements SchematicHostedEditor {
     this.host.ownerWindow.addEventListener("pointerup", this.endReferenceDrag, { capture: true, signal });
     this.host.ownerWindow.addEventListener("pointercancel", this.endReferenceDrag, { capture: true, signal });
     this.host.ownerWindow.addEventListener("blur", () => this.cancelReferenceDrag(), { signal });
+    this.options.paperEl.addEventListener("pointerdown", this.beginCouplingLabelDrag, { capture: true, signal });
+    this.host.ownerWindow.addEventListener("pointermove", this.moveCouplingLabelDrag, { capture: true, signal });
+    this.host.ownerWindow.addEventListener("pointerup", this.endCouplingLabelDrag, { capture: true, signal });
+    this.host.ownerWindow.addEventListener("pointercancel", this.endCouplingLabelDrag, { capture: true, signal });
+    this.host.ownerWindow.addEventListener("blur", () => this.cancelCouplingLabelDrag(), { signal });
     this.options.paperEl.addEventListener(
       "pointerdown",
       this.handleShapeResizePointerDown,
@@ -2835,6 +2929,12 @@ export class SchematicEditor implements SchematicHostedEditor {
       event.preventDefault();
       event.stopPropagation();
       this.cancelReferenceDrag();
+      return;
+    }
+    if (key === "escape" && this.couplingLabelDrag) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelCouplingLabelDrag();
       return;
     }
     if (key === "escape" && this.shapeResizeSession.isActive) {
@@ -3864,6 +3964,15 @@ export class SchematicEditor implements SchematicHostedEditor {
       this.setStatus(result.status);
       return;
     }
+    if (this.transientToolSession.mode === "label") {
+      this.showToolCursorFeedback("rotate");
+      const result = this.netLabelToolController.rotatePreview();
+      this.updateNetLabelPreview(this.routingPointer?.point ?? this.lastPointerPoint);
+      if (this.netLabelToolController.snapshot().armedName) {
+        this.setStatus(`Preview rotation ${result.rotation} deg. Click a wire to place; Esc cancels.`);
+      }
+      return;
+    }
 
     this.hostFinishActiveEdits();
     if (!this.selectionSession.hasAny()) {
@@ -3911,6 +4020,14 @@ export class SchematicEditor implements SchematicHostedEditor {
       }
       this.updateCopyPreview(this.lastPointerPoint ?? this.copyController.anchor);
       this.setStatus(result.status);
+      return;
+    }
+    if (this.transientToolSession.mode === "label") {
+      const result = this.netLabelToolController.mirrorPreview(axis);
+      this.updateNetLabelPreview(this.routingPointer?.point ?? this.lastPointerPoint);
+      if (this.netLabelToolController.snapshot().armedName) {
+        this.setStatus(`Preview mirrored ${axis === "x" ? "left-right" : "up-down"}${result.rotation ? ` at ${result.rotation} deg` : ""}. Click a wire to place; Esc cancels.`);
+      }
       return;
     }
 
@@ -4186,7 +4303,7 @@ export class SchematicEditor implements SchematicHostedEditor {
   private restoreHistoryContent(content: SchematicContent | null, origin: "undo" | "redo") {
     if (!content) return;
     // A live drag can put the canvas ahead of the document snapshot.
-    const previous = this.referenceDrag || this.shapeResizeSession.isActive || this.pointerMove
+    const previous = this.referenceDrag || this.couplingLabelDrag || this.shapeResizeSession.isActive || this.pointerMove
       || this.cellGeometryInteractionCoordinator.hasActiveInteraction ? undefined : {
         document: { ...this.document },
         selectedIds: new Set(this.selectionSession.selectedIds),
@@ -4203,6 +4320,7 @@ export class SchematicEditor implements SchematicHostedEditor {
 
   private restoreDocumentState(parsed: SchematicDocument) {
     this.referenceDrag = undefined;
+    this.couplingLabelDrag = undefined;
     restoreSchematicDocumentOp(this.document, parsed);
     this.rebuildCounters();
     this.setMixedSelection([], [], false);
@@ -4750,13 +4868,22 @@ export class SchematicEditor implements SchematicHostedEditor {
   }
 
   private updateNetLabelPreview(point: Point | null) {
-    const attachment = this.transientToolSession.mode === "label" && point
+    const active = this.transientToolSession.mode === "label" && !!point;
+    const attachment = active && point
       ? this.routingWireAttachment(point, this.routingPointer?.wireId)
       : null;
-    const preview = attachment && this.netLabelToolController.buildPreview(this.document, attachment.point, attachment.wireId);
-    this.showRoutingSnap(preview ? preview.attachment.point : null);
+    const preview = active && point
+      ? this.netLabelToolController.buildPreview(this.document, point, undefined, attachment)
+      : null;
+    this.showRoutingSnap(preview?.attachment?.point ?? null);
     this.previewRenderer.renderLabel(preview
-      ? { id: PREVIEW_NET_LABEL_ID, name: preview.name, attachment: preview.attachment }
+      ? {
+          id: PREVIEW_NET_LABEL_ID,
+          name: preview.name,
+          attachment: preview.attachment ?? { wireId: "", point: preview.anchor },
+          ...(preview.rotation ? { rotation: preview.rotation } : {}),
+          ...(preview.mirrored ? { mirrored: true } : {})
+        }
       : null);
   }
 
@@ -5357,7 +5484,10 @@ export class SchematicEditor implements SchematicHostedEditor {
   }
 
   private syncToolUi(resolution?: NetResolution) {
-    if (this.transientToolSession.mode !== "select") this.cancelReferenceDrag();
+    if (this.transientToolSession.mode !== "select") {
+      this.cancelReferenceDrag();
+      this.cancelCouplingLabelDrag();
+    }
     this.syncToolCursor();
     this.scheduleWireCrossings();
     const wireCrossings = this.options.shellEl.querySelector<HTMLSelectElement>("[data-schematic-wire-crossings]");

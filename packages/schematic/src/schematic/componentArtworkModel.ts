@@ -17,7 +17,6 @@ import {
   converterLabelPosition,
   converterLabelText
 } from "./symbols/converterSymbols";
-import { converterBitsValue, converterBusName } from "./converterModel";
 import { symbolAccentStrokeWidth, symbolStrokeWidth } from "./symbols/symbolRegistry";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { mosfetCircleGeometry } from "./symbols/mosSymbols";
@@ -478,7 +477,7 @@ export function resolveComponentArtwork(
   const displayValue = componentValueVisible(instance) ? componentDisplayValue(instance, def) : "";
   const analogBufferFamilyLabel = analogBufferFamilyLabelText(def.symbol, gainPolarity);
   const converterLabel = converterLabelText(def.symbol, visibleConverterBits);
-  const converterBusLabel = isConverter ? converterBusName(converterBitsValue(instance)) : "";
+  const converterBusLabel = "";
   const converterBusLabelPosition = converterBusLabel
     ? converterBusPinLabelPosition(def.symbol, def.size.width, def.size.height)
     : null;

@@ -218,6 +218,9 @@ export interface NetLabel {
   id: string;
   layerId?: string;
   fontFamily?: SchematicTextFont;
+  /** Rotation in 90-degree steps around the label's lower-center anchor. */
+  rotation?: number;
+  mirrored?: boolean;
   name: string;
   attachment: NetLabelAttachment;
 }
@@ -286,6 +289,8 @@ export interface InductorCoupling {
   labelMode: InductorCouplingLabelMode;
   turnsRatio?: readonly [number, number];
   showLabel: boolean;
+  labelFontSize?: number;
+  labelOffset?: Point;
   showArc: boolean;
   showCore: boolean;
   arcFlipped: boolean;

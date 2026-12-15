@@ -149,13 +149,19 @@ describe("single schematic document file codec", () => {
 
     restored.inductorCouplings![0].labelMode = "ratio";
     restored.inductorCouplings![0].showLabel = true;
+    restored.inductorCouplings![0].labelFontSize = 18;
+    restored.inductorCouplings![0].labelOffset = { x: 24, y: -12 };
     restored.inductorCouplings![0].appearance = { color: "#005f9e" };
     const serialized = serializeSchematicDocumentFile(restored);
     expect(JSON.parse(serialized).schematic.inductorCouplings[0]).toMatchObject({
       labelMode: "ratio",
       showLabel: true,
+      labelFontSize: 18,
+      labelOffset: { x: 24, y: -12 },
       appearance: { color: "#005f9e" }
     });
+    expect(parseSchematicDocumentFile(serialized).inductorCouplings?.[0])
+      .toMatchObject({ labelFontSize: 18, labelOffset: { x: 24, y: -12 } });
     expect(parseSchematicDocumentFile(serialized).inductorCouplings?.[0].appearance)
       .toEqual({ color: "#005f9e" });
   });
@@ -264,6 +270,23 @@ describe("single schematic document file codec", () => {
     expect(restored.wires.some(wire => wire.id === "horizontal-segment-1")).toBe(true);
     const normalized = serializeSchematicDocumentFile(restored);
     expect(serializeSchematicDocumentFile(parseSchematicDocumentFile(normalized))).toBe(normalized);
+  });
+
+  it("round trips net label rotation and mirror in the current document format", () => {
+    const document = documentFixture();
+    document.netLabels[0].rotation = 270;
+    document.netLabels[0].mirrored = true;
+    const file = serializeSchematicDocumentFile(document);
+    expect(JSON.parse(file).schematic.netLabels[0]).toMatchObject({
+      id: "net-label-1",
+      rotation: 270,
+      mirrored: true
+    });
+    expect(parseSchematicDocumentFile(file).netLabels[0]).toMatchObject({
+      rotation: 270,
+      mirrored: true,
+      attachment: { wireId: "horizontal", point: { x: 20, y: 0 } }
+    });
   });
 
   it("rejects malformed per-object layer state", () => {

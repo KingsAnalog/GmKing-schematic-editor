@@ -1,5 +1,8 @@
 import { inductorCouplingGeometry } from "./inductorCouplingGeometry";
-import { inductorCouplingColor } from "./inductorCouplingModel";
+import {
+  DEFAULT_INDUCTOR_COUPLING_LABEL_FONT_SIZE,
+  inductorCouplingColor
+} from "./inductorCouplingModel";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { escapeAttribute, escapeHtml } from "./uiUtils";
 import type { ComponentInstance, InductorCoupling } from "./types";
@@ -7,7 +10,7 @@ import { SCHEMATIC_FONT_STACK } from "./schematicFont";
 
 export const INDUCTOR_COUPLING_COLOR = "#111111";
 export const INDUCTOR_COUPLING_SELECTED_COLOR = "#005f9e";
-export const INDUCTOR_COUPLING_LABEL_FONT_SIZE = 12;
+export const INDUCTOR_COUPLING_LABEL_FONT_SIZE = DEFAULT_INDUCTOR_COUPLING_LABEL_FONT_SIZE;
 
 export function inductorCouplingCellAttrs(
   document: { components: readonly ComponentInstance[] },
@@ -49,6 +52,7 @@ export function inductorCouplingCellAttrs(
     label: {
       text: geometry.label,
       fill: color,
+      fontSize: geometry.labelFontSize,
       opacity: geometry.label ? 1 : 0
     }
   };
@@ -71,7 +75,7 @@ export function renderInductorCouplingSvg(
     ? `<path data-coupling-arrows d="${escapeAttribute(geometry.arrowPath)}" fill="${color}" stroke="none" />`
     : "";
   const label = geometry.label
-    ? `<text data-coupling-label x="${geometry.labelPosition.x}" y="${geometry.labelPosition.y}" fill="${color}" stroke="none" font-family="${escapeAttribute(SCHEMATIC_FONT_STACK)}" font-size="${INDUCTOR_COUPLING_LABEL_FONT_SIZE}" font-weight="700" text-anchor="middle" dominant-baseline="central">${escapeHtml(geometry.label)}</text>`
+    ? `<text data-coupling-label x="${geometry.labelPosition.x}" y="${geometry.labelPosition.y}" fill="${color}" stroke="none" font-family="${escapeAttribute(SCHEMATIC_FONT_STACK)}" font-size="${geometry.labelFontSize}" font-weight="700" text-anchor="middle" dominant-baseline="central">${escapeHtml(geometry.label)}</text>`
     : "";
   return `<g data-inductor-coupling-id="${escapeAttribute(coupling.id)}">${core}${arc}${arrows}${label}</g>`;
 }

@@ -29,7 +29,6 @@ import {
   type LibraryShapeStyleProperty,
   type LibraryShapeStyleValue
 } from "./libraryShapeStyleModel";
-import type { TriangleEdge } from "./triangleComponentModel";
 import {
   isFilterKind,
   isFunctionBlockTimeDomain,
@@ -132,10 +131,6 @@ export interface SchematicPropertyPanelControllerCallbacks {
   onRectanglePropertyInput?: (property: RectangleProperty, value: string) => void;
   onRectanglePropertyCommit?: (property: RectangleProperty, value: string) => void;
   onRectanglePropertyCancel?: (property: RectangleProperty) => void;
-  onTrianglePinsEditStart?: (edge: TriangleEdge) => void;
-  onTrianglePinsInput?: (edge: TriangleEdge, value: string) => void;
-  onTrianglePinsCommit?: (edge: TriangleEdge, value: string) => void;
-  onTrianglePinsCancel?: (edge: TriangleEdge) => void;
   onComponentVariantChange?: (value: string) => void;
   onShortPinChange?: (enabled: boolean) => void;
   onComponentScaleChange?: (value: ComponentScale) => void;
@@ -160,6 +155,7 @@ export interface SchematicPropertyPanelControllerCallbacks {
   onInductorCouplingTurnsChange?: (couplingId: string, ratio: readonly [number, number]) => void;
   onInductorCouplingAutoName?: (couplingId: string) => void;
   onInductorCouplingLabelModeChange?: (couplingId: string, value: "coefficient" | "ratio") => void;
+  onInductorCouplingLabelFontSizeChange?: (couplingId: string, value: string) => void;
   onInductorCouplingShowLabelChange?: (couplingId: string, visible: boolean) => void;
   onInductorCouplingShowArcChange?: (couplingId: string, visible: boolean) => void;
   onInductorCouplingShowCoreChange?: (couplingId: string, visible: boolean) => void;
@@ -204,7 +200,8 @@ type PropertyPanelElements = {
   couplingExistingFields: HTMLElement;
   couplingCoefficientInput: HTMLInputElement;
   couplingLabelModeControl: HTMLElement;
-  couplingShowLabelControl: HTMLElement;
+  couplingShowLabelInput: HTMLInputElement;
+  couplingLabelSizeInput: HTMLInputElement;
   couplingShowArcInput: HTMLInputElement;
   couplingShowCoreControl: HTMLElement;
   couplingColorInput: HTMLInputElement;
@@ -270,8 +267,6 @@ type PropertyPanelElements = {
   inductorCouplingList: HTMLElement;
   inductorAddCouplingButton: HTMLButtonElement;
   rectangleFields: HTMLElement | null;
-  triangleFields: HTMLElement | null;
-  triangleInputs: NodeListOf<HTMLInputElement>;
   rectangleInputs: NodeListOf<HTMLInputElement>;
   timeDomainRow: HTMLElement;
   timeDomainControl: HTMLElement;
@@ -334,6 +329,7 @@ const PROPERTY_EDIT_SELECTOR = [
   "[data-property-vsource-field]",
   "[data-property-ref]",
   "[data-property-ref-size]",
+  "[data-property-coupling-label-size]",
   "[data-property-wire-stroke-width]",
   "[data-property-value]",
   "[data-property-note-font-size]",
@@ -345,7 +341,6 @@ const PROPERTY_EDIT_SELECTOR = [
   "[data-property-note-fill-opacity]",
   "[data-property-note-text-color]",
   "[data-property-rectangle]",
-  "[data-property-triangle-pins]",
   "[data-property-library-shape-stroke-width]",
   "[data-property-library-shape-corner-radius]",
   "[data-property-library-shape-fill-color]",
@@ -419,7 +414,8 @@ export class SchematicPropertyPanelController {
     const couplingExistingFields = this.root.querySelector<HTMLElement>("[data-property-coupling-existing-fields]");
     const couplingCoefficientInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-coefficient]");
     const couplingLabelModeControl = this.root.querySelector<HTMLElement>("[data-property-coupling-label-mode]");
-    const couplingShowLabelControl = this.root.querySelector<HTMLElement>("[data-property-coupling-show-label]");
+    const couplingShowLabelInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-show-label]");
+    const couplingLabelSizeInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-label-size]");
     const couplingShowArcInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-show-arc]");
     const couplingShowCoreControl = this.root.querySelector<HTMLElement>("[data-property-coupling-show-core]");
     const couplingColorInput = this.root.querySelector<HTMLInputElement>("[data-property-coupling-color]");
@@ -488,8 +484,6 @@ export class SchematicPropertyPanelController {
     const inductorCouplingList = this.root.querySelector<HTMLElement>("[data-property-inductor-coupling-list]");
     const inductorAddCouplingButton = this.root.querySelector<HTMLButtonElement>("[data-property-inductor-add-coupling]");
     const rectangleFields = this.root.querySelector<HTMLElement>("[data-property-rectangle-fields]");
-    const triangleFields = this.root.querySelector<HTMLElement>("[data-property-triangle-fields]");
-    const triangleInputs = this.root.querySelectorAll<HTMLInputElement>("[data-property-triangle-pins]");
     const rectangleInputs = this.root.querySelectorAll<HTMLInputElement>("[data-property-rectangle]");
     const timeDomainRow = this.root.querySelector<HTMLElement>("[data-property-time-domain-row]");
     const timeDomainControl = this.root.querySelector<HTMLElement>("[data-property-time-domain]");
@@ -533,7 +527,7 @@ export class SchematicPropertyPanelController {
     const noteSwatches = this.root.querySelectorAll<HTMLButtonElement>("[data-note-background-swatch]");
     const componentColorSwatches = this.root.querySelectorAll<HTMLButtonElement>("[data-component-color-swatch]");
     if (!mosThickGateRow || !mosThickGateControl) return null;
-    if (!empty || !componentForm || !couplingForm || !couplingPair || !couplingExistingFields || !couplingCoefficientInput || !couplingLabelModeControl || !couplingShowLabelControl || !couplingShowArcInput || !couplingShowCoreControl || !couplingColorInput || !couplingCreateButton || !noteForm || !cellRow || !cellSelect || !refInput || !labelVisibilityInput || !componentColorRow || !componentColorInput || !gainPolarityRow || !gainPolarityControl || gainPolarityButtons.length !== 3 || !valueRow || !valueLabel || !valueInput || !valueUnit || !inductorFields || !inductorTapControl || !inductorDotControl || !inductorCouplingList || !inductorAddCouplingButton || !timeDomainRow || !timeDomainControl || timeDomainButtons.length !== 2 || !variantRow || !variantLabel || !variantSelect || !variantSegmented || !clockRow || !clockSelect || !clockSegmented || dffRows.length !== 5 || !filterKindRow || !filterKindSelect || !mosPinsRow || !mosPinsSegmented || !mosArrowRow || !mosArrowSegmented || !transistorCircleRow || !transistorCircleControl || transistorCircleButtons.length !== 2 || !pinVisibilityRow || !noteBackgroundRow || !noteBackgroundInput || !noteFontSizeRow || !noteFontSizeInput || !noteAnchor || !noteTextRow || !noteText) {
+    if (!empty || !componentForm || !couplingForm || !couplingPair || !couplingExistingFields || !couplingCoefficientInput || !couplingLabelModeControl || !couplingShowLabelInput || !couplingLabelSizeInput || !couplingShowArcInput || !couplingShowCoreControl || !couplingColorInput || !couplingCreateButton || !noteForm || !cellRow || !cellSelect || !refInput || !labelVisibilityInput || !componentColorRow || !componentColorInput || !gainPolarityRow || !gainPolarityControl || gainPolarityButtons.length !== 3 || !valueRow || !valueLabel || !valueInput || !valueUnit || !inductorFields || !inductorTapControl || !inductorDotControl || !inductorCouplingList || !inductorAddCouplingButton || !timeDomainRow || !timeDomainControl || timeDomainButtons.length !== 2 || !variantRow || !variantLabel || !variantSelect || !variantSegmented || !clockRow || !clockSelect || !clockSegmented || dffRows.length !== 5 || !filterKindRow || !filterKindSelect || !mosPinsRow || !mosPinsSegmented || !mosArrowRow || !mosArrowSegmented || !transistorCircleRow || !transistorCircleControl || transistorCircleButtons.length !== 2 || !pinVisibilityRow || !noteBackgroundRow || !noteBackgroundInput || !noteFontSizeRow || !noteFontSizeInput || !noteAnchor || !noteTextRow || !noteText) {
       return null;
     }
     if (identityFields && !cachedIdentity) {
@@ -548,7 +542,8 @@ export class SchematicPropertyPanelController {
       couplingExistingFields,
       couplingCoefficientInput,
       couplingLabelModeControl,
-      couplingShowLabelControl,
+      couplingShowLabelInput,
+      couplingLabelSizeInput,
       couplingShowArcInput,
       couplingShowCoreControl,
       couplingColorInput,
@@ -614,8 +609,6 @@ export class SchematicPropertyPanelController {
       inductorCouplingList,
       inductorAddCouplingButton,
       rectangleFields,
-      triangleFields,
-      triangleInputs,
       rectangleInputs,
       timeDomainRow,
       timeDomainControl,
@@ -686,7 +679,6 @@ export class SchematicPropertyPanelController {
     if (elements.inductorLayoutRow) elements.inductorLayoutRow.hidden = true;
     elements.inductorCouplingList.replaceChildren();
     if (elements.rectangleFields) elements.rectangleFields.hidden = true;
-    if (elements.triangleFields) elements.triangleFields.hidden = true;
     elements.timeDomainRow.hidden = true;
     elements.valueUnit.hidden = true;
     elements.valueUnit.textContent = "";
@@ -985,7 +977,6 @@ export class SchematicPropertyPanelController {
     }
     this.syncInductor(elements, component.inductor);
     if (elements.rectangleFields) elements.rectangleFields.hidden = !component.rectangle;
-    if (elements.triangleFields) elements.triangleFields.hidden = true;
     if (component.rectangle && elements.rectangleInputs.length === 2) {
       elements.rectangleInputs.forEach((input) => {
         const property = input.dataset.propertyRectangle as RectangleProperty;
@@ -1280,8 +1271,12 @@ export class SchematicPropertyPanelController {
       { value: "true", label: t("ui.visible", "Show") },
       { value: "false", label: t("ui.hidden", "Hide") }
     ];
-    this.syncSegmentedButtons(elements.couplingShowLabelControl, visibilityOptions,
-      uniformValue(String(coupling.showLabel === true)), "propertyCouplingLabelVisibility");
+    elements.couplingShowLabelInput.checked = coupling.showLabel === true;
+    elements.couplingLabelSizeInput.dataset.couplingId = coupling.id;
+    this.syncTextAggregate(
+      elements.couplingLabelSizeInput,
+      uniformValue(String(coupling.labelFontSize ?? 12))
+    );
     elements.couplingShowArcInput.checked = coupling.showArc !== false;
     elements.couplingShowArcInput.dataset.couplingId = coupling.id;
     this.syncSegmentedButtons(elements.couplingShowCoreControl, visibilityOptions,
@@ -1612,7 +1607,6 @@ export class SchematicPropertyPanelController {
       }
     };
     const rectangleProperty = input.dataset.propertyRectangle as RectangleProperty;
-    const triangleEdge = input.dataset.propertyTrianglePins as TriangleEdge;
     const shapeStyleBinding = (
       property: LibraryShapeStyleProperty,
       kind: PropertyInputBinding["kind"] = "text"
@@ -1632,6 +1626,13 @@ export class SchematicPropertyPanelController {
         cancel: callbacks.onComponentRefCancel
       },
       "data-property-ref-size": { kind: "text", commit: callbacks.onReferenceFontSizeChange },
+      "data-property-coupling-label-size": {
+        kind: "text",
+        commit: value => {
+          const couplingId = this.couplingIdFromPanel();
+          if (couplingId) callbacks.onInductorCouplingLabelFontSizeChange?.(couplingId, value);
+        }
+      },
       "data-property-wire-stroke-width": { kind: "text", commit: callbacks.onWireStrokeWidthChange },
       "data-property-value": {
         kind: "text",
@@ -1696,13 +1697,6 @@ export class SchematicPropertyPanelController {
         commit: callbacks.onNoteFillOpacityCommit,
         cancel: callbacks.onNoteFillOpacityCancel
       },
-      "data-property-triangle-pins": {
-        kind: "text",
-        start: () => callbacks.onTrianglePinsEditStart?.(triangleEdge),
-        input: value => callbacks.onTrianglePinsInput?.(triangleEdge, value),
-        commit: value => callbacks.onTrianglePinsCommit?.(triangleEdge, value),
-        cancel: () => callbacks.onTrianglePinsCancel?.(triangleEdge)
-      },
       "data-property-rectangle": {
         kind: "text",
         start: () => callbacks.onRectanglePropertyEditStart?.(rectangleProperty),
@@ -1748,6 +1742,7 @@ export class SchematicPropertyPanelController {
     const libraryShapeFillEnabled = this.closestInRoot<HTMLInputElement>(event, "[data-property-library-shape-fill-enabled]");
     const noteFillEnabled = this.closestInRoot<HTMLInputElement>(event, "[data-property-note-fill-enabled]");
     const labelVisibilityInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-label-visible]");
+    const couplingShowLabelInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-coupling-show-label]");
     const valueVisibilityInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-value-visible]");
     const differentialOutputsInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-differential-outputs-same]");
     const wireDigitalSlashInput = this.closestInRoot<HTMLInputElement>(event, "[data-property-wire-digital-slash]");
@@ -1779,6 +1774,13 @@ export class SchematicPropertyPanelController {
     }
     if (cellSelect && cellSelect.value) this.callbacks.onComponentCellChange?.(cellSelect.value as ComponentType);
     if (labelVisibilityInput) this.callbacks.onComponentLabelVisibilityChange?.(this.checkboxValue(labelVisibilityInput));
+    if (couplingShowLabelInput) {
+      const couplingId = this.couplingIdFromPanel();
+      if (couplingId) this.callbacks.onInductorCouplingShowLabelChange?.(
+        couplingId,
+        this.checkboxValue(couplingShowLabelInput)
+      );
+    }
     if (valueVisibilityInput) this.callbacks.onComponentValueVisibilityChange?.(this.checkboxValue(valueVisibilityInput));
     if (differentialOutputsInput) {
       this.callbacks.onComponentDifferentialOutputsChange?.(this.checkboxValue(differentialOutputsInput));
@@ -1900,12 +1902,11 @@ export class SchematicPropertyPanelController {
       return;
     }
     const visibility = this.closestInRoot<HTMLButtonElement>(event,
-      "[data-property-coupling-label-visibility], [data-property-coupling-core-visibility]");
+      "[data-property-coupling-core-visibility]");
     if (visibility && !visibility.disabled) {
       event.preventDefault();
       const couplingId = this.couplingIdFromPanel();
-      const { propertyCouplingLabelVisibility: label, propertyCouplingCoreVisibility: core } = visibility.dataset;
-      if (couplingId && label !== undefined) this.callbacks.onInductorCouplingShowLabelChange?.(couplingId, label === "true");
+      const core = visibility.dataset.propertyCouplingCoreVisibility;
       if (couplingId && core !== undefined) this.callbacks.onInductorCouplingShowCoreChange?.(couplingId, core === "true");
       return;
     }

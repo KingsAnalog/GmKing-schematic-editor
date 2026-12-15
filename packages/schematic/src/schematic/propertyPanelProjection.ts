@@ -103,6 +103,7 @@ import {
   couplingPartnerId,
   findInductorCoupling,
   inductorCouplingCustomColor,
+  inductorCouplingLabelFontSize,
   inductorCouplingTurns,
   inductorCouplingsFor
 } from "./inductorCouplingModel";
@@ -559,6 +560,7 @@ function buildInductorCouplingInput(
     coefficientAuto: coupling.coefficientAuto,
     labelMode: coupling.labelMode,
     showLabel: coupling.showLabel,
+    labelFontSize: inductorCouplingLabelFontSize(coupling),
     turnsRatio: inductorCouplingTurns(document, coupling),
     showArc: coupling.showArc,
     showCore: coupling.showCore,

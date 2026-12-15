@@ -274,10 +274,6 @@ export class SchematicPropertyInteractionController {
         this.cancel(libraryShapeStyleEditKind(property)),
       onRectanglePropertyEditStart: (property) =>
         this.begin(rectanglePropertyEditKind(property)),
-      onTrianglePinsEditStart: edge => this.begin(`triangle-pins:${edge}`),
-      onTrianglePinsInput: (edge, value) => this.preview(`triangle-pins:${edge}`, { kind: "triangle-pins", edge, value }),
-      onTrianglePinsCommit: (edge, value) => this.commit(`triangle-pins:${edge}`, { kind: "triangle-pins", edge, value }),
-      onTrianglePinsCancel: edge => this.cancel(`triangle-pins:${edge}`),
       onRectanglePropertyInput: (property, value) => this.preview(
         rectanglePropertyEditKind(property),
         rectanglePropertyCommand(property, value)
@@ -354,11 +350,7 @@ function libraryShapeStyleEditKind(property: LibraryShapeStyleProperty) {
 
 const RECTANGLE_EDIT_KINDS = {
   width: "rectangle-width",
-  height: "rectangle-height",
-  leftPins: "rectangle-left-pins",
-  rightPins: "rectangle-right-pins",
-  topPins: "rectangle-top-pins",
-  bottomPins: "rectangle-bottom-pins"
+  height: "rectangle-height"
 } as const satisfies Record<RectangleProperty, SchematicPropertyEditKind>;
 
 function rectanglePropertyEditKind(property: RectangleProperty) {

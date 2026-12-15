@@ -73,6 +73,7 @@ export const SCHEMATIC_UI_ZH: Record<string, string> = {
   "ui.inspectorViews": "检查面板视图",
   "ui.inverting": "反相",
   "ui.label": "标签",
+  "ui.labelFontSize": "标签字号",
   "ui.layout": "版图",
   "ui.lineStyle": "线型",
   "ui.lineWidth": "线宽",

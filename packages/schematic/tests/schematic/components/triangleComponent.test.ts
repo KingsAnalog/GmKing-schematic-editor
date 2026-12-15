@@ -6,8 +6,7 @@ import { componentValueIssue } from "../../../src/schematic/componentValueSchema
 import { libraryShapeVertices } from "../../../src/schematic/libraryShapeGeometry";
 import { executeSchematicPropertyBatchCommand } from "../../../src/schematic/propertyBatchCommands";
 import { ShapeResizeSession } from "../../../src/schematic/shapeResizeSession";
-import { parseSchematicDocumentFile, serializeSchematicDocumentFile } from "../../../src/schematic/schematicDocumentFile";
-import { TRIANGLE_VERTICES, setTrianglePinCount, setTriangleVertex, triangleVertexWorldPoint } from "../../../src/schematic/triangleComponentModel";
+import { TRIANGLE_VERTICES, setTriangleVertex, triangleVertexWorldPoint } from "../../../src/schematic/triangleComponentModel";
 import { fixtureDocument } from "../support/fixtureDocument";
 import { fixtureComponent } from "../support/fixtures";
 
@@ -86,13 +85,12 @@ describe("triangle pure library shape", () => {
     expect(componentValueIssue(component)).toBeNull();
   });
 
-  it("rejects collapsed shapes and legacy pin edits without changing geometry", () => {
+  it("rejects collapsed shapes without changing geometry", () => {
     const component = fixtureComponent("triangle", "X1", 200, 200);
     const document = fixtureDocument({ components: [component] });
     const baseline = structuredClone(document);
     const selection = { selectedIds: [component.id], selectedNoteIds: [] };
     expect(executeSchematicPropertyBatchCommand(document, selection, { kind: "triangle-vertex", vertex: "a", point: { x: 200, y: 240 } }).kind).toBe("rejected");
-    expect(setTrianglePinCount(component, "bc", 2)).toEqual({ kind: "noop", reason: "unsupported" });
     expect(document).toEqual(baseline);
     component.values["triangleVertex:a:y"] = "40";
     expect(componentValueIssue(component)).not.toBeNull();
@@ -138,22 +136,4 @@ describe("triangle pure library shape", () => {
     expect(resolveComponentDef(component).pins).toEqual([]);
   });
 
-  it("removes legacy pin and hidden-label values during file round trips", () => {
-    const component = fixtureComponent("triangle", "X1", 200, 200);
-    Object.assign(component.values, {
-      labelVisible: "true",
-      "trianglePinCount:ab": "3",
-      "pinVisible:a": "true",
-      "pinMode:a": "output"
-    });
-    const parsed = parseSchematicDocumentFile(
-      serializeSchematicDocumentFile(fixtureDocument({ components: [component] }))
-    ).components[0];
-    expect(parsed.values["trianglePinCount:ab"]).toBeUndefined();
-    expect(parsed.values["pinVisible:a"]).toBeUndefined();
-    expect(parsed.values["pinMode:a"]).toBeUndefined();
-    expect(parsed.values.labelVisible).toBeUndefined();
-    expect(resolveComponentDef(parsed).pins).toEqual([]);
-    expectTextAndPortFree(makeComponentCell(parsed));
-  });
 });

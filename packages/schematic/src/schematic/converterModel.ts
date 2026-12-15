@@ -12,21 +12,19 @@ export const MAX_EXPLICIT_QUANTIZER_BITS = 5;
 
 export function converterBitsValue(instance: Pick<ComponentInstance, "values">) {
   const raw = (instance.values[CONVERTER_BITS_VALUE_KEY] ?? "").trim();
-  if (!raw || raw.toLowerCase() === "k1") return DEFAULT_CONVERTER_BITS;
+  if (!raw) return DEFAULT_CONVERTER_BITS;
   return raw;
 }
 
 export function converterBitsLabel(bits: unknown) {
   const raw = typeof bits === "string" ? bits.trim() : "";
   if (!raw) return "";
-  const normalized = raw.toLowerCase() === "k1" ? DEFAULT_CONVERTER_BITS : raw;
-  if (!normalized) return "";
-  return /^\d+$/.test(normalized) ? `${normalized}b` : `${normalized} b`;
+  return /^\d+$/.test(raw) ? `${raw}b` : `${raw} b`;
 }
 
 export function converterBitsResolution(bits: unknown) {
   const raw = typeof bits === "string" ? bits.trim() : "";
-  if (!raw || raw.toLowerCase() === "k1") {
+  if (!raw) {
     return { bits: 8, raw: DEFAULT_CONVERTER_BITS, valid: true as const };
   }
   if (/^[1-9]\d*$/.test(raw)) {

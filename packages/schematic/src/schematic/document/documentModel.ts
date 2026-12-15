@@ -1,4 +1,3 @@
-import { alignSavedAmplifierSupplyPins } from "./amplifierSupplyConnections";
 import { getComponentDef, isValidComponentVariant, resolveComponentDef } from "../catalog";
 import { isProcessId } from "../netlist/profiles";
 import { applyNormalizedDocumentWires } from "./documentWires";
@@ -25,6 +24,7 @@ import {
   normalizeInductorCouplings,
   normalizeInductorValues
 } from "../inductorCouplingModel";
+import { netLabelMirrored, netLabelRotation } from "../netLabelModel";
 import type {
   NetLabel,
   SchematicContent,
@@ -126,7 +126,6 @@ export function restoreSchematicDocument(document: SchematicDocument): Schematic
   restored.layerObjectStates = normalizeLayerObjectStates(restored.layerObjectStates);
   normalizeComponentValues(restored);
   normalizeComponentVariants(restored);
-  alignSavedAmplifierSupplyPins(restored);
   normalizeComponentAppearances(restored);
   normalizeInductorCouplings(restored);
   normalizeWireColors(restored);
@@ -156,10 +155,14 @@ export function assignRestoredSchematicDocument(target: SchematicDocument, sourc
 }
 
 function normalizeNetLabel(label: NetLabel): NetLabel {
+  const rotation = netLabelRotation(label);
+  const mirrored = netLabelMirrored(label);
   return {
     id: String(label.id),
     ...(label.layerId === undefined ? {} : { layerId: label.layerId }),
     ...(label.fontFamily === undefined ? {} : { fontFamily: label.fontFamily }),
+    ...(rotation === 0 ? {} : { rotation }),
+    ...(mirrored ? { mirrored: true } : {}),
     name: String(label.name),
     attachment: {
       wireId: String(label.attachment.wireId),
@@ -200,20 +203,6 @@ function normalizeComponentValues(document: SchematicDocument) {
     normalizeInductorValues(component);
     if (component.type === "rectangle") {
       Object.assign(component.values, rectangleSettingsValues(rectangleSettings(component)));
-    }
-    if (component.type === "rectangle" || component.type === "triangle") {
-      // Pure outlines never retain legacy electrical-pin or invisible-label state.
-      Object.keys(component.values).forEach(key => {
-        if (key === "labelVisible"
-          || key === "valueVisible"
-          || key.startsWith("rectanglePinCount:")
-          || key.startsWith("trianglePinCount:")
-          || key.startsWith("pinVisible:")
-          || key.startsWith("pinSymbolVisible:")
-          || key.startsWith("pinMode:")) {
-          delete component.values[key];
-        }
-      });
     }
     if (
       !isTransistorComponentType(component.type)

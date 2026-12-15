@@ -1,4 +1,3 @@
-import { GRID_SIZE } from "./types";
 import type {
   ComponentType,
   ComponentVariantDef,
@@ -61,7 +60,7 @@ export function logicGatePins(inputCount: LogicGateInputCount): PinDef[] {
       y
     })),
     { id: "out", label: "Y", role: "out", x: LOGIC_GATE_OUTPUT_PIN_X, y: 0 },
-    ...logicSupplyPins(LOGIC_GATE_SUPPLY_X, logicGateSize(inputCount).height / 2 + GRID_SIZE)
+    ...logicSupplyPins(LOGIC_GATE_SUPPLY_X, logicGateSize(inputCount).height / 2)
   ];
 }
 

@@ -454,7 +454,7 @@ export class SchematicHierarchyPanel {
   private pinFields(port?: ReturnType<typeof readSheetPort>, compact = false) {
     const name = this.nameInput(port?.name ?? "");
     name.maxLength = 80;
-    name.placeholder = "OUT<7:0>";
+    name.placeholder = "OUT, OUT<7:0>, OUT<3>";
     name.dataset.pinName = "";
     const type = this.selectField(PORT_TYPES, port?.type ?? "input");
     const side = this.selectField(PORT_SIDES, port?.direction ?? "left");

@@ -12,7 +12,7 @@ import { setShortPins, shortPinsEnabled, supportsShortPins } from "./shortPinMod
 import { setComponentScale, supportsComponentScale, type ComponentScale } from "./componentScaleModel";
 import { setVoltageSourceField } from "./voltageSourceModel";
 import { SPNT_POSITION_VALUE_KEY, spntPosition } from "./spntSwitchModel";
-import { setTrianglePinCount, setTriangleVertex, type TriangleEdge, type TriangleVertex } from "./triangleComponentModel";
+import { setTriangleVertex, type TriangleVertex } from "./triangleComponentModel";
 import {
   getComponentVariants,
   resolveComponentPinOptions,
@@ -165,11 +165,6 @@ export type SchematicPropertyBatchCommand =
   | { kind: "component-mos-thick-gate"; thick: boolean }
   | { kind: "rectangle-width"; value: string | number }
   | { kind: "rectangle-height"; value: string | number }
-  | { kind: "rectangle-left-pins"; value: string | number }
-  | { kind: "rectangle-right-pins"; value: string | number }
-  | { kind: "rectangle-top-pins"; value: string | number }
-  | { kind: "rectangle-bottom-pins"; value: string | number }
-  | { kind: "triangle-pins"; edge: TriangleEdge; value: string | number }
   | { kind: "triangle-vertex"; vertex: TriangleVertex; point: Point }
   | {
       kind: "library-shape-style";
@@ -521,12 +516,11 @@ function preflightCommand(
         return incompatibleSelection();
       }
       return preflightComponentMutation(targets, (component) => setTransistorCircle(cloneComponent(component), command.visible));
-    case "triangle-pins":
     case "triangle-vertex":
       if (!onlyComponents(targets) || targets.components.some(component => component.type !== "triangle")) return incompatibleSelection();
-      return preflightComponentGeometryMutation(document, targets, component => command.kind === "triangle-pins"
-        ? setTrianglePinCount(component, command.edge, command.value)
-        : setTriangleVertex(component, command.vertex, command.point));
+      return preflightComponentGeometryMutation(document, targets, component =>
+        setTriangleVertex(component, command.vertex, command.point)
+      );
     case "library-shape-style":
       if (!isLibraryShapeStyleProperty(command.property)) return invalidValue();
       if (!onlyComponents(targets)
@@ -538,10 +532,6 @@ function preflightCommand(
       );
     case "rectangle-width":
     case "rectangle-height":
-    case "rectangle-left-pins":
-    case "rectangle-right-pins":
-    case "rectangle-top-pins":
-    case "rectangle-bottom-pins":
       if (
         !onlyComponents(targets)
         || targets.components.some((component) => component.type !== "rectangle")
@@ -827,10 +817,6 @@ function applyCommand(
       break;
     case "rectangle-width":
     case "rectangle-height":
-    case "rectangle-left-pins":
-    case "rectangle-right-pins":
-    case "rectangle-top-pins":
-    case "rectangle-bottom-pins":
       applyRectangleGeometryChange(
         document,
         targets,
@@ -841,11 +827,9 @@ function applyCommand(
       );
       renderScope = "document";
       break;
-    case "triangle-pins":
     case "triangle-vertex":
-      applyComponentGeometryMutation(document, targets, component => command.kind === "triangle-pins"
-        ? setTrianglePinCount(component, command.edge, command.value)
-        : setTriangleVertex(component, command.vertex, command.point), changed, runtime);
+      applyComponentGeometryMutation(document, targets, component =>
+        setTriangleVertex(component, command.vertex, command.point), changed, runtime);
       renderScope = "document";
       break;
     case "library-shape-style":
@@ -1448,10 +1432,6 @@ function rectanglePropertyForCommand(
   switch (kind) {
     case "rectangle-width": return "width";
     case "rectangle-height": return "height";
-    case "rectangle-left-pins": return "leftPins";
-    case "rectangle-right-pins": return "rightPins";
-    case "rectangle-top-pins": return "topPins";
-    case "rectangle-bottom-pins": return "bottomPins";
   }
 }
 
@@ -1840,7 +1820,6 @@ function setComponentField(component: ComponentInstance, key: string, value: str
 
 function successStatus(command: SchematicPropertyBatchCommand, count: number) {
   switch (command.kind) {
-    case "triangle-pins": return "Triangle pins updated.";
     case "triangle-vertex": return "Triangle reshaped.";
     case "library-shape-style":
       return `${count} shape${count === 1 ? "" : "s"} updated.`;
@@ -1875,10 +1854,6 @@ function successStatus(command: SchematicPropertyBatchCommand, count: number) {
       return `${count} MOS gate thickness setting${count === 1 ? "" : "s"} updated.`;
     case "rectangle-width":
     case "rectangle-height":
-    case "rectangle-left-pins":
-    case "rectangle-right-pins":
-    case "rectangle-top-pins":
-    case "rectangle-bottom-pins":
       return `${count} rectangle${count === 1 ? "" : "s"} resized.`;
     case "component-label-visibility":
     case "component-reference-font":

@@ -15,9 +15,7 @@ function labeled(parts: [ComponentInstance, Record<string, string>][]) {
     const name = names[pin.id];
     if (!name) return [];
     const start = componentPinPoint(part, pin.id);
-    const point = pin.x === 0
-      ? { x: start.x, y: start.y + Math.sign(pin.y || 1) * 20 }
-      : { x: start.x + Math.sign(pin.x) * 20, y: start.y };
+    const point = { x: start.x + Math.sign(pin.x || 1) * 20, y: start.y };
     const id = part.id + "-" + pin.id;
     netLabels.push({ id: "label-" + id, name, attachment: { wireId: id, point } });
     return [fixtureWire(id, [start, point])];

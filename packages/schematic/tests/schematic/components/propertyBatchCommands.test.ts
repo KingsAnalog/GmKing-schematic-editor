@@ -418,25 +418,6 @@ describe("executeSchematicPropertyBatchCommand", () => {
       .toEqual([8, 8]);
   });
 
-  it("rejects legacy rectangle pin commands without changing the document", () => {
-    const rectangle = fixtureComponent("rectangle", "X1", 200, 200);
-    const document = documentWith(fixtureDocument({ components: [rectangle], wires: [] }));
-    const before = structuredClone(document);
-
-    const result = executeSchematicPropertyBatchCommand(
-      document,
-      graphSelection(rectangle.id),
-      { kind: "rectangle-left-pins", value: 1 }
-    );
-
-    expect(result).toMatchObject({
-      kind: "rejected",
-      rejectionReason: "invalid-value",
-      historyIntent: "none"
-    });
-    expect(document).toEqual(before);
-  });
-
   it("assigns the exact same component name in document order and reports one history intent", () => {
     const first = fixtureComponent("resistor", "R1", 0, 0);
     const second = fixtureComponent("resistor", "R2", 80, 0);

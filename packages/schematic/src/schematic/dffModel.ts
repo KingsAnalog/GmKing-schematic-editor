@@ -186,7 +186,7 @@ export function dffPins(settings: DffSettings): PinDef[] {
       ? { id: "reset", label: "RST", role: "reset", x: -60, y: 40 }
       : { id: "reset", label: "RST", role: "reset", x: 0, y: 60 });
   }
-  return [...pins, ...logicSupplyPins(20, 70)];
+  return [...pins, ...logicSupplyPins(0, 70)];
 }
 
 export function setDffSetting(

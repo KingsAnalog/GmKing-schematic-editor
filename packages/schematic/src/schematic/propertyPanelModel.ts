@@ -96,6 +96,7 @@ export interface SchematicPropertyPanelInductorCouplingInput {
   coefficientAuto?: boolean;
   labelMode?: InductorCouplingLabelMode;
   showLabel?: boolean;
+  labelFontSize?: number;
   turnsRatio?: readonly [number, number];
   showArc?: boolean;
   showCore?: boolean;

@@ -3,33 +3,23 @@ import { rotatePoint, snapPoint } from "./geometry";
 import { GRID_SIZE, type ComponentInstance, type Point } from "./types";
 
 export const TRIANGLE_VERTICES = ["a", "b", "c"] as const;
-export const TRIANGLE_EDGES = ["ab", "bc", "ca"] as const;
 export type TriangleVertex = typeof TRIANGLE_VERTICES[number];
-export type TriangleEdge = typeof TRIANGLE_EDGES[number];
-export const TRIANGLE_MAX_PIN_COUNT = 1024;
 export const TRIANGLE_MAX_COORDINATE = GRID_SIZE * 4096;
 export interface TriangleSettings {
   vertices: Record<TriangleVertex, Point>;
-  /** Retained only so older command and document APIs can be read safely. */
-  pins: Record<TriangleEdge, number>;
 }
 export const DEFAULT_TRIANGLE_SETTINGS: TriangleSettings = {
-  vertices: { a: { x: 0, y: -40 }, b: { x: 40, y: 40 }, c: { x: -40, y: 40 } },
-  pins: { ab: 0, bc: 0, ca: 0 }
+  vertices: { a: { x: 0, y: -40 }, b: { x: 40, y: 40 }, c: { x: -40, y: 40 } }
 };
 export const triangleVertexKey = (vertex: TriangleVertex, axis: "x" | "y") => `triangleVertex:${vertex}:${axis}`;
-export const trianglePinCountKey = (edge: TriangleEdge) => `trianglePinCount:${edge}`;
 export const isTriangleVertex = (value: unknown): value is TriangleVertex => TRIANGLE_VERTICES.some(vertex => vertex === value);
-export const isTriangleEdge = (value: unknown): value is TriangleEdge => TRIANGLE_EDGES.some(edge => edge === value);
 
 export function triangleSettings(component: Pick<ComponentInstance, "values">): TriangleSettings {
   return {
     vertices: Object.fromEntries(TRIANGLE_VERTICES.map(vertex => [vertex, {
       x: Number(component.values[triangleVertexKey(vertex, "x")] ?? DEFAULT_TRIANGLE_SETTINGS.vertices[vertex].x),
       y: Number(component.values[triangleVertexKey(vertex, "y")] ?? DEFAULT_TRIANGLE_SETTINGS.vertices[vertex].y)
-    }])) as TriangleSettings["vertices"],
-    // Legacy saved pin counts never create geometry on a pure library shape.
-    pins: { ...DEFAULT_TRIANGLE_SETTINGS.pins }
+    }])) as TriangleSettings["vertices"]
   };
 }
 
@@ -70,13 +60,6 @@ export function triangleVertexWorldPoint(component: ComponentInstance, vertex: T
 }
 
 type TriangleMutationResult = { kind: "changed" } | { kind: "noop"; reason: "unsupported" | "invalid" | "unchanged" };
-
-/** Pin editing is intentionally unsupported for the pure triangle outline. */
-export function setTrianglePinCount(component: ComponentInstance, _edge: TriangleEdge, _value: string | number): TriangleMutationResult {
-  return component.type === "triangle"
-    ? { kind: "noop", reason: "unsupported" }
-    : { kind: "noop", reason: "unsupported" };
-}
 
 export function setTriangleVertex(component: ComponentInstance, vertex: TriangleVertex, pointer: Point): TriangleMutationResult {
   if (component.type !== "triangle") return { kind: "noop", reason: "unsupported" };

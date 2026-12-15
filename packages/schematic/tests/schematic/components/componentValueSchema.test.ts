@@ -59,7 +59,7 @@ describe("shared component setting contracts", () => {
     expect(() => serializeSchematicDocumentFile(document)).toThrow(/pinMode/);
   });
 
-  it("accepts rectangle dimensions and rejects legacy pin commands", () => {
+  it("accepts rectangle dimensions", () => {
     const document = createEmptySchematicDocument();
     const component = fixtureComponent("rectangle", "X1", 210, 230);
     document.components.push(component);
@@ -76,10 +76,5 @@ describe("shared component setting contracts", () => {
     expect(component.values.rectangleWidthGrid).toBe("5");
     expect(component.values.rectangleHeightGrid).toBe("3");
 
-    const before = structuredClone(document);
-    expect(executeSchematicPropertyBatchCommand(document, selection, {
-      kind: "rectangle-left-pins", value: 2
-    })).toMatchObject({ kind: "rejected", rejectionReason: "invalid-value" });
-    expect(document).toEqual(before);
   });
 });

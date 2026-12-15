@@ -17,7 +17,10 @@ import {
 } from "../../../src/schematic/inductorCouplingGeometry";
 import { makeInductorCouplingCell } from "../../../src/schematic/inductorCouplingCell";
 import { renderInductorCouplingSvg } from "../../../src/schematic/inductorCouplingRenderer";
+import { renderSchematicDocumentSvg } from "../../../src/schematic/documentSvgRenderer";
 import { inductorDotTerminal } from "../../../src/schematic/inductorModel";
+import { buildStructuralNetlist } from "../../../src/schematic/netlist/build";
+import { printNetlist } from "../../../src/schematic/netlist/print";
 import type {
   ComponentInstance,
   InductorCoupling,
@@ -177,6 +180,66 @@ describe("inductor coupling model", () => {
     expect(setInductorCouplingColor(document, "coupling-12", null)).toBe(true);
     expect(document.inductorCouplings[0].appearance).toBeUndefined();
     expect(inductorCouplingColor(document.inductorCouplings[0])).toBe("#111111");
+  });
+
+  it("normalizes label font size and offset without moving the coupling geometry", () => {
+    const document = schematic([
+      inductor("l1", "L1", 0, 0),
+      inductor("l2", "L2", 160, 80)
+    ]);
+    document.inductorCouplings = [coupling({ labelFontSize: 18, labelOffset: { x: 24, y: -12 } })];
+
+    normalizeInductorCouplings(document);
+
+    const relation = document.inductorCouplings![0];
+    expect(relation).toMatchObject({ labelFontSize: 18, labelOffset: { x: 24, y: -12 } });
+    const base = inductorCouplingGeometry(document, coupling())!;
+    const styled = inductorCouplingGeometry(document, relation)!;
+    expect(styled.labelPosition).toEqual({
+      x: base.labelPosition.x + 24,
+      y: base.labelPosition.y - 12
+    });
+    expect(styled.labelFontSize).toBe(18);
+    expect(makeInductorCouplingCell(document, relation)?.attr("label/fontSize")).toBe(18);
+    expect(renderInductorCouplingSvg(document, relation)).toContain('font-size="18"');
+    const exported = renderSchematicDocumentSvg(document, { namespace: "coupling-test" });
+    expect(exported.svg).toContain("data-coupling-label");
+    expect(exported.svg).toContain('font-size="18"');
+
+    document.components[1] = inductor("l2", "L2", 200, 80);
+    const moved = inductorCouplingGeometry(document, relation)!;
+    const movedBase = inductorCouplingGeometry(document, coupling())!;
+    expect(moved.labelPosition).toEqual({
+      x: movedBase.labelPosition.x + 24,
+      y: movedBase.labelPosition.y - 12
+    });
+
+    expect(updateInductorCoupling(document, "coupling-12", {
+      labelFontSize: null,
+      labelOffset: null
+    })).toBe(true);
+    expect(document.inductorCouplings?.[0].labelFontSize).toBeUndefined();
+    expect(document.inductorCouplings?.[0].labelOffset).toBeUndefined();
+  });
+
+  it("keeps coupling parameters and connectivity independent of label styling", () => {
+    const document = schematic([
+      inductor("l1", "L1", 0, 0),
+      inductor("l2", "L2", 160, 80)
+    ]);
+    document.inductorCouplings = [coupling({ showCore: true })];
+    normalizeInductorCouplings(document);
+    const before = printNetlist(buildStructuralNetlist(document), "spice");
+    expect(before).toContain("K_L1_L2 L1 L2 {k12}");
+
+    updateInductorCoupling(document, "coupling-12", {
+      labelFontSize: 20,
+      labelOffset: { x: 30, y: -12 },
+      showLabel: false,
+      labelMode: "ratio"
+    });
+    const after = printNetlist(buildStructuralNetlist(document), "spice");
+    expect(after).toBe(before);
   });
 });
 

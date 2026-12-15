@@ -4,7 +4,7 @@ import { junctionId } from "./junctionIdentity";
 import { connectedLeadWidths } from "./componentLeadWidths";
 import { renderComponentSvg } from "./componentSvgRenderer";
 import { componentExportBounds } from "./componentExportBounds";
-import { netLabelPosition, NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT } from "./netLabelModel";
+import { netLabelPosition, netLabelWorldTransform, NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT } from "./netLabelModel";
 import { noteFontSizePx, noteWidthPx, noteHeightPx, NOTE_HORIZONTAL_PADDING, type NoteGraphic } from "./notes/noteSizing";
 import type { NetLabelStatus } from "./netResolution";
 import { junctionDisplayRadii, lineEndAttrs } from "./lineDisplay";
@@ -262,10 +262,11 @@ function renderJunction(point: Point, radius: number, color?: string) {
 
 function renderNetLabel(label: NetLabel, status?: NetLabelStatus, documentFont?: SchematicTextFont) {
   const position = netLabelPosition(label);
+  const transform = netLabelWorldTransform(label);
   const conflict = status === "conflict";
   const inactive = status === "inactive";
   const color = conflict ? "#b00020" : "#111111";
-  return `<text data-net-label-id="${escapeAttribute(label.id)}" x="${number(position.x)}" y="${number(position.y + NET_LABEL_HEIGHT / 2)}" fill="${color}" font-family="${escapeAttribute(schematicTextFontStack(label.fontFamily, documentFont))}" font-size="${NET_LABEL_FONT_SIZE}" dominant-baseline="middle"${conflict ? ' text-decoration="underline"' : ""}${opacityAttr(inactive ? 0.42 : 1)}>${escapeHtml(label.name)}</text>`;
+  return `<text data-net-label-id="${escapeAttribute(label.id)}" x="${number(position.x)}" y="${number(position.y + NET_LABEL_HEIGHT / 2)}" transform="${escapeAttribute(transform)}" fill="${color}" font-family="${escapeAttribute(schematicTextFontStack(label.fontFamily, documentFont))}" font-size="${NET_LABEL_FONT_SIZE}" dominant-baseline="middle"${conflict ? ' text-decoration="underline"' : ""}${opacityAttr(inactive ? 0.42 : 1)}>${escapeHtml(label.name)}</text>`;
 }
 
 function noteFrame(scene: SchematicSvgScene, note: SchematicNote) {

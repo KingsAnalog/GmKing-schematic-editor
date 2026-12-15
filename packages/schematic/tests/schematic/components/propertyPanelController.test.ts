@@ -465,7 +465,10 @@ function createPropertyPanelFixture(callbacks: ConstructorParameters<typeof Sche
   const couplingCoefficientInput = couplingExistingFields.appendChild(element(document, "propertyCouplingCoefficient"));
   couplingExistingFields.appendChild(element(document, "propertyCouplingAuto"));
   const couplingLabelModeControl = couplingExistingFields.appendChild(element(document, "propertyCouplingLabelMode"));
-  const couplingShowLabelInput = couplingExistingFields.appendChild(element(document, "propertyCouplingShowLabel"));
+  const couplingShowLabelInput = couplingExistingFields.appendChild(document.createElement("input"));
+  couplingShowLabelInput.dataset.propertyCouplingShowLabel = "";
+  const couplingLabelSizeInput = couplingExistingFields.appendChild(document.createElement("input"));
+  couplingLabelSizeInput.dataset.propertyCouplingLabelSize = "";
   const couplingShowArcInput = couplingExistingFields.appendChild(element(document, "propertyCouplingShowArc"));
   const couplingShowCoreInput = couplingExistingFields.appendChild(element(document, "propertyCouplingShowCore"));
   couplingExistingFields.appendChild(element(document, "propertyCouplingFlip"));
@@ -579,6 +582,7 @@ function createPropertyPanelFixture(callbacks: ConstructorParameters<typeof Sche
     couplingCoefficientInput,
     couplingLabelModeControl,
     couplingShowLabelInput,
+    couplingLabelSizeInput,
     couplingShowArcInput,
     couplingShowCoreInput,
     couplingColorInput,
@@ -2029,6 +2033,7 @@ describe("SchematicPropertyPanelController", () => {
       onInductorCouplingCoefficientChange: (id, value) => calls.push(["coefficient", id, value]),
       onInductorCouplingAutoName: (id) => calls.push(["auto", id]),
       onInductorCouplingLabelModeChange: (id, mode) => calls.push(["label", id, mode]),
+      onInductorCouplingLabelFontSizeChange: (id, value) => calls.push(["label-size", id, value]),
       onInductorCouplingShowLabelChange: (id, visible) => calls.push(["show-label", id, visible]),
       onInductorCouplingShowArcChange: (id, visible) => calls.push(["arc", id, visible]),
       onInductorCouplingShowCoreChange: (id, visible) => calls.push(["core", id, visible]),
@@ -2047,6 +2052,7 @@ describe("SchematicPropertyPanelController", () => {
         coefficientAuto: true,
         labelMode: "coefficient",
         showLabel: true,
+        labelFontSize: 18,
         turnsRatio: [2, 1],
         showArc: true,
         showCore: false,
@@ -2062,7 +2068,9 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.couplingCoefficientInput.value).toBe("k12");
     expect(fixture.couplingLabelModeControl.children.map((button) => button.ariaPressed))
       .toEqual(["true", "false"]);
-    expect(fixture.couplingShowLabelInput.children.map(button => button.ariaPressed)).toEqual(["true", "false"]);
+    expect(fixture.couplingShowLabelInput.checked).toBe(true);
+    expect(fixture.couplingLabelSizeInput.value).toBe("18");
+    expect(fixture.couplingLabelSizeInput.dataset.couplingId).toBe("K12");
     expect(fixture.couplingShowArcInput.checked).toBe(true);
     expect(fixture.couplingShowCoreInput.children.map(button => button.ariaPressed)).toEqual(["false", "true"]);
     expect(fixture.couplingDefaultColorSwatch.ariaPressed).toBe("true");
@@ -2071,7 +2079,10 @@ describe("SchematicPropertyPanelController", () => {
     fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingCoefficientInput));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.root.querySelector("[data-property-coupling-auto]")!));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingLabelModeControl.children[1]));
-    fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingShowLabelInput.children[1]));
+    fixture.couplingShowLabelInput.checked = false;
+    fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingShowLabelInput));
+    fixture.couplingLabelSizeInput.value = "20";
+    fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingLabelSizeInput));
     fixture.couplingShowArcInput.checked = false;
     fixture.root.dispatchEvent(new FakeEvent("change", fixture.couplingShowArcInput));
     fixture.root.dispatchEvent(new FakeEvent("click", fixture.couplingShowCoreInput.children[0]));
@@ -2097,6 +2108,7 @@ describe("SchematicPropertyPanelController", () => {
       ["auto", "K12"],
       ["label", "K12", "ratio"],
       ["show-label", "K12", false],
+      ["label-size", "K12", "20"],
       ["arc", "K12", false],
       ["core", "K12", true],
       ["flip", "K12"],

@@ -1,5 +1,7 @@
-import { alignSavedAmplifierSupplyPins } from "./document/amplifierSupplyConnections";
-import { validTurnsRatio } from "./inductorCouplingModel";
+import {
+  validInductorCouplingLabelFontSize,
+  validTurnsRatio
+} from "./inductorCouplingModel";
 import { supportsComponentScale } from "./componentScaleModel";
 import stringify from "json-stringify-pretty-compact";
 import { PROCESS_IDS } from "./netlist/profiles";
@@ -18,6 +20,7 @@ import { isHexColor } from "../shared/color";
 import { defaultLayers } from "./layers";
 import { SCHEMATIC_TEXT_FONTS } from "./schematicFont";
 import { NOTE_ANCHORS } from "./types";
+import { NET_LABEL_ROTATIONS, netLabelMirrored, netLabelRotation } from "./netLabelModel";
 import type {
   ComponentAppearance,
   ComponentInstance,
@@ -485,7 +488,6 @@ function decodeConnections(value: unknown, wires: Wire[], components: ComponentI
       return [component.id, Object.fromEntries(pins.map(pin => [pin.id, requireNonEmptyString(bindings[pin.id], `${at}.${pin.id}`)]))];
     }))
   };
-  alignSavedAmplifierSupplyPins({ components, wires, connections: graph });
   for (const wire of wires) graph.wires[wire.id].forEach((id, index) =>
     nodeAt(id, wire.points[index], `${path}.wires.${wire.id}[${index}]`));
   for (const component of components) for (const pin of resolveComponentDef(component).pins) {
@@ -591,12 +593,14 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     "labelMode",
     "turnsRatio",
     "showLabel",
+    "labelFontSize",
+    "labelOffset",
     "showArc",
     "showCore",
     "arcFlipped",
     "appearance",
     "layerId"
-  ], path, ["appearance", "layerId", "turnsRatio"]);
+  ], path, ["appearance", "layerId", "turnsRatio", "labelFontSize", "labelOffset"]);
   const turnsRatio = source.turnsRatio;
   if (hasOwn(source, "turnsRatio") && !validTurnsRatio(turnsRatio)) {
     invalid(`${path}.turnsRatio`, "two positive finite turns values");
@@ -615,6 +619,16 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     labelMode,
     ...(validTurnsRatio(turnsRatio) ? { turnsRatio } : {}),
     showLabel: requireBoolean(source.showLabel, `${path}.showLabel`),
+    ...(hasOwn(source, "labelFontSize") ? {
+      labelFontSize: (() => {
+        const size = validInductorCouplingLabelFontSize(source.labelFontSize);
+        if (size === undefined) invalid(`${path}.labelFontSize`, "an integer font size from 6 to 72");
+        return size;
+      })()
+    } : {}),
+    ...(hasOwn(source, "labelOffset") ? {
+      labelOffset: decodePoint(source.labelOffset, `${path}.labelOffset`)
+    } : {}),
     showArc: requireBoolean(source.showArc, `${path}.showArc`),
     showCore: requireBoolean(source.showCore, `${path}.showCore`),
     arcFlipped: requireBoolean(source.arcFlipped, `${path}.arcFlipped`),
@@ -637,10 +651,15 @@ function decodeJunctionAppearance(value: unknown, path: string): JunctionAppeara
 
 function decodeNetLabel(value: unknown, path: string): NetLabel {
   const source = requireObject(value, path);
-  requireExactKeys(source, ["id", "name", "attachment", "layerId", "fontFamily"], path, ["layerId", "fontFamily"]);
+  requireExactKeys(
+    source,
+    ["id", "name", "attachment", "layerId", "fontFamily", "rotation", "mirrored"],
+    path,
+    ["layerId", "fontFamily", "rotation", "mirrored"]
+  );
   const attachment = requireObject(source.attachment, `${path}.attachment`);
   requireExactKeys(attachment, ["wireId", "point"], `${path}.attachment`);
-  return {
+  const label: NetLabel = {
     id: requireNonEmptyString(source.id, `${path}.id`),
     name: requireNonEmptyString(source.name, `${path}.name`),
     ...(hasOwn(source, "fontFamily") ? { fontFamily: requireEnum(source.fontFamily, SCHEMATIC_TEXT_FONTS, `${path}.fontFamily`) } : {}),
@@ -650,6 +669,13 @@ function decodeNetLabel(value: unknown, path: string): NetLabel {
       point: decodePoint(attachment.point, `${path}.attachment.point`)
     }
   };
+  if (hasOwn(source, "rotation")) {
+    label.rotation = requireEnum(source.rotation, NET_LABEL_ROTATIONS, `${path}.rotation`);
+  }
+  if (hasOwn(source, "mirrored")) {
+    label.mirrored = requireBoolean(source.mirrored, `${path}.mirrored`);
+  }
+  return label;
 }
 
 function decodeNote(value: unknown, path: string): SchematicNote {
@@ -849,6 +875,8 @@ function snapshotInductorCoupling(coupling: InductorCoupling): InductorCoupling 
     labelMode: coupling.labelMode,
     ...(coupling.turnsRatio ? { turnsRatio: [...coupling.turnsRatio] } : {}),
     showLabel: coupling.showLabel,
+    ...(coupling.labelFontSize === undefined ? {} : { labelFontSize: coupling.labelFontSize }),
+    ...(coupling.labelOffset ? { labelOffset: { ...coupling.labelOffset } } : {}),
     showArc: coupling.showArc,
     showCore: coupling.showCore,
     arcFlipped: coupling.arcFlipped,
@@ -881,11 +909,15 @@ function snapshotJunctionAppearance(appearance: JunctionAppearance): JunctionApp
 }
 
 function snapshotNetLabel(label: NetLabel): NetLabel {
+  const rotation = netLabelRotation(label);
+  const mirrored = netLabelMirrored(label);
   return {
     id: label.id,
     name: label.name,
     ...(label.fontFamily === undefined ? {} : { fontFamily: label.fontFamily }),
     ...(label.layerId === undefined ? {} : { layerId: label.layerId }),
+    ...(rotation === 0 ? {} : { rotation }),
+    ...(mirrored ? { mirrored: true } : {}),
     attachment: {
       wireId: label.attachment.wireId,
       point: snapshotPoint(label.attachment.point)

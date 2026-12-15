@@ -87,11 +87,11 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
       "differentiator",
       "delay",
       "filter",
+      "slicer",
       "vcvs",
       "vccs",
       "cccs",
-      "ccvs",
-      "slicer"
+      "ccvs"
     ]
   },
   {
