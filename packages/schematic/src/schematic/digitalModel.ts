@@ -1,5 +1,4 @@
 import { resolveComponentDef } from "./catalog";
-import { componentClockForInstance, supportsOptionalClock } from "./clockModel";
 import { isLogicGateType } from "./logicGateModel";
 import { normalizeComparatorLevels } from "./symbols/amplifierSymbols";
 import { parseEngineeringValue } from "../shared/engineeringUnits";
@@ -15,10 +14,11 @@ export const DIGITAL_TIMING_LABELS: Record<DigitalTimingKey, string> = {
 };
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export type DigitalKind = "logic" | "comparator" | "diffComparator" | "slicer";
+export type DigitalKind = "logic" | "dff" | "comparator" | "diffComparator" | "slicer";
 
 export function digitalKind(type: ComponentType): DigitalKind | null {
   if (type === "inverter" || type === "digitalBuffer" || isLogicGateType(type)) return "logic";
+  if (type === "dff") return "dff";
   if (type === "comparator") return "comparator";
   if (type === "diffComparator") return "diffComparator";
   if (type === "slicer") return "slicer";
@@ -73,10 +73,16 @@ export function digitalInputPinIds(instance: ComponentInstance): string[] {
   }
   if (instance.type === "comparator" || instance.type === "diffComparator") return ["inp", "inn"];
   if (instance.type === "slicer") return ["in"];
+  if (instance.type === "dff") {
+    return def.pins
+      .filter(pin => pin.role === "in" || pin.role === "clk" || pin.role === "set" || pin.role === "reset")
+      .map(pin => pin.id);
+  }
   return [];
 }
 
 export function digitalOutputPinIds(instance: ComponentInstance): string[] {
+  if (instance.type === "dff") return ["q", "qbar"];
   return instance.type === "diffComparator" ? ["outp", "outn"] : ["out"];
 }
 
@@ -88,12 +94,8 @@ export function digitalSupplyPinIds(instance: ComponentInstance) {
   };
 }
 
-/** Clocked comparators and slicers keep the existing unsupported-device diagnostic. */
-export function digitalClockDiagnostic(instance: ComponentInstance): string | null {
-  if (!supportsOptionalClock(instance.type)) return null;
-  return componentClockForInstance(instance) === "none"
-    ? null
-    : `${instance.ref} (${instance.type}) is not supported by the structural netlist.`;
+export function digitalClockDiagnostic(_instance: ComponentInstance): string | null {
+  return null;
 }
 
 export function slicerLevelCount(instance: ComponentInstance): number {

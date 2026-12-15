@@ -11,7 +11,13 @@ import { POLYGON_POINTS_VALUE_KEY, parsePolygonPoints } from "./polygonComponent
 import { parsePolylinePoints, POLYLINE_MAX_POINTS, POLYLINE_POINTS_VALUE_KEY } from "./polylineComponentModel";
 import { GRID_SIZE } from "./types";
 import { COMPONENT_CLOCK_OPTIONS, COMPONENT_CLOCK_VALUE_KEY, supportsOptionalClock } from "./clockModel";
-import { DFF_VALUE_KEYS, DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
+import {
+  DFF_TIMING_KEYS,
+  DFF_VALUE_KEYS,
+  DFF_SETTING_OPTIONS,
+  type DffSettingProperty,
+  validDffTimingValue
+} from "./dffModel";
 import { DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY } from "./differentialOutputModel";
 import { FILTER_KIND_OPTIONS, FILTER_KIND_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS, FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, isFunctionBlockType } from "./functionBlockModel";
 import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
@@ -141,11 +147,18 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   enumeration(DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS, only("delay")),
   ...DIGITAL_TIMING_KEYS.map(key => ({
     key,
-    supports: (component: ComponentInstance) => isDigitalLogicType(component.type),
+    supports: (component: ComponentInstance) => isDigitalLogicType(component.type)
+      || component.type === "dff" && (key === "trise" || key === "tfall"),
     valid: validDigitalTimingValue,
     expected: "a nonnegative time or parameter name on one line"
   })),
   ...(Object.keys(DFF_VALUE_KEYS) as DffSettingProperty[]).map(property => enumeration(DFF_VALUE_KEYS[property], DFF_SETTING_OPTIONS[property].map(option => option.value), only("dff"))),
+  ...DFF_TIMING_KEYS.filter(key => !(DIGITAL_TIMING_KEYS as readonly string[]).includes(key)).map(key => ({
+    key,
+    supports: only("dff"),
+    valid: validDffTimingValue,
+    expected: "a nonnegative time or parameter name on one line"
+  })),
   enumeration(INDUCTOR_DOT_VALUE_KEY, ["none", "p", "n"], only("inductor")),
   enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),
   { key: SWITCH_CONTROL_POSITION_KEY, supports: only("switch"), valid: value => value === "top" || value === "bottom", expected: "top or bottom" },

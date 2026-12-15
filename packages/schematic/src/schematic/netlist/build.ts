@@ -18,7 +18,6 @@ import {
 import { filterKindForInstance, functionBlockTimeDomainForInstance } from "../functionBlockModel";
 import { delayDiagnostic, delayTimeValue } from "../delayModel";
 import {
-  digitalClockDiagnostic,
   digitalInputPinIds,
   digitalKind,
   digitalOutputPinIds,
@@ -27,6 +26,15 @@ import {
   isDigitalLogicType,
   slicerLevelCount
 } from "../digitalModel";
+import { componentClockForInstance } from "../clockModel";
+import {
+  DFF_TIMING_KEYS,
+  dffNetlistMaster,
+  dffSettings,
+  dffTimingSuffix,
+  dffTimingValue,
+  type DffTimingKey
+} from "../dffModel";
 import { bitWaveform, noiseWaveform, rampWaveform, type VoltageWaveformPoint } from "../voltageWaveformModel";
 import { buildWindingPlan, type WindingSegment } from "../windingModel";
 import { complexPassiveEquivalent, isComplexPassive } from "../complexPassiveModel";
@@ -83,7 +91,7 @@ const SUPPORTED_TYPES = new Set<ComponentType>([
   "opAmp", "ota", "diffAmp", "diffOta", "analogBuffer", "amp", "gm", "plus", "multiply",
   "integrator", "differentiator", "filter", "delay",
   "inverter", "digitalBuffer", "and", "nand", "or", "nor", "xor", "xnor",
-  "comparator", "diffComparator", "slicer",
+  "comparator", "diffComparator", "slicer", "dff",
   ...CONTROLLED_SOURCE_TYPES
 ]);
 
@@ -710,11 +718,6 @@ export function buildStructuralNetlist(
 
     const digital = digitalKind(instance.type);
     if (digital) {
-      const clockDiagnostic = digitalClockDiagnostic(instance);
-      if (clockDiagnostic) {
-        report("UNSUPPORTED_DEVICE", "error", clockDiagnostic, instance.id);
-        continue;
-      }
       const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
       if (digital === "logic") {
         const readTime = (key: "td" | "trise" | "tfall") => {
@@ -763,21 +766,72 @@ export function buildStructuralNetlist(
         }
         continue;
       }
+      if (digital === "dff") {
+        const times = {} as Record<DffTimingKey, string>;
+        let valid = true;
+        for (const key of DFF_TIMING_KEYS) {
+          const raw = dffTimingValue(instance, key);
+          const numeric = parseEngineeringValue(raw, { baseUnit: "s" });
+          if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) times[key] = cleanNumber(numeric);
+          else if (IDENTIFIER.test(raw)) times[key] = addParameter(raw, "0", instance.id);
+          else {
+            report("DIGITAL_CONFIGURATION", "error",
+              `${instance.ref}.${key}: invalid time "${raw}"; use a nonnegative time or a symbol.`, instance.id);
+            valid = false;
+          }
+        }
+        if (!valid) continue;
+        const settings = dffSettings(instance);
+        const timingSuffix = dffTimingSuffix(
+          parseEngineeringValue(times.tcq, { baseUnit: "s" }),
+          parseEngineeringValue(times.trise, { baseUnit: "s" }),
+          parseEngineeringValue(times.tfall, { baseUnit: "s" })
+        );
+        const supplies = digitalSupplyPinIds(instance);
+        const vdd = supplies.vdd ? pinNet("vdd") : "VDD";
+        const gnd = supplies.gnd ? pinNet("gnd") : "0";
+        const inputs = digitalInputPinIds(instance).map(pinNet);
+        const outputs = digitalOutputPinIds(instance).map(pinNet);
+        instances.push({
+          componentId: instance.id, ref, master: dffNetlistMaster(settings, timingSuffix),
+          type: instance.type, kind: "digital",
+          nodes: [...outputs, ...inputs, vdd, gnd],
+          params: {
+            tcq: times.tcq,
+            trise: times.trise,
+            tfall: times.tfall,
+            tsetup: times.tsetup,
+            thold: times.thold
+          }
+        });
+        continue;
+      }
+      const clock = componentClockForInstance(instance);
       if (digital === "comparator") {
         instances.push({
-          componentId: instance.id, ref, master: "gmking_comparator", type: instance.type, kind: "digital",
-          nodes: [pinNet("out"), pinNet("inp"), pinNet("inn"), "VDD"], params: {}
+          componentId: instance.id, ref,
+          master: clock === "none" ? "gmking_comparator" : `gmking_comparator_clocked_${clock}`,
+          type: instance.type, kind: "digital",
+          nodes: [pinNet("out"), pinNet("inp"), pinNet("inn"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
+          params: {}
         });
       } else if (digital === "diffComparator") {
         instances.push({
-          componentId: instance.id, ref, master: "gmking_diffcomparator", type: instance.type, kind: "digital",
-          nodes: [pinNet("outp"), pinNet("outn"), pinNet("inp"), pinNet("inn"), "VDD"], params: {}
+          componentId: instance.id, ref,
+          master: clock === "none" ? "gmking_diffcomparator" : `gmking_diffcomparator_clocked_${clock}`,
+          type: instance.type, kind: "digital",
+          nodes: [pinNet("outp"), pinNet("outn"), pinNet("inp"), pinNet("inn"),
+            ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
+          params: {}
         });
       } else {
         const levels = slicerLevelCount(instance);
         instances.push({
-          componentId: instance.id, ref, master: `gmking_slicer_${levels}`, type: instance.type, kind: "digital",
-          nodes: [pinNet("out"), pinNet("in"), "VDD"], params: {}
+          componentId: instance.id, ref,
+          master: clock === "none" ? `gmking_slicer_${levels}` : `gmking_slicer_${levels}_clocked_${clock}`,
+          type: instance.type, kind: "digital",
+          nodes: [pinNet("out"), pinNet("in"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
+          params: {}
         });
       }
       continue;

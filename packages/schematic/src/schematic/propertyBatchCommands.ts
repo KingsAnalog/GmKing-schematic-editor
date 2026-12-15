@@ -33,7 +33,9 @@ import {
 } from "./componentPropertyModel";
 import { setDifferentialOutputsSame } from "./differentialOutputModel";
 import {
+  isDffTimingKey,
   isDffSettingValue,
+  setDffTimingField,
   setDffSetting,
   type DffSettingProperty,
   type DffSettings
@@ -1822,6 +1824,7 @@ function setComponentField(component: ComponentInstance, key: string, value: str
     return setSwitchFixedState(component, value);
   }
   if (isFunctionBlockFieldKey(key)) return setFunctionBlockField(component, key, value);
+  if (component.type === "dff" && isDffTimingKey(key)) return setDffTimingField(component, key, value);
   if (isDigitalTimingKey(key)) return setDigitalTimingField(component, key, value);
   return { kind: "noop", reason: "invalid-value" };
 }

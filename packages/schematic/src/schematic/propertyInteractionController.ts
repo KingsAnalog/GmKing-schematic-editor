@@ -1,6 +1,7 @@
 import type { ComponentType, ComponentVariantId, GainPolarity, OperatorPinMode } from "./types";
 import type { ComponentClock } from "./clockModel";
 import type { DffSettingProperty, DffSettings } from "./dffModel";
+import { isDffTimingKey } from "./dffModel";
 import type { FilterKind, FunctionBlockTimeDomain } from "./functionBlockModel";
 import { isFunctionBlockFieldKey } from "./continuousFunctionBlockModel";
 import { isDigitalTimingKey } from "./digitalModel";
@@ -338,7 +339,8 @@ export class SchematicPropertyInteractionController {
 
 function sourceFieldCommand(key: string, value: string): SchematicPropertyBatchCommand {
   if (key.startsWith("amp:")) return { kind: "amplifier-field", key, value };
-  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key) || isDigitalTimingKey(key)) {
+  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key)
+    || isDigitalTimingKey(key) || isDffTimingKey(key)) {
     return { kind: "component-field", key, value };
   }
   return { kind: "voltage-source-field", key, value };

@@ -200,18 +200,18 @@ describe("digital gate netlist models", () => {
     expect(printNetlist(threeLevels, "spice")).toContain("(v(vdd)*3/3)");
   });
 
-  it("keeps clocked comparators and slicers unsupported", () => {
+  it("exports clocked comparators and slicers with a clock pin", () => {
     for (const type of ["comparator", "diffComparator", "slicer"] as const) {
       const component = fixtureComponent(type, "X1", 300, 160);
       component.values.clock = "rising";
-      const nets: Record<string, string> = type === "comparator" ? { inp: "A", inn: "B", out: "Y" }
-        : type === "diffComparator" ? { inp: "A", inn: "B", outp: "YP", outn: "YN" }
-          : { in: "A", out: "Y" };
+      const nets: Record<string, string> = type === "comparator" ? { inp: "A", inn: "B", out: "Y", clk: "CLK" }
+        : type === "diffComparator" ? { inp: "A", inn: "B", outp: "YP", outn: "YN", clk: "CLK" }
+          : { in: "A", out: "Y", clk: "CLK" };
       const design = buildStructuralNetlist(labeled([[component, nets]]));
-      expect(design.instances.find(candidate => candidate.componentId === component.id)).toBeUndefined();
-      expect(design.diagnostics).toContainEqual(expect.objectContaining({
-        code: "UNSUPPORTED_DEVICE", severity: "error", componentId: component.id
-      }));
+      const instance = design.instances.find(candidate => candidate.componentId === component.id);
+      expect(instance).toBeDefined();
+      expect(instance?.nodes).toContain("CLK");
+      expect(design.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
     }
   });
 

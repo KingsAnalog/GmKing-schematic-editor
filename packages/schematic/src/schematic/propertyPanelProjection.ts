@@ -92,7 +92,12 @@ import {
   differentialOutputsSame,
   supportsDifferentialOutputOrder
 } from "./differentialOutputModel";
-import { dffSettings } from "./dffModel";
+import {
+  DFF_TIMING_KEYS,
+  DFF_TIMING_LABELS,
+  dffSettings,
+  dffTimingValue
+} from "./dffModel";
 import { isLogicGateType } from "./logicGateModel";
 import {
   couplingPartnerId,
@@ -477,13 +482,21 @@ function buildComponentInput(
     }];
   }
 
-  if (components.every(component => isDigitalLogicType(component.type))) {
-    input.sourceFields = DIGITAL_TIMING_KEYS.map(key => ({
-      key,
-      label: DIGITAL_TIMING_LABELS[key],
-      unit: "s",
-      value: aggregateValues(components.map(component => digitalTimingValue(component, key)))
-    }));
+  if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff")) {
+    const dff = components.every(component => component.type === "dff");
+    input.sourceFields = dff
+      ? DFF_TIMING_KEYS.map(key => ({
+          key,
+          label: DFF_TIMING_LABELS[key],
+          unit: "s",
+          value: aggregateValues(components.map(component => dffTimingValue(component, key)))
+        }))
+      : DIGITAL_TIMING_KEYS.map(key => ({
+          key,
+          label: DIGITAL_TIMING_LABELS[key],
+          unit: "s",
+          value: aggregateValues(components.map(component => digitalTimingValue(component, key)))
+        }));
   }
 
   if (components.every(component => component.type === "transmissionGate")) {
