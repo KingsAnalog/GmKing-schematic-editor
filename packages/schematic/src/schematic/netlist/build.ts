@@ -583,6 +583,21 @@ export function buildStructuralNetlist(
       for (const message of plan.errors) report("SWITCH_STATE_REQUIRED", "error", message, instance.id);
       for (const message of plan.notes) report("SWITCH_CONTROL_IGNORED", "warning", message, instance.id);
       if (plan.errors.length > 0 || plan.branches.length === 0) continue;
+      if (instance.type === "spntSwitch") {
+        const params = Object.fromEntries(plan.branches.map((branch, index) => [`r${index + 1}`, branch.resistance]));
+        const master = "gmking_spnt_" + plan.branches.length + "_"
+          + plan.branches.map(branch => generatedNameToken(branch.resistance)).join("_");
+        instances.push({
+          componentId: instance.id,
+          ref: instance.ref,
+          master,
+          type: instance.type,
+          kind: "fixedSwitch",
+          nodes: [pinNet("common"), ...plan.branches.map(branch => pinNet(branch.to))],
+          params
+        });
+        continue;
+      }
       plan.branches.forEach((branch, index) => {
         const ref = uniqueRef("R" + instance.ref + (plan.branches.length > 1 ? "_" + (index + 1) : ""));
         instances.push({
@@ -597,21 +612,18 @@ export function buildStructuralNetlist(
       const plan = sumPlan(instance);
       for (const message of plan.errors) report("SUM_CONFIGURATION", "error", message, instance.id);
       if (plan.errors.length > 0 || !plan.outputPinId) continue;
-      const internalNet = () => {
-        let name = nextName();
-        while (options.globalNets?.some(candidate => candidate.toLowerCase() === name.toLowerCase())) name = nextName();
-        return name;
-      };
-      const ground = canonical("0");
-      let previous = pinNet(plan.outputPinId);
-      plan.terms.forEach((term, index) => {
-        const next = index === plan.terms.length - 1 ? ground : internalNet();
-        const ref = uniqueRef("E" + instance.ref + (index === 0 ? "" : "_" + (index + 1)));
-        instances.push({
-          componentId: instance.id, ref, master: "vcvs", type: "vcvs", kind: "controlled",
-          nodes: [previous, next, pinNet(term.pinId), ground], params: { gain: term.sign }
-        });
-        previous = next;
+      const params = Object.fromEntries(plan.terms.map((term, index) => [`s${index + 1}`, term.sign]));
+      const master = "gmking_sum_" + plan.terms.map(term =>
+        generatedNameToken(term.pinId) + (term.sign === "1" ? "p" : "n")
+      ).join("_");
+      instances.push({
+        componentId: instance.id,
+        ref: instance.ref,
+        master,
+        type: instance.type,
+        kind: "sum",
+        nodes: [pinNet(plan.outputPinId), ...plan.terms.map(term => pinNet(term.pinId))],
+        params
       });
       continue;
     }
@@ -1369,4 +1381,8 @@ function canonicalNetNames(
 
 function positiveInteger(value: string) {
   return /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function generatedNameToken(value: string) {
+  return value.replace(/[^A-Za-z0-9]/g, character => "_" + character.charCodeAt(0).toString(16));
 }

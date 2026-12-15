@@ -5,3 +5,5 @@ subckt schematic (VDD GND)
   R1 (VDD net1) resistor r=10k
   M1 (net1 net0 GND GND) NMOS w=2u l=0.15u m=2 nf=4
 ends schematic
+
+model NMOS mos1 type=n level=1 vto=0.7 kp=120u gamma=0.5 phi=0.7 lambda=0.02

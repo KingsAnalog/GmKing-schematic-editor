@@ -21,7 +21,7 @@ Open `http://127.0.0.1:8001`. After library changes, run `npm run build:lib` and
 
 ### Diode models
 
-In the property editor or instance browser, select the default PDIODE, switch to NDIODE, pick a diode model from the process selected in Options, or enter a primitive model name with the Custom process. Set W and L in meters using engineering suffixes (both default to `1u`) and the parallel multiplier M (default 1). The read-only Area shows W × L in µm² per diode. PDIODE and NDIODE use a 1 µm² reference junction. SPICE and Spectre export the selected model name directly. The testbench must include the appropriate model definitions for default, process, and custom models. SKY130 export uses area and perimeter in µm² and µm, GF180MCU uses m² and m, and the IHP antenna diode subcircuits take W and L directly.
+In the property editor or instance browser, select the default PDIODE, switch to NDIODE, pick a diode model from the process selected in Options, or enter a primitive model name with the Custom process. Set W and L in meters using engineering suffixes (both default to `1u`) and the parallel multiplier M (default 1). The read-only Area shows W × L in µm² per diode. PDIODE and NDIODE use a 1 µm² reference junction. PDIODE and NDIODE, together with the default NMOS, PMOS, NPN, and PNP models, export self-contained generic simulation model definitions. These are generic models for 5 V examples, not foundry models. Process-selected and custom models are exported by name and remain supplied by the testbench or PDK. SKY130 export uses area and perimeter in µm² and µm, GF180MCU uses m² and m, and the IHP antenna diode subcircuits take W and L directly.
 
 ### Controlled sources and probes
 

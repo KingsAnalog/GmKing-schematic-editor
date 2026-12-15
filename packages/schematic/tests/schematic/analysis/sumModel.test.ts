@@ -78,7 +78,11 @@ describe("SUM block model", () => {
     equal(subtracted.transferExpression, "-1");
     const design = buildStructuralNetlist(document);
     const output = design.instances.find(instance => instance.componentId === sum.id)!;
-    expect(output.nodes.slice(0, 2)).toEqual(["OUT", expect.any(String)]);
+    expect(output).toMatchObject({
+      kind: "sum",
+      nodes: ["OUT", "INP", "INN"],
+      params: { s1: "1", s2: "-1" }
+    });
   });
 
   it("ignores a disabled input pin", () => {
@@ -119,28 +123,49 @@ describe("SUM block model", () => {
     expect(noInputResult.diagnostics.join(" ")).toContain("no enabled input pins");
   });
 
-  it("exports a VCVS chain on the output net with the same positive and negative signs", () => {
+  it("exports one SUM subcircuit with the VCVS chain and the same positive and negative signs", () => {
     const sum = fixtureComponent("plus", "SUM1", 260, 160);
     const document = labeled([[sum, { left: "INP", bottom: "INN", right: "OUT" }]]);
     const design = buildStructuralNetlist(document);
     expect(design.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
-    const branches = design.instances.filter(instance => instance.componentId === sum.id);
-    expect(branches).toHaveLength(2);
-    expect(branches[0]).toMatchObject({
-      kind: "controlled", master: "vcvs",
-      nodes: ["OUT", expect.any(String), "INP", "0"], params: { gain: "1" }
+    const instances = design.instances.filter(instance => instance.componentId === sum.id);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]).toMatchObject({
+      kind: "sum",
+      nodes: ["OUT", "INP", "INN"],
+      params: { s1: "1", s2: "-1" }
     });
-    expect(branches[1]).toMatchObject({
-      kind: "controlled", master: "vcvs",
-      nodes: [branches[0].nodes[1], "0", "INN", "0"], params: { gain: "-1" }
-    });
+    const master = instances[0].master;
     for (const format of ["spice", "spectre"] as const) {
       const text = printNetlist(design, format);
-      for (const branch of branches) {
-        expect(text).toContain(format === "spice"
-          ? `${branch.ref} ${branch.nodes.join(" ")} ${branch.params.gain}`
-          : `${branch.ref} (${branch.nodes.join(" ")}) vcvs gain=${branch.params.gain}`);
-      }
+      expect(text).toContain(format === "spice"
+        ? `XSUM1 OUT INP INN ${master}`
+        : `SUM1 (OUT INP INN) ${master}`);
+      expect(text).toContain(format === "spice"
+        ? `.subckt ${master} out in1 in2\n  E1 out n1 in1 0 1\n  E2 n1 0 in2 0 -1`
+        : `subckt ${master} (out in1 in2)\n  E1 (out n1 in1 0) vcvs gain=1\n  E2 (n1 0 in2 0) vcvs gain=-1`);
     }
+  });
+
+  it("exports a three-input SUM subcircuit with ordered + + - roles", () => {
+    const sum = fixtureComponent("plus", "SUM1", 260, 160);
+    sum.values["pinVisible:top"] = "true";
+    const document = labeled([[sum, { left: "A", top: "B", bottom: "C", right: "OUT" }]]);
+    const design = buildStructuralNetlist(document);
+    expect(design.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
+    const instances = design.instances.filter(instance => instance.componentId === sum.id);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]).toMatchObject({
+      kind: "sum",
+      nodes: ["OUT", "A", "B", "C"],
+      params: { s1: "1", s2: "1", s3: "-1" }
+    });
+    const master = instances[0].master;
+    expect(printNetlist(design, "spice")).toContain(
+      `.subckt ${master} out in1 in2 in3\n  E1 out n1 in1 0 1\n  E2 n1 n2 in2 0 1\n  E3 n2 0 in3 0 -1`
+    );
+    expect(printNetlist(design, "spectre")).toContain(
+      `subckt ${master} (out in1 in2 in3)\n  E1 (out n1 in1 0) vcvs gain=1\n  E2 (n1 n2 in2 0) vcvs gain=1\n  E3 (n2 0 in3 0) vcvs gain=-1`
+    );
   });
 });

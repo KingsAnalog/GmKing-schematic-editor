@@ -623,7 +623,7 @@ describe("small-signal transfer and measurements", () => {
     const doc = connectedDocument([[n, { d: "OUT", g: "IN", s: "NSRC" }], [p, { d: "OUT", g: "IN", s: "PSRC" }]]);
     const design = buildStructuralNetlist(doc, { hierarchy: true, globalNets: ["0", "VDD"] });
     expect(design.instances.map(item => item.nodes)).toEqual([["OUT", "IN", "NSRC", "0"], ["OUT", "IN", "PSRC", "VDD"]]);
-    expect(printNetlist(design, "spice")).toContain("XM2 OUT IN PSRC VDD");
+    expect(printNetlist(design, "spice")).toContain("M2 OUT IN PSRC VDD");
     expect(printNetlist(design, "spectre")).toContain("M2 (OUT IN PSRC VDD)");
     expect(buildStructuralNetlist(doc).diagnostics).toContainEqual(expect.objectContaining({ componentId: "M2", code: "BULK_SUPPLY_MISSING" }));
   });

@@ -62,9 +62,35 @@ describe("diode", () => {
     expect(spice).toContain(" " + model + " area=1 m=1");
     expect(spectre).toContain(" " + model + " area=1 m=1");
     for (const design of [flat, project]) {
-      expect(printNetlist(design, "spice")).not.toMatch(/^\s*\.model\b|gmking_diode/im);
-      expect(printNetlist(design, "spectre")).not.toMatch(/^\s*model\b|gmking_diode/im);
+      const printedSpice = printNetlist(design, "spice");
+      const printedSpectre = printNetlist(design, "spectre");
+      expect(printedSpice).toContain(`.model ${model} D(is=1e-14 n=1 rs=0.1 bv=100 ibv=1e-6)`);
+      expect(printedSpectre).toContain(`model ${model} diode is=1e-14 n=1 rs=0.1 bv=100 ibv=1e-6`);
+      expect(printedSpice.indexOf(".subckt ")).toBeLessThan(printedSpice.indexOf(`.model ${model}`));
+      expect(printedSpectre.indexOf("subckt ")).toBeLessThan(printedSpectre.indexOf(`model ${model}`));
+      expect(printedSpice.match(new RegExp(`^\\.model ${model} `, "gm"))).toHaveLength(1);
+      expect(printedSpectre.match(new RegExp(`^model ${model} `, "gm"))).toHaveLength(1);
+      expect(printedSpice).not.toContain("gmking_diode");
     }
+  });
+
+  it("emits each referenced built-in diode model once and omits unused definitions", () => {
+    const positive = diode();
+    const negative = diode();
+    negative.id = "d2";
+    negative.ref = "D2";
+    negative.values["netlist:model"] = "NDIODE";
+    const both = buildStructuralNetlist(fixtureDocument({ components: [positive, negative], wires: [] }));
+    expect(printNetlist(both, "spice").match(/^\.model \S+/gm)).toEqual([
+      ".model PDIODE", ".model NDIODE"
+    ]);
+    expect(printNetlist(both, "spectre").match(/^model /gm)).toHaveLength(2);
+
+    const onlyPositive = buildStructuralNetlist(fixtureDocument({ components: [positive], wires: [] }));
+    expect(printNetlist(onlyPositive, "spice")).toContain(".model PDIODE D(");
+    expect(printNetlist(onlyPositive, "spice")).not.toContain(".model NDIODE");
+    const none = buildStructuralNetlist(fixtureDocument({ components: [], wires: [] }));
+    expect(printNetlist(none, "spice")).not.toContain(".model");
   });
 
   it.each([

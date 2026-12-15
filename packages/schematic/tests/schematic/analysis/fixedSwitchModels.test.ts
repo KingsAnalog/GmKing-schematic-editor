@@ -104,7 +104,7 @@ describe("fixed-state switch small-signal models", () => {
     equal(second.transferExpression, "3/7");
   });
 
-  it("exports every SPNT branch with the selected throw's resistance and correct nodes", () => {
+  it("exports one SPNT subcircuit instance with internal branch resistances and correct nodes", () => {
     const spnt = fixtureComponent("spntSwitch", "S1", 300, 200);
     spnt.variantId = "3-throw";
     spnt.values.switchPosition = "2";
@@ -113,24 +113,26 @@ describe("fixed-state switch small-signal models", () => {
     const document = labeled([[spnt, { common: "COM", throw1: "T1", throw2: "T2", throw3: "T3" }]]);
     const design = buildStructuralNetlist(document);
     expect(design.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
-    const branches = design.instances.filter(instance => instance.componentId === spnt.id);
-    expect(branches.map(instance => [instance.nodes, instance.params.value])).toEqual([
-      [["COM", "T1"], "3000"],
-      [["COM", "T2"], "1000"],
-      [["COM", "T3"], "3000"]
-    ]);
+    const instances = design.instances.filter(instance => instance.componentId === spnt.id);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]).toMatchObject({
+      kind: "fixedSwitch",
+      nodes: ["COM", "T1", "T2", "T3"],
+      params: { r1: "3000", r2: "1000", r3: "3000" }
+    });
     for (const format of ["spice", "spectre"] as const) {
       const text = printNetlist(design, format);
-      for (const branch of branches) {
-        expect(text).toContain(format === "spice"
-          ? `${branch.ref} ${branch.nodes.join(" ")} ${branch.params.value}`
-          : `${branch.ref} (${branch.nodes.join(" ")}) resistor r=${branch.params.value}`);
-      }
+      expect(text).toContain(format === "spice"
+        ? `XS1 COM T1 T2 T3 ${instances[0].master}`
+        : `S1 (COM T1 T2 T3) ${instances[0].master}`);
+      expect(text).toContain(format === "spice"
+        ? `.subckt ${instances[0].master} common throw1 throw2 throw3\n  R1 common throw1 3000\n  R2 common throw2 1000\n  R3 common throw3 3000`
+        : `subckt ${instances[0].master} (common throw1 throw2 throw3)\n  R1 (common throw1) resistor r=3000\n  R2 (common throw2) resistor r=1000\n  R3 (common throw3) resistor r=3000`);
     }
     spnt.values.switchPosition = "0";
     const opened = buildStructuralNetlist(document);
-    expect(opened.instances.filter(instance => instance.componentId === spnt.id).map(instance => instance.params.value))
-      .toEqual(["3000", "3000", "3000"]);
+    expect(opened.instances.filter(instance => instance.componentId === spnt.id)[0].params)
+      .toEqual({ r1: "3000", r2: "3000", r3: "3000" });
   });
 
   it("treats an explicitly fixed transmission gate as one bidirectional resistor", () => {

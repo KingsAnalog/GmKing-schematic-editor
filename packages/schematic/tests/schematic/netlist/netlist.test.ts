@@ -163,7 +163,7 @@ describe("structural netlist", () => {
     expect(spectre).toMatch(/S3 \([^)]+\) relay rclosed=2 ropen=900000000 vt1=1 vt2=1.5/);
   });
 
-  it("exports fixed-state SPNT and transmission-gate branches with explicit nodes in both formats", () => {
+  it("exports fixed-state SPNT as a subcircuit and transmission-gate branches with explicit nodes in both formats", () => {
     const spnt = fixtureComponent("spntSwitch", "S1", 100, 100);
     spnt.variantId = "3-throw";
     spnt.values.switchPosition = "2";
@@ -172,17 +172,25 @@ describe("structural netlist", () => {
     const spntDocument = labeledParts([[spnt, { common: "COM", throw1: "T1", throw2: "T2", throw3: "T3" }]]);
     const spntDesign = buildStructuralNetlist(spntDocument);
     expect(spntDesign.diagnostics.filter(item => item.severity === "error")).toEqual([]);
-    const branches = spntDesign.instances.filter(instance => instance.componentId === spnt.id);
-    expect(branches.map(instance => [instance.kind, instance.nodes, instance.params.value])).toEqual([
-      ["primitive", ["COM", "T1"], "5"],
-      ["primitive", ["COM", "T2"], "2"],
-      ["primitive", ["COM", "T3"], "5"]
-    ]);
-    expect(printNetlist(spntDesign, "spice")).toContain(`${branches[1].ref} COM T2 2`);
-    expect(printNetlist(spntDesign, "spectre")).toContain(`${branches[1].ref} (COM T2) resistor r=2`);
+    const instances = spntDesign.instances.filter(instance => instance.componentId === spnt.id);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]).toMatchObject({
+      kind: "fixedSwitch",
+      nodes: ["COM", "T1", "T2", "T3"],
+      params: { r1: "5", r2: "2", r3: "5" }
+    });
+    const master = instances[0].master;
+    expect(printNetlist(spntDesign, "spice")).toContain(`XS1 COM T1 T2 T3 ${master}`);
+    expect(printNetlist(spntDesign, "spice")).toContain(
+      `.subckt ${master} common throw1 throw2 throw3\n  R1 common throw1 5\n  R2 common throw2 2\n  R3 common throw3 5`
+    );
+    expect(printNetlist(spntDesign, "spectre")).toContain(`S1 (COM T1 T2 T3) ${master}`);
+    expect(printNetlist(spntDesign, "spectre")).toContain(
+      `subckt ${master} (common throw1 throw2 throw3)\n  R1 (common throw1) resistor r=5\n  R2 (common throw2) resistor r=2\n  R3 (common throw3) resistor r=5`
+    );
     spnt.values.switchPosition = "0";
     expect(buildStructuralNetlist(spntDocument).instances.filter(instance => instance.componentId === spnt.id)
-      .map(instance => instance.params.value)).toEqual(["5", "5", "5"]);
+      .map(instance => instance.params)).toEqual([{ r1: "5", r2: "5", r3: "5" }]);
 
     const gate = fixtureComponent("transmissionGate", "TG1", 300, 100);
     gate.values["switch:state"] = "on";
@@ -321,7 +329,8 @@ describe("structural netlist", () => {
     const spice = printNetlist(design, "spice");
     expect(spice).toContain(".subckt schematic VDD GND");
     expect(spice).toContain("NMOS w=1u l=0.15u");
-    expect(spice).toMatch(/^\s+XM1 /m);
+    expect(spice).toMatch(/^\s+M1 /m);
+    expect(spice).toContain(".model NMOS NMOS(");
     expect(printNetlist(design, "spectre")).toContain("M1 (");
   });
 
@@ -519,6 +528,105 @@ describe("structural netlist", () => {
       .toEqual(types.map(type => processProfile(process).options[type][0]));
   });
 
+  it("emits generic built-in MOS and BJT models once and leaves external models to the testbench", () => {
+    const components = [
+      fixtureComponent("nmos", "M1", 100, 100),
+      fixtureComponent("nmos", "M2", 200, 100),
+      fixtureComponent("pmos", "M3", 300, 100),
+      fixtureComponent("npn", "Q1", 400, 100),
+      fixtureComponent("pnp", "Q2", 500, 100)
+    ];
+    for (const component of components) {
+      if (component.type === "nmos" || component.type === "pmos") component.variantId = "4pin-current";
+    }
+    const external = fixtureComponent("nmos", "M4", 600, 100);
+    external.variantId = "4pin-current";
+    external.values[NETLIST_MODEL_VALUE_KEY] = "sky130_fd_pr__nfet_01v8";
+    const design = buildStructuralNetlist(fixtureDocument({ components: [...components, external], wires: [] }));
+    const spice = printNetlist(design, "spice");
+    const spectre = printNetlist(design, "spectre");
+    expect(spice.match(/^\.model /gm)).toHaveLength(4);
+    expect(spectre.match(/^model /gm)).toHaveLength(4);
+    expect(spice).toContain(".model NMOS NMOS(level=1 vto=0.7 kp=120u gamma=0.5 phi=0.7 lambda=0.02)");
+    expect(spice).toContain(".model PMOS PMOS(level=1 vto=-0.7 kp=40u gamma=0.5 phi=0.7 lambda=0.02)");
+    expect(spice).toContain(".model NPN NPN(is=1e-14 bf=100 br=1 vaf=100 rb=10 rc=1 re=0.5)");
+    expect(spice).toContain(".model PNP PNP(is=1e-14 bf=100 br=1 vaf=100 rb=10 rc=1 re=0.5)");
+    expect(spectre).toContain("model NMOS mos1 type=n level=1 vto=0.7 kp=120u gamma=0.5 phi=0.7 lambda=0.02");
+    expect(spectre).toContain("model PMOS mos1 type=p level=1 vto=-0.7 kp=40u gamma=0.5 phi=0.7 lambda=0.02");
+    expect(spectre).toContain("model NPN npn is=1e-14 bf=100 br=1 vaf=100 rb=10 rc=1 re=0.5");
+    expect(spectre).toContain("model PNP pnp is=1e-14 bf=100 br=1 vaf=100 rb=10 rc=1 re=0.5");
+    expect(spice).not.toContain(".model sky130_fd_pr__nfet_01v8");
+    expect(spectre).not.toContain("model sky130_fd_pr__nfet_01v8");
+    expect(spice).toMatch(/XM4 .* sky130_fd_pr__nfet_01v8 w=/);
+    expect(spectre).toMatch(/M4 \(.*\) sky130_fd_pr__nfet_01v8 w=/);
+    expect(spice.indexOf(".subckt schematic")).toBeLessThan(spice.indexOf(".model NMOS"));
+    expect(spectre.indexOf("subckt schematic")).toBeLessThan(spectre.indexOf("model NMOS"));
+  });
+
+  it("folds NF into the built-in Level-1 SPICE multiplier and retains NF in IR, Spectre, and external models", () => {
+    const builtin = (type: "nmos" | "pmos", values: Record<string, string>) => {
+      const mos = fixtureComponent(type, "M1", 300, 200);
+      mos.variantId = "4pin-current";
+      Object.assign(mos.values, { "mos:w": "1u", "mos:l": "0.15u", ...values });
+      return labeledParts([[mos, type === "nmos"
+        ? { d: "D", g: "G", s: "0", b: "0" }
+        : { d: "D", g: "G", s: "VDD", b: "VDD" }]]);
+    };
+    const params = (design: ReturnType<typeof buildStructuralNetlist>) =>
+      design.instances.find(instance => instance.componentId === "M1")!.params;
+
+    for (const values of [{}, { "mos:m": "1", "mos:nf": "1" }] as Record<string, string>[]) {
+      const design = buildStructuralNetlist(builtin("nmos", values));
+      expect(params(design)).toEqual({ w: "1u", l: "0.15u" });
+      const spice = printNetlist(design, "spice");
+      expect(spice).toContain("M1 D G 0 0 NMOS w=1u l=0.15u");
+      expect(spice).not.toContain("m=");
+      expect(spice).not.toContain("nf=");
+    }
+
+    const nfOnly = buildStructuralNetlist(builtin("nmos", { "mos:nf": "2" }));
+    expect(params(nfOnly)).toEqual({ w: "1u", l: "0.15u", nf: "2" });
+    expect(printNetlist(nfOnly, "spice")).toContain("M1 D G 0 0 NMOS w=1u l=0.15u m=2\n");
+    expect(printNetlist(nfOnly, "spice")).not.toContain("nf=");
+    expect(printNetlist(nfOnly, "spectre")).toContain("M1 (D G 0 0) NMOS w=1u l=0.15u nf=2");
+
+    const mOnly = buildStructuralNetlist(builtin("nmos", { "mos:m": "3" }));
+    expect(params(mOnly)).toEqual({ w: "1u", l: "0.15u", m: "3" });
+    expect(printNetlist(mOnly, "spice")).toContain("M1 D G 0 0 NMOS w=1u l=0.15u m=3\n");
+    expect(printNetlist(mOnly, "spectre")).toContain("M1 (D G 0 0) NMOS w=1u l=0.15u m=3");
+
+    for (const [type, nodeText, spectreNodes] of [
+      ["nmos", "D G 0 0", "(D G 0 0)"],
+      ["pmos", "D G VDD VDD", "(D G VDD VDD)"]
+    ] as const) {
+      const design = buildStructuralNetlist(builtin(type, { "mos:m": "3", "mos:nf": "2" }));
+      expect(params(design)).toEqual({ w: "1u", l: "0.15u", m: "3", nf: "2" });
+      const spice = printNetlist(design, "spice");
+      expect(spice).toContain(`M1 ${nodeText} ${type === "nmos" ? "NMOS" : "PMOS"} w=1u l=0.15u m=6`);
+      expect(spice).not.toContain("nf=");
+      expect(printNetlist(design, "spectre")).toContain(
+        `M1 ${spectreNodes} ${type === "nmos" ? "NMOS" : "PMOS"} w=1u l=0.15u m=3 nf=2`
+      );
+    }
+
+    for (const model of ["sky130_fd_pr__nfet_01v8", "custom_nfet"]) {
+      const mos = fixtureComponent("nmos", "M1", 300, 200);
+      mos.variantId = "4pin-current";
+      Object.assign(mos.values, {
+        [NETLIST_MODEL_VALUE_KEY]: model,
+        "mos:w": "1u", "mos:l": "0.15u", "mos:m": "3", "mos:nf": "2"
+      });
+      const design = buildStructuralNetlist(labeledParts([[mos, { d: "D", g: "G", s: "0", b: "0" }]]));
+      expect(params(design)).toEqual({ w: "1u", l: "0.15u", m: "3", nf: "2" });
+      expect(printNetlist(design, "spice")).toContain(
+        `XM1 D G 0 0 ${model} w=1u l=0.15u m=3 nf=2`
+      );
+      expect(printNetlist(design, "spectre")).toContain(
+        `M1 (D G 0 0) ${model} w=1u l=0.15u m=3 nf=2`
+      );
+    }
+  });
+
   it("defaults a 3-terminal NMOS bulk to ground and exposes supply ports", () => {
     const vdd = fixtureComponent("vdd", "VDD1", 300, 40);
     const nmos = fixtureComponent("nmos", "M1", 300, 120);
@@ -537,7 +645,32 @@ describe("structural netlist", () => {
     expect(design.ports).toEqual(["VDD", "GND"]);
     expect(design.diagnostics).toContainEqual(expect.objectContaining({ code: "BULK_DEFAULTED", severity: "warning" }));
     expect(design.diagnostics.filter(item => item.severity === "error")).toEqual([]);
-    expect(printNetlist(design, "spice")).toContain("XM1 VDD GND GND GND");
+    expect(printNetlist(design, "spice")).toContain("M1 VDD GND GND GND");
+  });
+
+  it("defaults three-terminal PMOS bulk to VDD and exports a native built-in instance", () => {
+    const vdd = fixtureComponent("vdd", "VDD1", 300, 40);
+    const pmos = fixtureComponent("pmos", "M2", 300, 140);
+    const gnd = fixtureComponent("gnd", "GND1", 300, 240);
+    const document = fixtureDocument({
+      components: [vdd, pmos, gnd],
+      wires: [
+        wireBetween("w1", vdd, "vdd", pmos, "s"),
+        wireBetween("w2", pmos, "g", gnd, "g"),
+        wireBetween("w3", pmos, "d", gnd, "g")
+      ]
+    });
+    const design = buildStructuralNetlist(document, { globalNets: ["VDD"] });
+    expect(design.diagnostics).toContainEqual(expect.objectContaining({ code: "BULK_DEFAULTED", severity: "warning" }));
+    expect(design.diagnostics.filter(item => item.severity === "error")).toEqual([]);
+    expect(design.instances.find(instance => instance.componentId === pmos.id)).toMatchObject({
+      master: "PMOS",
+      nodes: ["GND", "GND", "VDD", "VDD"]
+    });
+    const spice = printNetlist(design, "spice");
+    expect(spice).toContain("M2 GND GND VDD VDD PMOS");
+    expect(spice).toContain(".model PMOS PMOS(");
+    expect(printNetlist(design, "spectre")).toContain("model PMOS mos1 type=p");
   });
 
   it("prints BJTs with the selected process model", () => {
@@ -559,6 +692,8 @@ describe("structural netlist", () => {
       }
     });
     expect(printNetlist(design, "spice")).toContain("Q1 net0 net1 net2 sky130_fd_pr__npn_05v5_W0p68L0p68");
+    expect(printNetlist(design, "spice")).not.toContain(".model");
+    expect(printNetlist(design, "spectre")).not.toContain("model ");
   });
 
   it("is deterministic", () => {
@@ -573,7 +708,7 @@ describe("structural netlist", () => {
       const design = buildStructuralNetlist(mosDocument(), { config });
       expect(design.diagnostics).toContainEqual(expect.objectContaining({ componentId: "M1", code, severity: "error" }));
       expect(design.instances).toContainEqual(expect.objectContaining({ componentId: "M1", master: "NMOS" }));
-      expect(printNetlist(design, "spice")).toMatch(/XM1 .* NMOS w=/);
+      expect(printNetlist(design, "spice")).toMatch(/^\s*M1 .* NMOS w=/m);
     }
   });
 

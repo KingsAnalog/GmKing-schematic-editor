@@ -9,3 +9,5 @@ subckt schematic (VDD GND)
   M2 (net3 net1 net4 GND) NMOS w=2u l=0.15u m=2 nf=4
   I1 (net4 GND) isource dc=100u
 ends schematic
+
+model NMOS mos1 type=n level=1 vto=0.7 kp=120u gamma=0.5 phi=0.7 lambda=0.02

@@ -8,6 +8,87 @@ const STANDARD_DIODE_MODELS = [DEFAULT_DIODE_MODEL, "NDIODE"] as const;
 export const DIODE_INSTANCE_PARAMETERS = { w: "1u", l: "1u", m: "1" } as const;
 export type DeviceKind = "nmos" | "pmos" | "npn" | "pnp" | "resistor" | "capacitor" | "inductor" | "diode";
 
+export type BuiltinModelName = "PDIODE" | "NDIODE" | "NMOS" | "PMOS" | "NPN" | "PNP";
+
+export interface BuiltinModelSpec {
+  name: BuiltinModelName;
+  device: "diode" | "nmos" | "pmos" | "npn" | "pnp";
+  spiceType: string;
+  spectreType: string;
+  parameters: Readonly<Record<string, string>>;
+  spectreParameters?: Readonly<Record<string, string>>;
+}
+
+const DIODE_MODEL_PARAMETERS = {
+  is: "1e-14",
+  n: "1",
+  rs: "0.1",
+  bv: "100",
+  ibv: "1e-6"
+} as const;
+
+const BJT_MODEL_PARAMETERS = {
+  is: "1e-14",
+  bf: "100",
+  br: "1",
+  vaf: "100",
+  rb: "10",
+  rc: "1",
+  re: "0.5"
+} as const;
+
+/** Generic simulation models used only when the selected model is one of the editor defaults. */
+export const BUILTIN_MODEL_SPECS: readonly BuiltinModelSpec[] = [
+  {
+    name: "PDIODE",
+    device: "diode",
+    spiceType: "D",
+    spectreType: "diode",
+    parameters: DIODE_MODEL_PARAMETERS
+  },
+  {
+    name: "NDIODE",
+    device: "diode",
+    spiceType: "D",
+    spectreType: "diode",
+    parameters: DIODE_MODEL_PARAMETERS
+  },
+  {
+    name: "NMOS",
+    device: "nmos",
+    spiceType: "NMOS",
+    spectreType: "mos1",
+    parameters: { level: "1", vto: "0.7", kp: "120u", gamma: "0.5", phi: "0.7", lambda: "0.02" },
+    spectreParameters: { type: "n", level: "1", vto: "0.7", kp: "120u", gamma: "0.5", phi: "0.7", lambda: "0.02" }
+  },
+  {
+    name: "PMOS",
+    device: "pmos",
+    spiceType: "PMOS",
+    spectreType: "mos1",
+    parameters: { level: "1", vto: "-0.7", kp: "40u", gamma: "0.5", phi: "0.7", lambda: "0.02" },
+    spectreParameters: { type: "p", level: "1", vto: "-0.7", kp: "40u", gamma: "0.5", phi: "0.7", lambda: "0.02" }
+  },
+  {
+    name: "NPN",
+    device: "npn",
+    spiceType: "NPN",
+    spectreType: "npn",
+    parameters: BJT_MODEL_PARAMETERS
+  },
+  {
+    name: "PNP",
+    device: "pnp",
+    spiceType: "PNP",
+    spectreType: "pnp",
+    parameters: BJT_MODEL_PARAMETERS
+  }
+];
+
+export function builtinModelSpec(master: string) {
+  return BUILTIN_MODEL_SPECS.find(spec => spec.name === master);
+}
+
 export interface NetlistDeviceConfig {
   process: ProcessId;
   devices: Record<DeviceKind, string>;

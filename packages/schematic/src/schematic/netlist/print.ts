@@ -1,9 +1,10 @@
 import { amplifierDefinitions, printAmplifierInstance } from "./amplifierPrint";
 import { functionBlockDefinitions, printFunctionBlockInstance } from "./functionBlockPrint";
 import { digitalDefinitions, printDigitalInstance } from "./digitalPrint";
+import { fixedSwitchDefinitions, printGeneratedBlockInstance, sumDefinitions } from "./generatedBlockPrint";
 import type { NetlistDesign, NetlistFormat, NetlistInstance } from "./model";
 import { diodeGeometry } from "../diodeGeometry";
-import { diodeModelFormat } from "./profiles";
+import { BUILTIN_MODEL_SPECS, builtinModelSpec, diodeModelFormat } from "./profiles";
 
 export function printNetlist(design: NetlistDesign, format: NetlistFormat) {
   if (design.sheets) {
@@ -17,6 +18,9 @@ export function printNetlist(design: NetlistDesign, format: NetlistFormat) {
     const functionBlocks = addFunctionBlockDefinitions(design, format, equivalents.names);
     const digitals = addDigitalDefinitions(design, format, equivalents.names);
     const switches = spice ? switchDefinitions(design) : undefined;
+    const fixedSwitches = addFixedSwitchDefinitions(design, format, equivalents.names);
+    const sums = addSumDefinitions(design, format, equivalents.names);
+    const models = builtinModelDefinitions(design, format);
     const top = design.sheets.find(sheet => sheet.name === design.topSheetName);
     const sheets = top ? [top, ...design.sheets.filter(sheet => sheet !== top)] : design.sheets;
     for (const source of sheets) {
@@ -27,10 +31,13 @@ export function printNetlist(design: NetlistDesign, format: NetlistFormat) {
       if (sheet.parameters.length) lines.push(
         `  ${spice ? ".param" : "parameters"} ${sheet.parameters.map(p => `${p.name}=${spice ? spiceLiteral(p.value) : p.value}`).join(" ")}`
       );
-      for (const instance of sheet.instances) lines.push(`  ${spice ? spiceInstance(instance, sheet, equivalents.names, switches!.names) : spectreInstance(instance, sheet, equivalents.names)}`);
+      for (const instance of sheet.instances) lines.push(`  ${spice
+        ? spiceInstance(instance, sheet, equivalents.names, switches!.names)
+        : spectreInstance(instance, sheet, equivalents.names)}`);
       lines.push(`${spice ? ".ends" : "ends"} ${sheet.name}`, "");
     }
-    lines.push(...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...(switches?.lines ?? []));
+    lines.push(...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...fixedSwitches, ...sums,
+      ...(switches?.lines ?? []), ...models);
     return lines.join("\n");
   }
   return format === "spice" ? printSpice(design) : printSpectre(design);
@@ -47,10 +54,13 @@ export function printSpice(source: NetlistDesign) {
   const functionBlocks = addFunctionBlockDefinitions(design, "spice", equivalents.names);
   const digitals = addDigitalDefinitions(design, "spice", equivalents.names);
   const switches = switchDefinitions(design);
+  const fixedSwitches = addFixedSwitchDefinitions(design, "spice", equivalents.names);
+  const sums = addSumDefinitions(design, "spice", equivalents.names);
+  const models = builtinModelDefinitions(design, "spice");
   lines.push(subcktHeader(design, ".subckt"));
   design.instances.forEach((instance) => lines.push(`  ${spiceInstance(instance, design, equivalents.names, switches.names)}`));
   lines.push(`.ends ${design.name}`);
-  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...switches.lines];
+  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...fixedSwitches, ...sums, ...switches.lines, ...models];
   if (definitions.length) lines.push("", ...definitions.slice(0, -1));
   return `${lines.join("\n")}\n`;
 }
@@ -97,10 +107,13 @@ export function printSpectre(design: NetlistDesign) {
   const amplifiers = addAmplifierDefinitions(design, "spectre", equivalents.names);
   const functionBlocks = addFunctionBlockDefinitions(design, "spectre", equivalents.names);
   const digitals = addDigitalDefinitions(design, "spectre", equivalents.names);
+  const fixedSwitches = addFixedSwitchDefinitions(design, "spectre", equivalents.names);
+  const sums = addSumDefinitions(design, "spectre", equivalents.names);
+  const models = builtinModelDefinitions(design, "spectre");
   lines.push(design.ports.length ? `subckt ${design.name} (${design.ports.join(" ")})` : `subckt ${design.name}`);
   design.instances.forEach((instance) => lines.push(`  ${spectreInstance(instance, design, equivalents.names)}`));
   lines.push(`ends ${design.name}`);
-  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals];
+  const definitions = [...equivalents.lines, ...amplifiers, ...functionBlocks, ...digitals, ...fixedSwitches, ...sums, ...models];
   if (definitions.length) lines.push("", ...definitions.slice(0, -1));
   return `${lines.join("\n")}\n`;
 }
@@ -121,6 +134,18 @@ function addDigitalDefinitions(design: NetlistDesign, format: NetlistFormat, nam
   const digital = digitalDefinitions(design, format, names.values());
   for (const [key, name] of digital.names) names.set(key, name);
   return digital.lines;
+}
+
+function addFixedSwitchDefinitions(design: NetlistDesign, format: NetlistFormat, names: Map<string, string>) {
+  const fixedSwitches = fixedSwitchDefinitions(design, format, names.values());
+  for (const [key, name] of fixedSwitches.names) names.set(key, name);
+  return fixedSwitches.lines;
+}
+
+function addSumDefinitions(design: NetlistDesign, format: NetlistFormat, names: Map<string, string>) {
+  const sums = sumDefinitions(design, format, names.values());
+  for (const [key, name] of sums.names) names.set(key, name);
+  return sums.lines;
 }
 
 const RLC_ELEMENTS = {
@@ -205,6 +230,26 @@ function switchDefinitions(design: NetlistDesign) {
   return { names, lines };
 }
 
+function builtinModelDefinitions(design: NetlistDesign, format: NetlistFormat) {
+  const referenced = new Set(
+    (design.sheets ?? [design]).flatMap(sheet => sheet.instances)
+      .filter(instance => instance.kind === "diode" || instance.kind === "mos" || instance.kind === "bjt")
+      .map(instance => instance.master)
+  );
+  const lines: string[] = [];
+  for (const spec of BUILTIN_MODEL_SPECS) {
+    if (!referenced.has(spec.name)) continue;
+    const parameters = Object.entries(format === "spice" ? spec.parameters : spec.spectreParameters ?? spec.parameters)
+      .map(([key, value]) => `${key}=${format === "spice" ? spiceLiteral(value) : value}`)
+      .join(" ");
+    lines.push(format === "spice"
+      ? `.model ${spec.name} ${spec.spiceType}(${parameters})`
+      : `model ${spec.name} ${spec.spectreType} ${parameters}`);
+  }
+  if (lines.length) lines.push("");
+  return lines;
+}
+
 function passiveValue(instance: NetlistInstance, design: NetlistDesign, format: NetlistFormat) {
   const { value, divisor } = instance.params;
   if (!divisor) return formatValue(design, value, format);
@@ -232,6 +277,9 @@ function spiceInstance(instance: NetlistInstance, design: NetlistDesign, equival
     return [instance.ref, ...instance.coupledRefs!, formatValue(design, instance.params.k, "spice")].join(" ");
   }
   if (instance.kind === "switch") return `${instance.ref} ${nodes} ${switches.get(switchModelKey(instance))}`;
+  if (instance.kind === "fixedSwitch" || instance.kind === "sum") {
+    return printGeneratedBlockInstance(instance, equivalents, "spice");
+  }
   if (instance.kind === "complexPassive") return complexPassiveInstance(instance, equivalents, "spice");
   if (instance.kind === "amplifier") return printAmplifierInstance(instance, equivalents, "spice",
     value => formatValue(design, value, "spice"));
@@ -245,8 +293,21 @@ function spiceInstance(instance: NetlistInstance, design: NetlistDesign, equival
     return [ref, nodes, instance.master].filter(Boolean).join(" ");
   }
   if (instance.kind === "mos") {
-    const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : `X${instance.ref}`;
-    return `${ref} ${nodes} ${instance.master} ${formatParams(design, instance.params, ["w", "l", "m", "nf"], "spice")}`;
+    const builtin = builtinModelSpec(instance.master);
+    const native = builtin?.device === "nmos" || builtin?.device === "pmos";
+    const ref = native
+      ? instance.ref.toUpperCase().startsWith("M") ? instance.ref : `M${instance.ref}`
+      : instance.ref.toUpperCase().startsWith("X") ? instance.ref : `X${instance.ref}`;
+    // Level-1 MOS in ngspice supports W/L/M but not NF. W is per finger, so fold NF into M.
+    if (native && instance.params.nf !== undefined) {
+      const m = BigInt(instance.params.m ?? "1") * BigInt(instance.params.nf);
+      const params = { ...instance.params };
+      if (m === 1n) delete params.m;
+      else params.m = m.toString();
+      return `${ref} ${nodes} ${instance.master} ${formatParams(design, params, ["w", "l", "m"], "spice")}`;
+    }
+    const keys = native ? ["w", "l", "m"] : ["w", "l", "m", "nf"];
+    return `${ref} ${nodes} ${instance.master} ${formatParams(design, instance.params, keys, "spice")}`;
   }
   if (instance.kind === "bjt") {
     return `${instance.ref} ${nodes} ${instance.master}`;
@@ -351,6 +412,9 @@ function spectreInstance(instance: NetlistInstance, design: NetlistDesign, equiv
   if (instance.kind === "switch") {
     const { ron, roff, vt, vh } = instance.params;
     return `${instance.ref} (${nodes}) relay rclosed=${ron} ropen=${roff} vt1=${Number(vt) - Number(vh)} vt2=${Number(vt) + Number(vh)}`;
+  }
+  if (instance.kind === "fixedSwitch" || instance.kind === "sum") {
+    return printGeneratedBlockInstance(instance, equivalents, "spectre");
   }
   if (instance.kind === "complexPassive") return complexPassiveInstance(instance, equivalents, "spectre");
   if (instance.kind === "amplifier") return printAmplifierInstance(instance, equivalents, "spectre",
