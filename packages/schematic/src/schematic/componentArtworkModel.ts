@@ -11,7 +11,13 @@ import {
 } from "./componentPropertyModel";
 import { componentSymbolPaths } from "./componentSymbolPaths";
 import { analogBufferFamilyLabelText, analogBufferLabelPosition } from "./symbols/bufferSymbols";
-import { converterLabelFontSize, converterLabelPosition, converterLabelText } from "./symbols/converterSymbols";
+import {
+  converterBusPinLabelPosition,
+  converterLabelFontSize,
+  converterLabelPosition,
+  converterLabelText
+} from "./symbols/converterSymbols";
+import { converterBitsValue, converterBusName } from "./converterModel";
 import { symbolAccentStrokeWidth, symbolStrokeWidth } from "./symbols/symbolRegistry";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { mosfetCircleGeometry } from "./symbols/mosSymbols";
@@ -472,6 +478,10 @@ export function resolveComponentArtwork(
   const displayValue = componentValueVisible(instance) ? componentDisplayValue(instance, def) : "";
   const analogBufferFamilyLabel = analogBufferFamilyLabelText(def.symbol, gainPolarity);
   const converterLabel = converterLabelText(def.symbol, visibleConverterBits);
+  const converterBusLabel = isConverter ? converterBusName(converterBitsValue(instance)) : "";
+  const converterBusLabelPosition = converterBusLabel
+    ? converterBusPinLabelPosition(def.symbol, def.size.width, def.size.height)
+    : null;
   const symbolLabelText = analogBufferFamilyLabel || converterLabel;
   const vddLabelText = def.type === "vdd"
     ? `${showName ? instance.ref : ""}${showName && displayValue ? "\u00a0=\u00a0" : ""}${displayValue}`
@@ -575,6 +585,8 @@ export function resolveComponentArtwork(
     isAnnotation,
     showSymbolLabel: !freeLibraryShape && (!!symbolLabelText || !!vddLabelText || componentLabelVisible(instance)),
     labelText,
+    converterBusLabel,
+    converterBusLabelPosition,
     refLabelAttrs,
     showRefLabel,
     refLabelPrefixFontSize: (def.type === "rectangle" || def.type === "triangle")

@@ -120,6 +120,16 @@ export function converterLabelFontSize(symbol: string, bits = "") {
     : CONVERTER_VALUE_LABEL_FONT_SIZE;
 }
 
+export function converterBusPinLabelPosition(symbol: string, width: number, height: number) {
+  const adc = symbol === "adc" || symbol === "adc-quantizer";
+  const cx = width / 2;
+  return {
+    x: cx + (adc ? 17 : -17),
+    y: height / 2 - 8,
+    textAnchor: adc ? "start" as const : "end" as const
+  };
+}
+
 function converterGeometry(width: number, height: number, lineWidth: number) {
   const cx = width / 2;
   const cy = height / 2;

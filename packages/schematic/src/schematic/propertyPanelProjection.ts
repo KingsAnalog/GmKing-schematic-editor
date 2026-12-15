@@ -111,6 +111,13 @@ import {
   COMPONENT_CLOCK_OPTIONS,
   componentClockForInstance,
 } from "./clockModel";
+import {
+  CONVERTER_BITS_VALUE_KEY,
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY,
+  converterBitsValue,
+  converterReferenceValue
+} from "./converterModel";
 
 export interface SchematicPropertySelectionTargets {
   components: readonly ComponentInstance[];
@@ -340,6 +347,10 @@ function buildComponentInput(
       value: aggregateValues(components.map((component, index) => {
         const currentDefinition = definitions[index];
         const key = currentDefinition.valueKey!;
+        if ((currentDefinition.type === "adc" || currentDefinition.type === "dac")
+          && key === CONVERTER_BITS_VALUE_KEY) {
+          return converterBitsValue(component);
+        }
         return component.values[key] ?? currentDefinition.defaultValues?.[key] ?? "";
       })),
       placeholder: definition.valuePlaceholder ?? "",
@@ -480,6 +491,23 @@ function buildComponentInput(
       options: [...DELAY_PADE_ORDER_OPTIONS],
       value: aggregateValues(components.map(component => functionBlockFieldValue(component, DELAY_PADE_ORDER_KEY)))
     }];
+  }
+
+  if (components.every(component => component.type === "adc" || component.type === "dac")) {
+    input.sourceFields = [
+      {
+        key: CONVERTER_REF_LOW_VALUE_KEY,
+        label: "Reference low",
+        unit: "V",
+        value: aggregateValues(components.map(component => converterReferenceValue(component, CONVERTER_REF_LOW_VALUE_KEY)))
+      },
+      {
+        key: CONVERTER_REF_HIGH_VALUE_KEY,
+        label: "Reference high",
+        unit: "V",
+        value: aggregateValues(components.map(component => converterReferenceValue(component, CONVERTER_REF_HIGH_VALUE_KEY)))
+      }
+    ];
   }
 
   if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff")) {

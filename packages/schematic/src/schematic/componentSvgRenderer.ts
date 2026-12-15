@@ -96,11 +96,22 @@ export function renderComponentSvg(
         )
       : "",
     renderSymbolLabel(model, offset),
+    renderBusPinLabel(model, offset),
     renderReferenceLabel(model),
     ...renderPorts(model)
   ].filter(Boolean);
 
   return `<g data-component-id="${escapeAttribute(component.id)}" transform="${escapeAttribute(transform)}">${parts.join("")}</g>`;
+}
+
+function renderBusPinLabel(
+  model: ReturnType<typeof resolveComponentVisualModel>,
+  offset: { x: number; y: number }
+) {
+  if (!model.converterBusLabel || !model.converterBusLabelPosition) return "";
+  const x = model.converterBusLabelPosition.x + offset.x;
+  const y = model.converterBusLabelPosition.y + offset.y;
+  return `<text data-selector="busPinLabel" x="${number(x)}" y="${number(y)}" fill="${escapeAttribute(model.color)}" font-family="${escapeAttribute(SCHEMATIC_FONT_STACK)}" font-size="7" font-weight="400" text-anchor="${model.converterBusLabelPosition.textAnchor}" dominant-baseline="middle"${opacityAttr("opacity", model.labelOpacity)}>${escapeHtml(model.converterBusLabel)}</text>`;
 }
 
 function renderSymbolLabel(

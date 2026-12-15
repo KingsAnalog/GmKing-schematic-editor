@@ -72,7 +72,8 @@ export function componentSymbolPaths(instance: ComponentInstance, def: Component
   const sourceWaveform = def.type === "voltageSource" ? voltageSourceWaveformFromSymbol(def.symbol) : null;
   const isConverter = def.type === "adc" || def.type === "dac";
   const converterBits = isConverter ? converterBitsValue(instance) : "";
-  const visibleConverterBits = isConverter && componentValueVisible(instance, def)
+  const visibleConverterBits = isConverter
+    && (def.symbol === "adc-quantizer" || componentValueVisible(instance, def))
     ? converterBits
     : "";
   const freeLibraryShape = isLibraryShapeType(def.type);

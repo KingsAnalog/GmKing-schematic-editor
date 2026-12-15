@@ -111,6 +111,8 @@ export interface PinDef {
   role: PinRole;
   x: number;
   y: number;
+  /** Number of parallel lanes represented by a bus pin. */
+  busWidth?: number;
   /** Local direction from this terminal toward its symbol. */
   approach?: Point;
 }

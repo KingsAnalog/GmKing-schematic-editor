@@ -72,6 +72,9 @@ import {
 } from "./dffModel";
 import {
   CONVERTER_BITS_VALUE_KEY,
+  converterBitCount,
+  converterBitsValue,
+  converterBusName,
   DEFAULT_CONVERTER_BITS
 } from "./converterModel";
 import { componentClockForInstance } from "./clockModel";
@@ -1260,6 +1263,22 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
         )
       }
     : resolvedWithCircle;
+  const resolvedWithConverter = typeof component !== "string"
+    && (base.type === "adc" || base.type === "dac")
+    ? {
+        ...resolvedWithOutputOrder,
+        pins: resolvedWithOutputOrder.pins.map((pin) => {
+          const busPinId = base.type === "adc" ? "out" : "in";
+          if (pin.id !== busPinId) return pin;
+          const bits = converterBitCount(component);
+          return {
+            ...pin,
+            label: converterBusName(converterBitsValue(component)),
+            ...(bits === null ? {} : { busWidth: bits })
+          };
+        })
+      }
+    : resolvedWithOutputOrder;
   if (typeof component !== "string") {
     if (base.type === "switch" && switchControlPosition(component) === "bottom") {
       return { ...resolved, pins: resolved.pins.map(pin => pin.id === "ctrl" ? { ...pin, y: -pin.y } : pin) };
@@ -1271,7 +1290,7 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
       return { ...resolvedWithOutputOrder, symbol: `voltageSource-ramp-${voltageSourceFieldValue(component, "vsource:ramp:direction")}` };
     }
   }
-  if (!isFunctionBlockType(base.type)) return resolvedWithOutputOrder;
+  if (!isFunctionBlockType(base.type)) return resolvedWithConverter;
   const model = resolveFunctionBlockModel({
     type: base.type,
     variantId: variantId ?? base.defaultVariantId,

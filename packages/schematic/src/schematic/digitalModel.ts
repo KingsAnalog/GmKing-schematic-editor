@@ -14,7 +14,7 @@ export const DIGITAL_TIMING_LABELS: Record<DigitalTimingKey, string> = {
 };
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export type DigitalKind = "logic" | "dff" | "comparator" | "diffComparator" | "slicer";
+export type DigitalKind = "logic" | "dff" | "comparator" | "diffComparator" | "slicer" | "adc" | "dac";
 
 export function digitalKind(type: ComponentType): DigitalKind | null {
   if (type === "inverter" || type === "digitalBuffer" || isLogicGateType(type)) return "logic";
@@ -22,6 +22,8 @@ export function digitalKind(type: ComponentType): DigitalKind | null {
   if (type === "comparator") return "comparator";
   if (type === "diffComparator") return "diffComparator";
   if (type === "slicer") return "slicer";
+  if (type === "adc") return "adc";
+  if (type === "dac") return "dac";
   return null;
 }
 

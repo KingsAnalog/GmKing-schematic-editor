@@ -63,6 +63,7 @@ export const SymbolElement = (dia.Element as any).define(
       switchBladeHit: { fill: "none", stroke: "transparent", strokeWidth: 8, strokeLinecap: "butt", vectorEffect: "non-scaling-stroke", "data-switch-blade": "true" },
       deleteCross: { fill: "none", stroke: "none", strokeWidth: 3, pointerEvents: "none" },
       label: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: 13, textAnchor: "middle", dominantBaseline: "alphabetic" },
+      busPinLabel: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: 7, textAnchor: "start", dominantBaseline: "middle", pointerEvents: "none" },
       refLabel: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: REF_LABEL_FONT_SIZE, textAnchor: "middle" },
       refLabelSign: { fontWeight: 700, fontStyle: "normal" },
       refLabelPrefix: { fontWeight: 700, fontStyle: "normal" },
@@ -94,6 +95,7 @@ export const SymbolElement = (dia.Element as any).define(
       { tagName: "path", selector: "switchBladeHit" },
       { tagName: "path", selector: "deleteCross" },
       { tagName: "text", selector: "label" },
+      { tagName: "text", selector: "busPinLabel" },
       {
         tagName: "g",
         selector: "refLabel",
@@ -327,6 +329,17 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
         ? { textVerticalAnchor: model.labelLayout.textVerticalAnchor }
         : {}),
       opacity: model.showSymbolLabel ? model.labelOpacity : 0,
+      pointerEvents: "none"
+    },
+    busPinLabel: {
+      text: model.converterBusLabel ?? "",
+      x: (model.converterBusLabelPosition?.x ?? 0) + offset.x,
+      y: (model.converterBusLabelPosition?.y ?? 0) + offset.y,
+      textAnchor: model.converterBusLabelPosition?.textAnchor ?? "start",
+      fill: model.color,
+      fontSize: 7,
+      fontWeight: 400,
+      opacity: model.converterBusLabel ? model.labelOpacity : 0,
       pointerEvents: "none"
     },
     refLabel: {

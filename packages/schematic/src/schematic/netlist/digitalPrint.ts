@@ -8,6 +8,11 @@ const SAMPLE_GAIN = "800";
 const SAMPLE_DATA_DELAY = "12p";
 const SAMPLE_FLAG_DELAY = "15p";
 const HISTORY_PULSE_WIDTH = "15p";
+const CONVERTER_CODE_DELAY = "30p";
+const CONVERTER_CODE_PULSE_WIDTH = "15p";
+const CONVERTER_SAMPLE_DELAY = "11p";
+const CONVERTER_SAMPLE_GAIN = "2000";
+const CONVERTER_SAMPLE_RESISTANCE = "1T";
 
 export function digitalDefinitions(design: NetlistDesign, format: NetlistFormat, usedNames: Iterable<string>) {
   const sheets = design.sheets ?? [design];
@@ -54,6 +59,7 @@ function digitalDefinition(instance: NetlistInstance, name: string, format: Netl
   if (kind === "dff") return dffDefinition(instance, name, spice);
   if (kind === "comparator") return comparatorDefinition(instance, name, spice);
   if (kind === "diffComparator") return differentialComparatorDefinition(instance, name, spice);
+  if (kind === "adc" || kind === "dac") return converterDefinition(instance, name, spice);
   return slicerDefinition(instance, name, spice);
 }
 
@@ -529,7 +535,15 @@ function dffDefinition(instance: NetlistInstance, name: string, spice: boolean) 
   return lines;
 }
 
-function clockedSamplerLines(instance: NetlistInstance, spice: boolean, target: string, threshold: string) {
+function clockedSamplerLines(
+  instance: NetlistInstance,
+  spice: boolean,
+  target: string,
+  threshold: string,
+  dataDelay = SAMPLE_DATA_DELAY,
+  samplingGain = SAMPLE_GAIN,
+  samplingResistance = "1G"
+) {
   const lines: string[] = [];
   const activeClock = instance.master.endsWith("_clocked_rising")
     ? "v(clk)"
@@ -552,12 +566,102 @@ function clockedSamplerLines(instance: NetlistInstance, spice: boolean, target: 
   b("B_samp", "n_samp 0", "v",
     `(v(n_clkact)>${threshold})?((v(n_clkact_d)<${threshold})?v(vdd):0):0`);
   b("B_value", "n_value 0", "v", target);
-  tline("T_value", "n_value 0 n_value_d 0", SAMPLE_DATA_DELAY);
+  tline("T_value", "n_value 0 n_value_d 0", dataDelay);
   resistor("R_value", "n_value_d 0", "50");
   b("B_sample", "0 n_state", "i",
-    `(v(n_samp)>${threshold})?((v(n_value_d)-v(n_state))*${SAMPLE_GAIN}):0`);
+    `(v(n_samp)>${threshold})?((v(n_value_d)-v(n_state))*${samplingGain}):0`);
   capacitor("C_state", "n_state 0", "1n");
-  resistor("R_state", "n_state 0", "1G");
+  resistor("R_state", "n_state 0", samplingResistance);
+  return lines;
+}
+
+function converterDefinition(instance: NetlistInstance, name: string, spice: boolean) {
+  const match = /^gmking_(adc|dac)_(\d+)(?:_clocked_(rising|falling))?$/.exec(instance.master);
+  const kind = match?.[1] ?? "adc";
+  const bits = Math.max(1, Number(match?.[2] ?? "8"));
+  const clocked = !!match?.[3];
+  const threshold = "(v(vdd)/2)";
+  const outputs = Array.from({ length: bits }, (_, index) => bits - 1 - index);
+  const ports = kind === "adc"
+    ? ["in", ...outputs.map(bit => `d${bit}`), ...(clocked ? ["clk"] : []), "vdd"]
+    : [...outputs.map(bit => `d${bit}`), "out", ...(clocked ? ["clk"] : []), "vdd"];
+  const params = ["refl", "refh", "refh_vdd"];
+  const header = spice
+    ? `.subckt ${name} ${ports.join(" ")} ${params.map(key => key + "=" + (key === "refh_vdd" ? "1" : "0")).join(" ")}`
+    : [`subckt ${name} (${ports.join(" ")})`, `  parameters ${params.map(key => key + "=" + (key === "refh_vdd" ? "1" : "0")).join(" ")}`];
+  const lines: string[] = Array.isArray(header) ? [...header] : [header];
+  const b = (ref: string, nodes: string, kind: "v" | "i", expression: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${kind}=${expression}` : `  ${ref} (${nodes}) bsource ${kind}=${expression}`);
+  };
+  const tline = (ref: string, nodes: string, delay: string) => {
+    lines.push(spice
+      ? `  ${ref} ${nodes} Z0=50 TD={${delay}}`
+      : `  ${ref} (${nodes}) tline z0=50 td=${delay}`);
+  };
+  const resistor = (ref: string, nodes: string, value: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${value}` : `  ${ref} (${nodes}) resistor r=${value}`);
+  };
+  const capacitor = (ref: string, nodes: string, value: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${value}` : `  ${ref} (${nodes}) capacitor c=${value}`);
+  };
+  b("B_refl", "n_refl 0", "v", "refl");
+  b("B_refh", "n_refh 0", "v", "(refh_vdd>0.5)?v(vdd):refh");
+  b("B_span", "n_span 0", "v", "v(n_refh)-v(n_refl)");
+  const bit = (port: string) => `((v(${port})>${threshold})?1:0)`;
+  const maxCode = 2 ** bits - 1;
+  const quantizedBit = (bitIndex: number) => {
+    const rounding = 0.5 + Math.max(1e-9, maxCode * 1e-12);
+    const code = "(v(n_u)*" + maxCode + "+" + rounding.toPrecision(17) + ")";
+    const divisor = 2 ** bitIndex;
+    const nextDivisor = 2 ** (bitIndex + 1);
+    return `((floor(${code}/${divisor})-2*floor(${code}/${nextDivisor}))>0.5)?v(vdd):0`;
+  };
+  if (kind === "adc") {
+    let input = "v(in)";
+    if (clocked) {
+      lines.push(...clockedSamplerLines(
+        instance, spice, "v(in)", threshold, CONVERTER_SAMPLE_DELAY,
+        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE
+      ));
+      tline("T_adc_update", "n_clkact 0 n_adc_update 0", CONVERTER_CODE_DELAY);
+      resistor("R_adc_update", "n_adc_update 0", "50");
+      b("B_adc_update_buf", "n_adc_update_buf 0", "v", "v(n_adc_update)");
+      tline("T_adc_update_d", "n_adc_update_buf 0 n_adc_update_d 0", CONVERTER_CODE_PULSE_WIDTH);
+      resistor("R_adc_update_d", "n_adc_update_d 0", "50");
+      b("B_adc_update", "n_adc_update_pulse 0", "v",
+        `(v(n_adc_update)>${threshold})?((v(n_adc_update_d)<${threshold})?v(vdd):0):0`);
+      input = "v(n_state)";
+    }
+    const normalized = `((v(n_span)>1e-12)?max(0,min(1,(${input}-v(n_refl))/max(v(n_span),1e-12))):0)`;
+    b("B_u", "n_u 0", "v", normalized);
+    for (const bitIndex of outputs) {
+      const expression = quantizedBit(bitIndex);
+      if (clocked) {
+        b(`B_lat${bitIndex}`, `0 n_bit_${bitIndex}`, "i",
+          `(v(n_adc_update_pulse)>${threshold})?(((${expression})-v(n_bit_${bitIndex}))*${SAMPLE_GAIN}):0`);
+        capacitor(`C_bit_${bitIndex}`, `n_bit_${bitIndex} 0`, "1n");
+        resistor(`R_bit_${bitIndex}`, `n_bit_${bitIndex} 0`, "1G");
+        b(`B_d${bitIndex}`, `d${bitIndex} 0`, "v",
+          `(v(n_bit_${bitIndex})>${threshold})?v(vdd):0`);
+      } else {
+        b(`B_d${bitIndex}`, `d${bitIndex} 0`, "v", expression);
+      }
+    }
+  } else {
+    const terms = outputs.map(bitIndex => `(${bit(`d${bitIndex}`)}*${2 ** bitIndex})`);
+    const code = `(${terms.join("+")})`;
+    const target = `v(n_refl)+max(v(n_span),0)*${code}/${maxCode}`;
+    if (clocked) {
+      lines.push(...clockedSamplerLines(
+        instance, spice, target, threshold, CONVERTER_SAMPLE_DELAY,
+        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE
+      ));
+      b("B_out", "out 0", "v", "v(n_state)");
+    } else {
+      b("B_out", "out 0", "v", target);
+    }
+  }
+  lines.push(spice ? `.ends ${name}` : `ends ${name}`);
   return lines;
 }
 

@@ -2,6 +2,11 @@ import { setAmplifierField } from "./amplifierModel";
 import { setSwitchControlPosition, setSwitchFixedState, SWITCH_FIXED_STATE_VALUE_KEY, type SwitchControlPosition } from "./switchModel";
 import { isFunctionBlockFieldKey, setFunctionBlockField } from "./continuousFunctionBlockModel";
 import { isDigitalTimingKey, setDigitalTimingField } from "./digitalModel";
+import {
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY,
+  setConverterReferenceValue
+} from "./converterModel";
 import { acceptsControlProbe, CONTROL_PROBE_KEY, isControlProbe, probeReference } from "./controlledSourceModel";
 import { setShortPins, shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { setComponentScale, supportsComponentScale, type ComponentScale } from "./componentScaleModel";
@@ -1826,6 +1831,10 @@ function setComponentField(component: ComponentInstance, key: string, value: str
   if (isFunctionBlockFieldKey(key)) return setFunctionBlockField(component, key, value);
   if (component.type === "dff" && isDffTimingKey(key)) return setDffTimingField(component, key, value);
   if (isDigitalTimingKey(key)) return setDigitalTimingField(component, key, value);
+  if ((key === CONVERTER_REF_LOW_VALUE_KEY || key === CONVERTER_REF_HIGH_VALUE_KEY)
+    && (component.type === "adc" || component.type === "dac")) {
+    return setConverterReferenceValue(component, key, value);
+  }
   return { kind: "noop", reason: "invalid-value" };
 }
 

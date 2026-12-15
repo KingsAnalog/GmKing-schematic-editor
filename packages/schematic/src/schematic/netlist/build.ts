@@ -28,6 +28,13 @@ import {
 } from "../digitalModel";
 import { componentClockForInstance } from "../clockModel";
 import {
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY,
+  converterBitsResolution,
+  converterBitsValue,
+  converterReferenceValue
+} from "../converterModel";
+import {
   DFF_TIMING_KEYS,
   dffNetlistMaster,
   dffSettings,
@@ -91,7 +98,7 @@ const SUPPORTED_TYPES = new Set<ComponentType>([
   "opAmp", "ota", "diffAmp", "diffOta", "analogBuffer", "amp", "gm", "plus", "multiply",
   "integrator", "differentiator", "filter", "delay",
   "inverter", "digitalBuffer", "and", "nand", "or", "nor", "xor", "xnor",
-  "comparator", "diffComparator", "slicer", "dff",
+  "comparator", "diffComparator", "slicer", "dff", "adc", "dac",
   ...CONTROLLED_SOURCE_TYPES
 ]);
 
@@ -807,6 +814,85 @@ export function buildStructuralNetlist(
         continue;
       }
       const clock = componentClockForInstance(instance);
+      if (digital === "adc" || digital === "dac") {
+        const bits = converterBitsResolution(converterBitsValue(instance));
+        if (!bits.valid) {
+          report("CONVERTER_BITS", "error",
+            `${instance.ref}: invalid bit width "${bits.raw}"; ${bits.message}`, instance.id);
+          continue;
+        }
+        const readReference = (
+          key: typeof CONVERTER_REF_LOW_VALUE_KEY | typeof CONVERTER_REF_HIGH_VALUE_KEY,
+          fallback: string
+        ) => {
+          const raw = converterReferenceValue(instance, key).trim();
+          if (raw.toUpperCase() === "VDD") {
+            if (key === CONVERTER_REF_HIGH_VALUE_KEY) {
+              return { expression: "v(vdd)", kind: "vdd" as const, numeric: null };
+            }
+            report("CONVERTER_REFERENCE", "error",
+              `${instance.ref}.${key}: VDD is only supported as the high reference; use a numeric voltage or a parameter name for the low reference.`,
+              instance.id);
+            return null;
+          }
+          const numeric = parseEngineeringValue(raw);
+          if (numeric !== null && Number.isFinite(numeric)) {
+            return { expression: cleanNumber(numeric), kind: "numeric" as const, numeric };
+          }
+          if (IDENTIFIER.test(raw)) {
+            return { expression: addParameter(raw, fallback, instance.id), kind: "symbol" as const, numeric: null };
+          }
+          report("CONVERTER_REFERENCE", "error",
+            `${instance.ref}.${key}: invalid reference "${raw}"; use a numeric voltage, VDD for the high reference, or a parameter name.`,
+            instance.id);
+          return null;
+        };
+        const low = readReference(CONVERTER_REF_LOW_VALUE_KEY, "0");
+        const high = readReference(CONVERTER_REF_HIGH_VALUE_KEY, "1");
+        if (!low || !high) continue;
+        if (low.numeric !== null && high.numeric !== null && high.numeric <= low.numeric) {
+          report("CONVERTER_REFERENCE", "error",
+            `${instance.ref}: reference range ${low.expression}..${high.expression} is invalid; the high reference must be greater than the low reference.`,
+            instance.id);
+          continue;
+        }
+        if (low.expression === high.expression) {
+          report("CONVERTER_REFERENCE", "error",
+            `${instance.ref}: reference range ${low.expression}..${high.expression} is invalid; the references must differ.`,
+            instance.id);
+          continue;
+        }
+        const busPinId = digital === "adc" ? "out" : "in";
+        const members = netMembersForPin(resolution, instance.id, busPinId);
+        const busNets = Array.from({ length: bits.bits }, (_, index) => {
+          const internal = members[index];
+          if (!internal) {
+            report("FLOATING_PIN", "error", `${instance.ref}.${busPinId} is not connected.`,
+              instance.id, busPinId);
+            return nextName();
+          }
+          const net = resolution.nets.get(internal);
+          if (net && net.wireIds.length === 0 && net.pins.length === 1) {
+            report("FLOATING_PIN", "error", `${instance.ref}.${busPinId} is not connected; using ${net.name}.`,
+              instance.id, busPinId, net.name);
+          }
+          return canonical(internal);
+        });
+        const nodes = digital === "adc"
+          ? [pinNet("in"), ...busNets, ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"]
+          : [...busNets, pinNet("out"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"];
+        instances.push({
+          componentId: instance.id, ref,
+          master: `${digital === "adc" ? "gmking_adc" : "gmking_dac"}_${bits.bits}${clock === "none" ? "" : `_clocked_${clock}`}`,
+          type: instance.type, kind: "digital", nodes,
+          params: {
+            refl: low.expression,
+            refh: high.kind === "vdd" ? "0" : high.expression,
+            refh_vdd: high.kind === "vdd" ? "1" : "0"
+          }
+        });
+        continue;
+      }
       if (digital === "comparator") {
         instances.push({
           componentId: instance.id, ref,

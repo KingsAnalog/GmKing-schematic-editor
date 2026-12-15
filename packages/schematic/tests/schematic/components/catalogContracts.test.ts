@@ -457,10 +457,10 @@ describe("schematic catalog contracts", () => {
     expect(converterLabelText(adc.symbol)).toBe("ADC");
     expect(converterLabelText(dac.symbol)).toBe("DAC");
     expect(converterBitsLabel("3")).toBe("3b");
-    expect(converterBitsLabel("k1")).toBe("k1 b");
+    expect(converterBitsLabel("k1")).toBe("8b");
     expect(converterLabelText(adc.symbol, "3")).toBe("3b\nADC");
-    expect(converterLabelText(adc.symbol, "k1")).toBe("k1 b\nADC");
-    expect(converterLabelText(dac.symbol, "k1")).toBe("k1 b\nDAC");
+    expect(converterLabelText(adc.symbol, "k1")).toBe("8b\nADC");
+    expect(converterLabelText(dac.symbol, "k1")).toBe("8b\nDAC");
     expect(converterLabelText("adc-quantizer")).toBe("");
     expect(converterLabelText("adc-quantizer", "3")).toBe("3b ADC");
     expect(converterLabelFontSize(adc.symbol, "k1")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
@@ -481,11 +481,13 @@ describe("schematic catalog contracts", () => {
     expect(dacCell.attr("label/text")).toBe("DAC");
     expect(dacCell.attr("label/opacity")).toBe(1);
     expect(dacCell.attr("refLabel/opacity")).toBe(0);
-    expect(quantizerCell.attr("symbolBody/d")).toBe(`${expectedAdcLeads} ${expectedQuantizerStaircase}`);
+    expect(quantizerCell.attr("symbolBody/d")).toBe(
+      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), DEFAULT_QUANTIZER_LEVELS, true)
+    );
     expect(quantizerCell.attr("symbolBody/strokeWidth")).toBe(a);
     expect(quantizerCell.attr("symbolAccent/strokeWidth")).toBe(2 * a);
-    expect(quantizerCell.attr("label/text")).toBe("");
-    expect(quantizerCell.attr("label/opacity")).toBe(0);
+    expect(quantizerCell.attr("label/text")).toBe("8b ADC");
+    expect(quantizerCell.attr("label/opacity")).toBe(1);
     expect(adcCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
     expect(dacCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
 
@@ -519,16 +521,16 @@ describe("schematic catalog contracts", () => {
     expect(CONVERTER_VALUE_LABEL_FONT_SIZE).toBe(CONVERTER_LABEL_FONT_SIZE);
     expect(valuedAdcCell.attr("label/fontSize")).toBe(13);
     expect(valuedDacCell.attr("label/fontSize")).toBe(13);
-    expect(valuedAdcCell.attr("label/text")).toBe("k1 b\nADC");
+    expect(valuedAdcCell.attr("label/text")).toBe("8b\nADC");
     expect(valuedAdcCell.attr("label/fontSize")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(valuedAdcCell.attr("label/lineHeight")).toBe("1em");
     expect(valuedAdcCell.attr("label/textVerticalAnchor")).toBe("middle");
     expect(valuedAdcCell.attr("refLabel/opacity")).toBe(0);
-    expect(valuedDacCell.attr("label/text")).toBe("k1 b\nDAC");
+    expect(valuedDacCell.attr("label/text")).toBe("8b\nDAC");
     expect(valuedDacCell.attr("label/fontSize")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(valuedDacCell.attr("refLabel/opacity")).toBe(0);
     expect(renderComponentSvg(valuedAdc)).toMatch(
-      /<tspan x="[^"]+" dy="-0\.2em">k1 b<\/tspan><tspan x="[^"]+" dy="1em">ADC<\/tspan>/
+      /<tspan x="[^"]+" dy="-0\.2em">8b<\/tspan><tspan x="[^"]+" dy="1em">ADC<\/tspan>/
     );
 
     expect(quantizerLevelCount("1")).toBe(2);
@@ -541,7 +543,7 @@ describe("schematic catalog contracts", () => {
 
     quantizer.values[CONVERTER_BITS_VALUE_KEY] = "3";
     expect(makeComponentCell(quantizer).attr("symbolBody/d")).toBe(
-      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), 8)
+      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), 8, true)
     );
     quantizer.values.valueVisible = "true";
     const valuedQuantizerCell = makeComponentCell(quantizer);
@@ -558,7 +560,8 @@ describe("schematic catalog contracts", () => {
         adc.size.height,
         a,
         new Set(["in", "out"]),
-        DEFAULT_QUANTIZER_LEVELS
+        DEFAULT_QUANTIZER_LEVELS,
+        true
       )
     );
 

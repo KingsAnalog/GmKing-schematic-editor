@@ -12,6 +12,10 @@ import { parsePolylinePoints, POLYLINE_MAX_POINTS, POLYLINE_POINTS_VALUE_KEY } f
 import { GRID_SIZE } from "./types";
 import { COMPONENT_CLOCK_OPTIONS, COMPONENT_CLOCK_VALUE_KEY, supportsOptionalClock } from "./clockModel";
 import {
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY
+} from "./converterModel";
+import {
   DFF_TIMING_KEYS,
   DFF_VALUE_KEYS,
   DFF_SETTING_OPTIONS,
@@ -132,6 +136,12 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   enumeration(DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY, booleanValues),
   { ...enumeration(TRANSISTOR_CIRCLE_VALUE_KEY, booleanValues, component => isTransistorComponentType(component.type)), unsupportedExpected: "a setting for an NMOS, PMOS, NPN, or PNP transistor" },
   enumeration(COMPONENT_CLOCK_VALUE_KEY, COMPONENT_CLOCK_OPTIONS.map(option => option.id), component => supportsOptionalClock(component.type)),
+  ...([CONVERTER_REF_LOW_VALUE_KEY, CONVERTER_REF_HIGH_VALUE_KEY] as const).map(key => ({
+    key,
+    supports: (component: ComponentInstance) => component.type === "adc" || component.type === "dac",
+    valid: isNetlistModelText,
+    expected: "a voltage expression or parameter name on one line"
+  })),
   enumeration(FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS.map(option => option.value), component => isFunctionBlockType(component.type)),
   enumeration(FILTER_KIND_VALUE_KEY, FILTER_KIND_OPTIONS.map(option => option.value), only("filter")),
   { key: "gain", supports: component => isFunctionBlockType(component.type),
