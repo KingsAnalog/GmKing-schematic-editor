@@ -1,12 +1,69 @@
 # GmKing Schematic Editor
 
-The current release baseline is **1.0.1-beta**. Draw circuits with connected wires, editable symbols, hierarchical sheets and buses, layers, and plain-text notes with TeX. The Web editor provides SPICE and Spectre netlists, symbolic analysis, JSON import/export, and SVG/PNG export.
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-- **Web editor:** `apps/web`; browser-local storage and JSON import/export. See the [Web editor manual](apps/web/manual.html).
-- **Embeddable library:** `packages/schematic`; [API and embedding](packages/schematic/README.md).
-- **Obsidian plugin:** `apps/obsidian`; desktop only, Obsidian 1.13.4+.
+**Version 1.1.0 — official release.** GmKing Schematic Editor is a local-first schematic editor with editable symbols, wiring, hierarchy, buses, layers, TeX notes, SPICE and Spectre netlists, and symbolic circuit analysis. It runs as a standalone Web app, an embeddable library, and a desktop Obsidian plugin. The original project is [KingsAnalog/GmKing-schematic-editor](https://github.com/KingsAnalog/GmKing-schematic-editor), created by RarityBrown; this repository is the maintained `analog-life` fork.
 
-## Run
+## Download
+
+Release assets are published under [GitHub Releases](https://github.com/analog-life/GmKing-schematic-editor/releases):
+
+- [GmKing-Schematic-Editor-1.1.0-web.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/GmKing-Schematic-Editor-1.1.0-web.zip) — standalone Web editor, downloadable manuals, local resources, license, and third-party notices.
+- [GmKing-Schematic-Editor-1.1.0-obsidian.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/GmKing-Schematic-Editor-1.1.0-obsidian.zip) — Obsidian plugin (`main.js`, `manifest.json`, `styles.css`, licenses, and version metadata).
+- [SHA256SUMS-1.1.0.txt](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/SHA256SUMS-1.1.0.txt) — SHA-256 checksums for the release archives.
+
+Release notes: [English](RELEASE_NOTES_1.1.0.md) · [简体中文](RELEASE_NOTES_1.1.0.zh-CN.md).  
+The bilingual manual is [apps/web/manual.html](apps/web/manual.html); the same manual is included in the Web archive and opens from the editor's **Help** button.
+
+## What's new in 1.1.0
+
+1.1.0 is the cumulative release after the `1.0.0-beta` tag (`3f83781`); it includes the intermediate 1.0.1-beta work and the changes listed below.
+
+### Schematic editing and workspace
+
+- Expanded component library and symbol geometry, including center-tapped and mutually coupled inductors, planar inductor views, thick-gate and circled transistor views, op-amp/OTA/differential amplifiers, comparators, ADC/DAC, DFF, switches, transmission gates, and additional signal-processing blocks.
+- Short-pin support, improved property ordering, explicit source/instance editing, layered objects, object visibility, copy/move/rotate/mirror workflows, multi-tab workspaces, and current-format save/reload.
+- Independent Web manual in English and Simplified Chinese, with page navigation, shortcuts, device limits, and troubleshooting.
+- Standalone and site editions share the blue/white light and graphite/mint dark themes, local preference storage, and local assets.
+
+### Devices, waveforms, and netlists
+
+- Generic built-in simulation models for switches, amplifiers, signal-processing blocks, logic gates, DFF, comparators, ADCs/DACs, and related devices; SPICE and Spectre export with behavioral subcircuits.
+- Voltage-source waveform configuration, controlled sources driven by voltage/current probes, diode W/L/M models, process candidate lists (SKY130, GF180MCU, IHP SG13G2, Custom), and explicit per-device model selection.
+- Parallel-bus ADCs/DACs with clock, timing, and visible/hidden supply pins; configurable comparator/slicer levels and output timing; hierarchical sheets, ports, buses, and project packages.
+- Default generic model names export self-contained generic definitions for 5 V examples. Foundry or custom model names are exported by name only and must be supplied by the testbench or PDK.
+
+### Symbolic analysis
+
+- Normal, differential, and loop analyses; `H(s)`, `Zin(s)`, `Zout(s)`, differential/common gain, CMRR, and loop return ratio `T(s)` with series or differential current probes.
+- Small-signal MOS/BJT models with editable parameters and matching assumptions; DC gain, poles/zeros, expanded expressions, high-frequency asymptotes, and exact-delay / Padé options.
+- Frequency sweeps with parameter assignments, magnitude/phase Bode curves, loop crossings and margins, diagnostics, cancellation, and measured-timeout handling.
+- Amplifier numeric gain in dB, dominant/second-pole modes, output-impedance/load options, and explicit model/parameter validation.
+
+### Options, local AI, and documentation
+
+- Options opened with `O`, with language, color mode, default text font, process, wire crossings, line-end/corner style, junction-dot size, and wire angle.
+- Versioned local Agent connector with automatic download/checksum instructions, pairing, revision-checked transactions, current-status display, pause, disconnect, and editing-rights revocation.
+- Local lazy MathJax 4.1.3 for Web formulas; no external CDN or backend service is required at runtime.
+- Current-format JSON/project import/export, SVG/PNG image export, and bilingual manuals shipped with the Web release.
+
+## Web editor
+
+### Use the release archive
+
+1. Extract `GmKing-Schematic-Editor-1.1.0-web.zip` into a folder.
+2. Serve that folder through any local static HTTP server, for example:
+
+   ```sh
+   python -m http.server 8001
+   ```
+
+3. Open <http://127.0.0.1:8001/>. Open `manual.html` directly or use **Help** in the editor toolbar.
+4. Save important circuits with **Export → Schematic JSON** or **Project JSON**. The browser workspace itself is stored only in that browser's localStorage.
+
+Opening `index.html` through `file://` is not supported; use an HTTP server. The Web archive contains no server-side code and uses relative resource paths.
+
+### Source development
 
 Node.js 22.13+ and npm 10+:
 
@@ -15,43 +72,28 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:8001`. After library changes, run `npm run build:lib` and reload. `npm run build` builds all three packages; `npm run typecheck`, `npm test`, and `npm run test:browser` verify them. The browser check needs Chrome/Chromium or Edge.
+Open <http://127.0.0.1:8001>. After library changes, run `npm run build:lib` and reload. `npm run build` builds all three packages; `npm run typecheck`, `npm test`, and `npm run test:browser` verify them. The browser checks need Chrome, Chromium, or Edge.
 
-`npm run lint` runs the official Obsidian ESLint rules across the workspace. Outstanding findings are reported; lint currently runs as an advisory CI step.
+`npm run lint` runs the official Obsidian ESLint rules across the workspace; findings are reported as an advisory CI step.
 
-### Diode models
+## Obsidian plugin
 
-In the property editor or instance browser, select the default PDIODE, switch to NDIODE, pick a diode model from the process selected in Options, or enter a primitive model name with the Custom process. Set W and L in meters using engineering suffixes (both default to `1u`) and the parallel multiplier M (default 1). The read-only Area shows W × L in µm² per diode. PDIODE and NDIODE use a 1 µm² reference junction. PDIODE and NDIODE, together with the default NMOS, PMOS, NPN, and PNP models, export self-contained generic simulation model definitions. These are generic models for 5 V examples, not foundry models. Process-selected and custom models are exported by name and remain supplied by the testbench or PDK. SKY130 export uses area and perimeter in µm² and µm, GF180MCU uses m² and m, and the IHP antenna diode subcircuits take W and L directly.
+The plugin is desktop-only and requires Obsidian 1.13.4 or newer.
 
-### Controlled sources and probes
+1. Extract `GmKing-Schematic-Editor-1.1.0-obsidian.zip` into `<vault>/.obsidian/plugins/schematic-editor/` (or extract it and move the files to that folder). The installed plugin folder must contain `main.js`, `manifest.json`, and `styles.css`.
+2. Enable **GmKing** under Community plugins.
+3. Run **GmKing: Insert schematic** from the command palette. Edit the inserted JSON block in Live Preview; the circuit stays in the note.
 
-VCVS and VCCS measure V(+) − V(−) at a voltage probe on the same sheet. CCCS and CCVS use the current from p to n through a current probe. A differential current probe supplies the upper-branch current minus the lower-branch current. Enter the probe's reference designator or use Pick in the property editor. Reference changes made in the property editor also update links to that probe. Either symbol view uses the same electrical convention.
+For a source build, run `npm run build:obsidian` and copy `main.js`, `manifest.json`, and `styles.css` from `apps/obsidian/dist` into the plugin folder.
 
-The voltage probe measures an open circuit. A current probe is an ideal zero-voltage branch. SPICE and Spectre exports use the measured nodes or branches, and differential current controls export the difference as a behavioral expression. A four-terminal controlled source from a prior beta needs to be rewired with the corresponding probe. The Sallen–Key example uses the updated convention.
+## Compatibility and limits
 
+- 1.1.0 uses the current schematic and project formats. Documents produced by earlier beta builds may be rejected or may need components re-placed or wires reconnected; there is no legacy migration layer. Keep a backup, rebuild the affected portions in a current editor, and export a fresh JSON/project copy. Current-format save/reload is tested.
+- A four-terminal controlled source from an earlier beta needs to be rewired with the corresponding voltage or current probe.
+- Web clipboard access generally requires HTTPS or localhost. The Obsidian plugin uses Obsidian's own storage and rendering APIs.
+- Generic built-in models are examples for 5 V studies, not foundry silicon. Process-selected or custom models require the testbench/PDK to provide the named model.
+- The editor does not search for a local PDK or upload circuit data to a server. AI collaboration uses only the local loopback connector.
 
-In Analysis, set `rd` for the diode at the intended bias point and enable `rs` (series resistance), `Cj` (junction capacitance), or `Cd` (diffusion capacitance) as needed. An enabled field left blank uses a symbolic parameter. The analysis uses `rs + (rd || 1/(s·(Cj + Cd)))` and does not derive these values from the exported model or solve the DC operating point.
+## License and credits
 
-## Obsidian
-
-Build with `npm run build`. Copy `main.js`, `styles.css`, and `manifest.json` from `apps/obsidian/dist` into `<vault>/.obsidian/plugins/schematic-editor/`, then enable **GmKing** in Community plugins. Run **GmKing: Insert schematic** in the command palette; edit the inserted block in Live Preview. Circuit data stays in the note's JSON code block.
-
-## Hosting and data
-
-Host `apps/web/dist` on a static server using relative asset paths. Web documents stay in that browser; export JSON for backups or transfer. Web formula rendering loads a bundled MathJax 4.1.3 script from the same origin when first needed. The Obsidian plugin uses Obsidian's rendering APIs. Clipboard features depend on host permissions; Web clipboard access generally needs HTTPS or localhost.
-
-The standalone Web build defaults to English and follows the system color scheme. Press **O** or use the gear to open **Options**, which controls language, color mode, text font, process, wire crossings, line ends and corners, junction dot size, and wire angle. Language and color preferences are stored in the browser and shared with the bundled manual. The Analog Tools site has its own deployment shell and defaults to Simplified Chinese.
-
-Optional AI collaboration uses a local loopback connector launched with `npm run agent:connector`. Pair with the editor's **AI** panel. Its **Current status** line follows manual editing, pairing, connection, suspension, and offline states. The page keeps the schematic and applies revision-checked edits through its existing undo history.
-
-## Web visual design
-
-The [approved Web design](AGENTS.md#web-visual-design) pairs a blue and white light theme with a graphite and mint dark theme. Both use straight grid lines. These are design targets, independent of the release version above.
-
-Keep operation feedback and the log in the editor status bar. On Analog Tools, the site shell supplies the shared lower strip with attribution, privacy, copyright and registration links. Standalone Web and portable builds retain only the editor status bar. The embedded library and Obsidian plugin do not import site assets.
-
-## Development
-
-Read [AGENTS.md](AGENTS.md) for maintenance requirements. In the Analog Tools workspace, start with `docs/schematic-editor/README.md` for the current documentation index, then `handoff.md` for release status, verification commands, and site deployment. The current specs include netlist IR, sheet hierarchy, and the local Agent protocol. Use `npm run test:note` for TeX notes and `npm run test:web-performance` for Web chunking and lazy formula loading.
-
-MIT © 2026 RarityBrown. Dependencies retain their own licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
+MIT © 2026 RarityBrown. Original project: [KingsAnalog/GmKing-schematic-editor](https://github.com/KingsAnalog/GmKing-schematic-editor). Third-party dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

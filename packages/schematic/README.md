@@ -1,6 +1,6 @@
 # @edahelper/schematic
 
-Circuit editing, rendering, connectivity, and symbolic analysis for browser hosts. This guide applies to the 1.0.1-beta release.
+Circuit editing, rendering, connectivity, and symbolic analysis for browser hosts. This guide applies to the 1.1.0 release.
 
 | Export | Purpose |
 | --- | --- |
