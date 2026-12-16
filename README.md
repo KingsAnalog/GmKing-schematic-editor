@@ -2,7 +2,7 @@
 
 The current release baseline is **1.0.1-beta**. Draw circuits with connected wires, editable symbols, hierarchical sheets and buses, layers, and plain-text notes with TeX. The Web editor provides SPICE and Spectre netlists, symbolic analysis, JSON import/export, and SVG/PNG export.
 
-- **Web editor:** `apps/web`; browser-local storage and JSON import/export.
+- **Web editor:** `apps/web`; browser-local storage and JSON import/export. See the [Web editor manual](apps/web/manual.html).
 - **Embeddable library:** `packages/schematic`; [API and embedding](packages/schematic/README.md).
 - **Obsidian plugin:** `apps/obsidian`; desktop only, Obsidian 1.13.4+.
 
@@ -52,6 +52,6 @@ Keep operation feedback and the log in the editor status bar. On Analog Tools, t
 
 ## Development
 
-Read [AGENTS.md](AGENTS.md) for maintenance requirements. In the Analog Tools workspace, see `docs/schematic-editor/handoff.md` in the outer repository for release status, targeted tests, and site deployment. Use `npm run test:note` for TeX notes and `npm run test:web-performance` for Web chunking and lazy formula loading.
+Read [AGENTS.md](AGENTS.md) for maintenance requirements. In the Analog Tools workspace, start with `docs/schematic-editor/README.md` for the current documentation index, then `handoff.md` for release status, verification commands, and site deployment. The current specs include netlist IR, sheet hierarchy, and the local Agent protocol. Use `npm run test:note` for TeX notes and `npm run test:web-performance` for Web chunking and lazy formula loading.
 
 MIT © 2026 RarityBrown. Dependencies retain their own licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
