@@ -1,13 +1,13 @@
 import { noteFillStyle, noteTextColor } from "./notes/noteAppearance";
 import { noteAnchorOffset, noteRotation } from "./notes/noteGeometry";
 import { junctionId } from "./junctionIdentity";
+import { connectedLeadWidths } from "./componentLeadWidths";
 import { renderComponentSvg } from "./componentSvgRenderer";
 import { componentExportBounds } from "./componentExportBounds";
-import type { SymbolTemplateContext } from "./symbolTemplateModel";
-import { netLabelPosition, NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT } from "./netLabelModel";
+import { netLabelPosition, netLabelWorldTransform, NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT } from "./netLabelModel";
 import { noteFontSizePx, noteWidthPx, noteHeightPx, NOTE_HORIZONTAL_PADDING, type NoteGraphic } from "./notes/noteSizing";
 import type { NetLabelStatus } from "./netResolution";
-import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
+import { junctionDisplayRadii, lineEndAttrs } from "./lineDisplay";
 import { escapeAttribute, escapeHtml } from "./uiUtils";
 import { SCHEMATIC_FONT_STACK, schematicTextFontStack, type SchematicTextFont } from "./schematicFont";
 import {
@@ -27,7 +27,7 @@ import {
 } from "./wire/wireDecoration";
 import { wireEndpointConnections } from "./wire/wireEndpointConnection";
 import { wireColor } from "./networkColorModel";
-import { wireHopPaths } from "./wire/wireCrossings";
+import { wireCrossingPaths } from "./wire/wireCrossings";
 import type { ComponentInstance, NetLabel, Point, SchematicConnections, SchematicDisplaySettings, SchematicNote, Wire } from "./types";
 import type { InductorCoupling } from "./types";
 import { GRID_SIZE } from "./types";
@@ -39,9 +39,8 @@ import { renderInductorCouplingSvg } from "./inductorCouplingRenderer";
 import { svgIdFragment } from "./svgId";
 
 const DEFAULT_PADDING = 24;
-const JUNCTION_RADIUS = 2.5 * SYMBOL_STROKE_WIDTH;
 
-export interface SchematicSvgScene extends SymbolTemplateContext {
+export interface SchematicSvgScene {
   display?: SchematicDisplaySettings;
   crossingJunctions?: readonly Point[];
   connections?: SchematicConnections;
@@ -78,13 +77,14 @@ export interface SchematicSvgRender {
 }
 
 export function schematicSvgSceneBounds(scene: SchematicSvgScene, options: Pick<SchematicSvgRenderOptions, "presentationMode"> = {}) {
-  return sceneBounds(scene, options, crossingPaths(scene));
+  return sceneBounds(scene, options, crossingPaths(scene), sceneJunctionRadii(scene));
 }
 
-function sceneBounds(scene: SchematicSvgScene, options: Pick<SchematicSvgRenderOptions, "presentationMode">, hops: ReadonlyMap<string, string>) {
+function sceneBounds(scene: SchematicSvgScene, options: Pick<SchematicSvgRenderOptions, "presentationMode">,
+  crossings: ReadonlyMap<string, string>, radii: readonly number[]) {
   const rects: Rect[] = [];
   scene.components.forEach((component) => rects.push(componentExportBounds(component, {
-    symbolTemplate: scene.symbolTemplate,
+    lineEnds: scene.display?.lineEnds,
     presentationMode: options.presentationMode,
     flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(scene, component)
   })));
@@ -92,19 +92,20 @@ function sceneBounds(scene: SchematicSvgScene, options: Pick<SchematicSvgRenderO
     const geometry = inductorCouplingGeometry(scene, coupling);
     if (geometry) rects.push(geometry.bounds);
   });
-  scene.wires.forEach((wire) => rects.push(wireVisualBounds(wire, scene.wireEndpoints?.get(wire.id) ?? wireEndpointConnections(scene, wire))));
   for (const wire of scene.wires) {
-    const path = hops.get(wire.id);
-    const bounds = path && svgPathBounds(path);
-    if (!bounds) continue;
-    const padding = wireStrokeWidth(wire, scene.busWireIds?.has(wire.id)) / 2;
+    const base = wireVisualBounds(wire, scene.wireEndpoints?.get(wire.id) ?? wireEndpointConnections(scene, wire));
+    rects.push(base);
+    const path = crossings.get(wire.id);
+    if (!path && !scene.busWireIds?.has(wire.id) && scene.display?.lineEnds !== "square") continue;
+    const bounds = (path && svgPathBounds(path)) || base;
+    const padding = wireStrokeWidth(wire, scene.busWireIds?.has(wire.id)) * (scene.display?.lineEnds === "square" ? 2 : 0.5);
     rects.push({ x: bounds.x - padding, y: bounds.y - padding, width: bounds.width + padding * 2, height: bounds.height + padding * 2 });
   }
-  scene.junctionPoints.forEach((point) => rects.push({
-    x: point.x - JUNCTION_RADIUS,
-    y: point.y - JUNCTION_RADIUS,
-    width: JUNCTION_RADIUS * 2,
-    height: JUNCTION_RADIUS * 2
+  scene.junctionPoints.forEach((point, index) => rects.push({
+    x: point.x - radii[index] - 0.5,
+    y: point.y - radii[index] - 0.5,
+    width: radii[index] * 2 + 1,
+    height: radii[index] * 2 + 1
   }));
   scene.netLabels.forEach((label) => rects.push(netLabelVisualBounds(label)));
   scene.notes.forEach((note) => rects.push(noteVisualBounds(noteFrame(scene, note))));
@@ -115,8 +116,9 @@ export function renderSchematicSvgScene(
   scene: SchematicSvgScene,
   options: SchematicSvgRenderOptions
 ): SchematicSvgRender | null {
-  const hops = crossingPaths(scene);
-  const bounds = sceneBounds(scene, options, hops);
+  const crossings = crossingPaths(scene);
+  const radii = sceneJunctionRadii(scene);
+  const bounds = sceneBounds(scene, options, crossings, radii);
   if (!bounds) return null;
   const padding = options.padding ?? DEFAULT_PADDING;
   const viewBox = {
@@ -128,6 +130,7 @@ export function renderSchematicSvgScene(
   const width = Math.ceil(viewBox.width);
   const height = Math.ceil(viewBox.height);
   const namespace = svgIdFragment(options.namespace);
+  const leadWidths = connectedLeadWidths(scene.wires, scene.connections, scene.busWireIds);
   const objects = [
     ...(scene.inductorCouplings ?? []).map((coupling) => ({
       id: coupling.id,
@@ -135,19 +138,20 @@ export function renderSchematicSvgScene(
     })),
     ...scene.wires.map((wire) => ({
       id: wire.id,
-      svg: renderWire(wire, scene.wireEndpoints?.get(wire.id) ?? wireEndpointConnections(scene, wire), hops.get(wire.id), scene.busWireIds?.has(wire.id))
+      svg: renderWire(wire, scene.wireEndpoints?.get(wire.id) ?? wireEndpointConnections(scene, wire), crossings.get(wire.id), scene.busWireIds?.has(wire.id), scene.display?.lineEnds)
     })),
     ...scene.components.map((component) => ({
       id: component.id,
       svg: renderComponentSvg(component, {
-        symbolTemplate: scene.symbolTemplate,
+        lineEnds: scene.display?.lineEnds,
+        pinStrokeWidths: leadWidths.get(component.id),
         presentationMode: options.presentationMode,
         flipReferenceLabelSide: inductorCouplingFlipsReferenceLabel(scene, component)
       })
     })),
-    ...scene.junctionPoints.map((point) => ({
+    ...scene.junctionPoints.map((point, index) => ({
       id: junctionId(point),
-      svg: renderJunction(point, scene.junctionColors?.[`${point.x},${point.y}`])
+      svg: renderJunction(point, radii[index], scene.junctionColors?.[`${point.x},${point.y}`])
     })),
     ...scene.netLabels.map((label) => ({
       id: label.id,
@@ -173,10 +177,13 @@ export function renderSchematicSvgScene(
 }
 
 function crossingPaths(scene: SchematicSvgScene) {
-  if (scene.display?.wireCrossings !== "hop") return new Map<string, string>();
   const order = new Map(scene.layerObjectOrder?.map((id, index) => [id, index]));
   const wires = scene.wires.slice().sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
-  return wireHopPaths(wires, scene.crossingJunctions ?? scene.junctionPoints);
+  return wireCrossingPaths(wires, scene.crossingJunctions ?? scene.junctionPoints, scene.display?.wireCrossings ?? "plain", scene.busWireIds);
+}
+
+function sceneJunctionRadii(scene: SchematicSvgScene) {
+  return junctionDisplayRadii(scene.junctionPoints, scene.wires, scene.display?.junctionSize, scene.busWireIds);
 }
 
 function wrapSvg(
@@ -197,12 +204,14 @@ function wrapSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${number(viewBox.x)} ${number(viewBox.y)} ${number(viewBox.width)} ${number(viewBox.height)}">${background}${grid}<g font-family="${escapeAttribute(SCHEMATIC_FONT_STACK)}">${body}</g></svg>`;
 }
 
-function renderWire(wire: Wire, connections: { start: boolean; end: boolean }, hopPath?: string, bus?: boolean) {
+function renderWire(wire: Wire, connections: { start: boolean; end: boolean }, hopPath?: string, bus?: boolean,
+  ends?: SchematicDisplaySettings["lineEnds"]) {
   if (wire.points.length < 2) return "";
   const attrs = wireAttrs(wire, bus);
   const points = wire.points.map((point) => `${number(point.x)},${number(point.y)}`).join(" ");
   const geometry = hopPath ? `path d="${hopPath}"` : `polyline points="${escapeAttribute(points)}"`;
-  const line = `<${geometry} fill="none" stroke="${attrs.stroke}" stroke-width="${number(attrs.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${attrs.dash ? ` stroke-dasharray="${attrs.dash}"` : ""}${opacityAttr(attrs.opacity)} />`;
+  const { strokeLinecap, strokeLinejoin } = lineEndAttrs(ends);
+  const line = `<${geometry} fill="none" stroke="${attrs.stroke}" stroke-width="${number(attrs.strokeWidth)}" stroke-linecap="${strokeLinecap}" stroke-linejoin="${strokeLinejoin}"${attrs.dash ? ` stroke-dasharray="${attrs.dash}"` : ""}${opacityAttr(attrs.opacity)} />`;
   const decorations = [
     renderWireEndpoint(wire, "start", attrs, connections.start),
     renderWireEndpoint(wire, "end", attrs, connections.end),
@@ -246,17 +255,18 @@ function renderWireDigital(wire: Wire, attrs: ReturnType<typeof wireAttrs>) {
   return `${slash}${label}`;
 }
 
-function renderJunction(point: Point, color?: string) {
+function renderJunction(point: Point, radius: number, color?: string) {
   const ink = color ?? "#111111";
-  return `<circle data-junction="${escapeAttribute(`${point.x},${point.y}`)}" cx="${number(point.x)}" cy="${number(point.y)}" r="${number(JUNCTION_RADIUS)}" fill="${escapeAttribute(ink)}" stroke="${escapeAttribute(ink)}" stroke-width="1" />`;
+  return `<circle data-junction="${escapeAttribute(`${point.x},${point.y}`)}" cx="${number(point.x)}" cy="${number(point.y)}" r="${number(radius)}" fill="${escapeAttribute(ink)}" stroke="${escapeAttribute(ink)}" stroke-width="1" />`;
 }
 
 function renderNetLabel(label: NetLabel, status?: NetLabelStatus, documentFont?: SchematicTextFont) {
   const position = netLabelPosition(label);
+  const transform = netLabelWorldTransform(label);
   const conflict = status === "conflict";
   const inactive = status === "inactive";
   const color = conflict ? "#b00020" : "#111111";
-  return `<text data-net-label-id="${escapeAttribute(label.id)}" x="${number(position.x)}" y="${number(position.y + NET_LABEL_HEIGHT / 2)}" fill="${color}" font-family="${escapeAttribute(schematicTextFontStack(label.fontFamily, documentFont))}" font-size="${NET_LABEL_FONT_SIZE}" dominant-baseline="middle"${conflict ? ' text-decoration="underline"' : ""}${opacityAttr(inactive ? 0.42 : 1)}>${escapeHtml(label.name)}</text>`;
+  return `<text data-net-label-id="${escapeAttribute(label.id)}" x="${number(position.x)}" y="${number(position.y + NET_LABEL_HEIGHT / 2)}" transform="${escapeAttribute(transform)}" fill="${color}" font-family="${escapeAttribute(schematicTextFontStack(label.fontFamily, documentFont))}" font-size="${NET_LABEL_FONT_SIZE}" dominant-baseline="middle"${conflict ? ' text-decoration="underline"' : ""}${opacityAttr(inactive ? 0.42 : 1)}>${escapeHtml(label.name)}</text>`;
 }
 
 function noteFrame(scene: SchematicSvgScene, note: SchematicNote) {

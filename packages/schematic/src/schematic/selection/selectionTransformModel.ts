@@ -6,6 +6,7 @@ import type { SchematicSelectionProjection } from "./selectionProjection";
 import { componentVisualBounds, type Rect } from "../view-geometry";
 import { clonePoints, normalizeWirePath, pointOnPath } from "../wire/wireGeometry";
 import { moveJunctionAppearances } from "../networkColorModel";
+import { mirrorNetLabelOrientation, rotateNetLabelOrientation } from "../netLabelModel";
 import type { ComponentInstance, Point, SchematicDocument } from "../types";
 
 export type GroupTransformKind = "rotate" | "mirror-x" | "mirror-y";
@@ -55,8 +56,13 @@ export function transformSelectionDocumentGeometry(input: {
 
   const selectedWireIds = new Set(selection.wires.map((wire) => wire.id));
   document.netLabels.forEach((label) => {
-    if (!selection.netLabels.some((candidate) => candidate.id === label.id) && !selectedWireIds.has(label.attachment.wireId)) return;
-    label.attachment.point = transformPoint(label.attachment.point);
+    const selected = selection.netLabels.some((candidate) => candidate.id === label.id);
+    const carrierSelected = selectedWireIds.has(label.attachment.wireId);
+    if (!selected && !carrierSelected) return;
+    if (carrierSelected) label.attachment.point = transformPoint(label.attachment.point);
+    if (!selected) return;
+    if (kind === "rotate") rotateNetLabelOrientation(label);
+    else mirrorNetLabelOrientation(label, kind === "mirror-x" ? "x" : "y");
   });
 
   moveJunctionAppearances(

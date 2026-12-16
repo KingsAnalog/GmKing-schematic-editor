@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { snap } from "../../../src/schematic/geometry";
 import { COMPONENT_CATALOG, getComponentVariants, resolveComponentDef, resolveComponentPinOptions } from "../../../src/schematic/catalog";
 import { COMPONENT_SCALES, supportsComponentScale } from "../../../src/schematic/componentScaleModel";
 import { resolveComponentVisualModel } from "../../../src/schematic/componentVisualModel";
@@ -32,7 +33,8 @@ describe("component sizes", () => {
           const cell = makeComponentCell(component);
           for (const pin of pins) {
             const base = componentPinPoint({ ...component, scale: 1 }, pin.id);
-            const expected = { x: 200 + (base.x - 200) * scale, y: 200 + (base.y - 200) * scale };
+            const scaledOffset = (offset: number) => Math.sign(offset) * snap(Math.abs(offset) * scale);
+            const expected = { x: 200 + scaledOffset(base.x - 200), y: 200 + scaledOffset(base.y - 200) };
             expect(componentPinPoint(component, pin.id)).toEqual(expected);
             if (type !== "rectangle" && type !== "triangle") {
               const local = cell.getPortsPositions("pin")[pin.id];
@@ -107,6 +109,18 @@ describe("component sizes", () => {
       expect(attrs.symbolBody.strokeWidth * scale).toBe(base.symbolStrokeWidth * scale);
       expect(model.terminalLeadPath).toContain("M 10 28 L");
       expect(renderComponentSvg(c)).toContain('data-selector="symbolTerminalLeads"');
+    }
+  });
+
+  it.each(["ota", "diffOta"] as const)("extends the half-size %s lead to the grid-aligned output", type => {
+    const model = resolveComponentVisualModel({ ...fixtureComponent(type, "Gm1", 200, 200), scale: 0.5 });
+    const outputs = model.def.pins.filter(pin => pin.id.startsWith("out"));
+    expect(outputs).toHaveLength(type === "ota" ? 1 : 2);
+    for (const pin of outputs) {
+      const x = (model.def.size.width / 2 + pin.x) * 2;
+      const y = (model.def.size.height / 2 + pin.y) * 2;
+      expect(pin.x).toBe(type === "ota" ? 20 : 10);
+      expect(model.terminalLeadPath).toContain(`L ${x} ${y}`);
     }
   });
 

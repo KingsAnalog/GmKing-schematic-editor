@@ -53,9 +53,12 @@ describe("schematic component ref allocator", () => {
     expect(allocator.next("ota")).toBe("Gm1");
     expect(allocator.next("diffOta")).toBe("Gm2");
     expect(allocator.next("gm")).toBe("Gm3");
-    expect(allocator.next("inverter")).toBe("X1");
-    expect(allocator.next("digitalBuffer")).toBe("X2");
-    expect(allocator.next("analogBuffer")).toBe("X3");
+    expect(allocator.next("inverter")).toBe("INV1");
+    expect(allocator.next("comparator")).toBe("CMP1");
+    expect(allocator.next("diffComparator")).toBe("DCMP1");
+    expect(allocator.next("admittance")).toBe("Y1");
+    expect(allocator.next("digitalBuffer")).toBe("BUF1");
+    expect(allocator.next("analogBuffer")).toBe("X1");
     expect(allocator.next("amp")).toBe("A1");
     expect(allocator.next("and")).toBe("AND1");
     expect(allocator.next("nand")).toBe("NAND1");
@@ -112,6 +115,6 @@ describe("schematic component ref allocator", () => {
       component("resistor", "X4")
     ]));
     expect(allocator.next("sheetBlock")).toBe("X5");
-    expect(allocator.next("inverter")).toBe("X6");
+    expect(allocator.next("inverter")).toBe("INV1");
   });
 });

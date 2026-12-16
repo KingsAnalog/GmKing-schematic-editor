@@ -26,6 +26,7 @@ export type PointerClickRoutingInput = {
   readonly target: PointerClickTarget;
   readonly copyHasSource: boolean;
   readonly analysisPickActive: boolean;
+  readonly analysisComponentPickActive?: boolean;
   readonly deleteMode: boolean;
   readonly selectionModified?: boolean;
 };
@@ -41,7 +42,7 @@ export type PointerClickRoutingIntent =
   | { kind: "place-label"; point: Point; wireId?: string }
   | { kind: "begin-copy"; ids: readonly string[]; point: Point }
   | { kind: "delete-targets"; ids: readonly string[] }
-  | { kind: "analysis-pick-net"; point: Point }
+  | { kind: "analysis-pick-net"; point: Point; componentId?: string }
   | { kind: "cycle-switch"; id: string }
   | { kind: "select-target"; id: string };
 
@@ -129,6 +130,7 @@ function decideComponentPointerClick(input: PointerClickRoutingInput): PointerCl
   if (mode === "wire") return wireBlankClickIntent(target.point);
   if (mode === "label") return statusIntent("Net labels attach to wires and junctions, not component bodies.");
   if (input.deleteMode) return deleteTargetsIntent([target.id]);
+  if (input.analysisComponentPickActive) return { kind: "analysis-pick-net", point: target.point, componentId: target.id };
   if (input.analysisPickActive) return componentAnalysisBlockedStatusIntent();
   if (mode === "select" && target.switchBlade && !input.selectionModified) return { kind: "cycle-switch", id: target.id };
   return selectTargetIntent(target.id);
@@ -172,6 +174,7 @@ function decidePinPointerClick(input: PointerClickRoutingInput): PointerClickRou
   if (mode === "wire") return wirePinClickIntent(target.point);
   if (mode === "label") return statusIntent("Net labels attach to wires and junctions, not isolated component pins.");
   if (input.deleteMode) return deleteTargetsIntent([target.componentId]);
+  if (input.analysisComponentPickActive) return { kind: "analysis-pick-net", point: target.point, componentId: target.componentId };
   if (input.analysisPickActive) return componentAnalysisBlockedStatusIntent();
   return selectTargetIntent(target.componentId);
 }

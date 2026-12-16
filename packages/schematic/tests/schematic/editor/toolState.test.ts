@@ -251,8 +251,13 @@ const keyboardShortcutCases: Array<{
     expected: { kind: "redo", preventDefault: true, stopPropagation: false }
   },
   {
-    label: "leaves unrelated keys as no-ops",
+    label: "opens component properties with Q in selection mode",
     snapshot: { key: "q" },
+    expected: { kind: "open-component-properties", preventDefault: true, stopPropagation: false }
+  },
+  {
+    label: "leaves unrelated keys as no-ops",
+    snapshot: { key: "k" },
     expected: noKeyboardShortcutIntent
   }
 ];
@@ -314,7 +319,7 @@ describe("schematic tool state", () => {
       closeInstancePanel: true,
       wireVariant: "signal",
       focusTarget: "canvas",
-      status: "Wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish."
+      status: "Wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter."
     });
   });
 
@@ -324,7 +329,7 @@ describe("schematic tool state", () => {
       closeInstancePanel: true,
       wireVariant: "wide",
       focusTarget: "canvas",
-      status: "Wide wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish."
+      status: "Wide wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter."
     });
   });
 
@@ -480,6 +485,15 @@ describe("schematic tool state", () => {
 
   it.each(escapeKeyCases)("$label", ({ input, expected }) => {
     expect(projectSchematicEscapeKeyIntent({ ...baseEscapeKeyInput, ...input })).toEqual(expected);
+  });
+
+  it.each([
+    ["ArrowLeft", { x: -1, y: 0 }], ["ArrowRight", { x: 1, y: 0 }],
+    ["ArrowUp", { x: 0, y: -1 }], ["ArrowDown", { x: 0, y: 1 }]
+  ] as const)("projects %s to a canvas pan in routing mode", (key, direction) => {
+    expect(projectSchematicKeyboardShortcut({ key }, "wire"))
+      .toEqual({ kind: "pan", direction, preventDefault: true, stopPropagation: true });
+    expect(projectSchematicKeyboardShortcut({ key, altKey: true }, "wire")).toEqual(noKeyboardShortcutIntent);
   });
 
   it("leaves Escape handling outside the regular schematic keyboard shortcut projection", () => {

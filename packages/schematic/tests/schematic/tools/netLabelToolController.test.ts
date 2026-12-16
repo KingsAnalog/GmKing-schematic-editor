@@ -129,7 +129,17 @@ describe("schematic net label tool controller", () => {
     expect(controller.buildPreview(schematic, null)).toBeNull();
     expect(controller.buildPreview(schematic, { x: 40, y: 0 })).toEqual({
       name: "CLK",
-      attachment: { wireId: "horizontal", point: { x: 40, y: 0 } }
+      attachment: { wireId: "horizontal", point: { x: 40, y: 0 } },
+      anchor: { x: 40, y: 0 },
+      rotation: 0,
+      mirrored: false
+    });
+    expect(controller.buildPreview(schematic, { x: 200, y: 200 })).toEqual({
+      name: "CLK",
+      attachment: null,
+      anchor: { x: 200, y: 200 },
+      rotation: 0,
+      mirrored: false
     });
     expect(controller.preparePlacement(
       schematic,
@@ -146,6 +156,49 @@ describe("schematic net label tool controller", () => {
       undefined,
       () => "unused"
     )).toEqual({ kind: "invalid-target" });
+  });
+
+  it("keeps preview orientation separate and includes it in the placed label", () => {
+    const controller = new SchematicNetLabelToolController();
+    const schematic = document([wire("signal", [{ x: 0, y: 0 }, { x: 100, y: 0 }])]);
+    controller.arm("OUT");
+
+    expect(controller.rotatePreview()).toEqual({ rotation: 90, mirrored: false });
+    expect(controller.buildPreview(schematic, { x: 40, y: 0 })).toMatchObject({
+      rotation: 90,
+      mirrored: false
+    });
+    expect(controller.mirrorPreview("x")).toEqual({ rotation: 270, mirrored: true });
+    expect(controller.preparePlacement(
+      schematic,
+      { x: 40, y: 0 },
+      undefined,
+      () => "label-rotated"
+    )).toMatchObject({
+      kind: "ready",
+      label: { id: "label-rotated", rotation: 270, mirrored: true }
+    });
+    expect(schematic.netLabels).toEqual([]);
+  });
+
+  it("keeps a rotated label's anchor when dragging it to another wire", () => {
+    const controller = new SchematicNetLabelToolController();
+    const rotated = { ...label("label-1", "OUT", "signal", { x: 20, y: 0 }), rotation: 90 };
+    const schematic = document(
+      [wire("signal", [{ x: 0, y: 0 }, { x: 100, y: 0 }]), wire("other", [{ x: 0, y: 80 }, { x: 100, y: 80 }])],
+      [rotated]
+    );
+
+    controller.beginDrag(rotated);
+    expect(controller.finishDrag(
+      schematic,
+      rotated.id,
+      netLabelPosition({ ...rotated, attachment: { wireId: "other", point: { x: 80, y: 80 } } })
+    )).toEqual({
+      kind: "changed",
+      labelId: rotated.id,
+      attachment: { wireId: "other", point: { x: 80, y: 80 } }
+    });
   });
 
   it("returns canceled, unchanged, and changed drag results without mutating the document", () => {

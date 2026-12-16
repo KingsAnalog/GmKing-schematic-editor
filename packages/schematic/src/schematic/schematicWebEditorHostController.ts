@@ -85,15 +85,25 @@ export class SchematicWebEditorHostController implements SchematicEditorHandle {
 
     const analysis = services.createAnalysisController(analysisEl, {
       getDocument: () => editor.hostDocument(),
-      prepareNetPick: () => editor.hostPrepareAnalysisNetPick(),
+      getSelectedComponentId: () => editor.hostSelectedHierarchyComponent()?.id,
+      prepareNetPick: () => {
+        editor.hostPrepareAnalysisNetPick();
+        mounts.shellEl.classList.add("is-analysis-picking");
+      },
       focusCanvas: () => editor.hostFocusCanvas(),
       setStatus: (message) => editor.hostSetStatus(message),
-      onActivePickChange: () => editor.hostRefreshToolCursor(),
+      locateComponent: (id) => editor.hostSelectHierarchyComponent(id, true),
+      onActivePickChange: () => {
+        if (!analysis.hasActivePick()) mounts.shellEl.classList.remove("is-analysis-picking");
+        editor.hostRefreshToolCursor();
+      },
       persistWorkspaceState: () => {
         const session = documentHost?.activeSession();
         if (session) {
           const view = editor.hostCaptureView();
-          this.viewPersistence.update(session.id, { zoom: view.zoom, viewTranslate: view.translate, presentationMode: view.presentationMode, analysisSelection: analysis.selection() });
+          const settings = { zoom: view.zoom, viewTranslate: view.translate, presentationMode: view.presentationMode, analysisSelection: analysis.selection() };
+          if (session.state) Object.assign(session.state, settings);
+          this.viewPersistence.update(session.id, settings);
         }
       }
     });

@@ -23,16 +23,12 @@ import {
   comparatorAccentSymbol,
   comparatorBodySymbol,
   comparatorStaircaseSymbol,
-  controlledSourceSymbol,
   differentialAmpBodySymbol,
   differentialComparatorAccentSymbol,
   differentialComparatorBodySymbol,
   differentialAmpLeadSymbol,
   differentialOtaBodySymbol,
   differentialOtaLeadSymbol,
-  diffProbeFrameSymbol,
-  diffProbeStrokeWidth,
-  diffProbeSymbol,
   singleInputAmplifierBodySymbol,
   singleInputAmplifierLeadSymbol,
   impedanceBoxStrokeWidth,
@@ -104,37 +100,38 @@ describe("schematic amplifier symbols", () => {
     expect(leadPath).toBe(differentialAmpLeadSymbol(diffAmp.size.width, diffAmp.size.height));
     expect(diffOtaBodyPath).toBe(differentialOtaBodySymbol(diffOta.size.width, diffOta.size.height));
     expect(diffOtaLeadPath).toBe(differentialOtaLeadSymbol(diffOta.size.width, diffOta.size.height));
-    expect(diffAmp.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual([
-      { id: "inp", x: -80, y: -40 },
-      { id: "inn", x: -80, y: 40 },
-      { id: "outp", x: 60, y: -40 },
-      { id: "outn", x: 60, y: 40 }
+    const signalPins = (type: "diffAmp" | "diffOta") =>
+      resolveComponentDef(type).pins.map(({ id, x, y }) => ({ id, x, y }));
+    expect(signalPins("diffAmp")).toEqual([
+      { id: "inp", x: -80, y: -20 },
+      { id: "inn", x: -80, y: 20 },
+      { id: "outp", x: 20, y: -20 },
+      { id: "outn", x: 20, y: 20 }
     ]);
-    expect(diffOta.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual(diffAmp.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y })));
+    expect(signalPins("diffOta")).toEqual(signalPins("diffAmp").map(({ id, x, y }) => ({ id, x: x === 20 ? 10 : x, y })));
     const oppositeInstance = component("diffAmp", "DA2", 100, 120);
     expect(oppositeInstance.values.differentialOutputsSame).toBeUndefined();
     const oppositeDef = resolveComponentDef(oppositeInstance);
     expect(oppositeDef.pins.map((pin) => ({ id: pin.id, role: pin.role, x: pin.x, y: pin.y }))).toEqual([
-      { id: "inp", role: "ctrlP", x: -80, y: -40 },
-      { id: "inn", role: "ctrlN", x: -80, y: 40 },
-      { id: "outn", role: "outN", x: 60, y: -40 },
-      { id: "outp", role: "outP", x: 60, y: 40 }
+      { id: "inp", role: "ctrlP", x: -80, y: -20 },
+      { id: "inn", role: "ctrlN", x: -80, y: 20 },
+      { id: "outn", role: "outN", x: 20, y: -20 },
+      { id: "outp", role: "outP", x: 20, y: 20 }
     ]);
     const oppositeCell = makeComponentCell(oppositeInstance);
     expect(String(oppositeCell.attr("symbolAccent/d"))).toBe(
       differentialAmpLeadSymbol(oppositeDef.size.width, oppositeDef.size.height, false)
     );
-    expect(bodyPath).not.toContain(`M ${cx - 60} ${cy - 64} L ${cx + 68} ${cy} L ${cx - 60} ${cy + 64} Z`);
-    expect(bodyPath).toBe(`M ${cx - 60} ${cy - 64} L ${cx + 60} ${cy} L ${cx - 60} ${cy + 64} Z`);
-    expect(diffOtaBodyPath).toBe(`M ${cx - 60} ${cy - 64} L ${cx + 40} ${cy - 40} L ${cx + 40} ${cy + 40} L ${cx - 60} ${cy + 64} Z`);
+    expect(bodyPath).toBe(`M ${cx - 60} ${cy - 40} L ${cx + 20} ${cy} L ${cx - 60} ${cy + 40} Z`);
+    expect(diffOtaBodyPath).toBe(`M ${cx - 60} ${cy - 40} L ${cx - 10} ${cy - 20} L ${cx - 10} ${cy + 20} L ${cx - 60} ${cy + 40} Z`);
     const samePolarityInstance = component("diffAmp", "DA3", 100, 120);
     samePolarityInstance.values.differentialOutputsSame = "true";
     const samePolarityDef = resolveComponentDef(samePolarityInstance);
     expect(samePolarityDef.pins.map((pin) => ({ id: pin.id, role: pin.role, x: pin.x, y: pin.y }))).toEqual([
-      { id: "inp", role: "ctrlP", x: -80, y: -40 },
-      { id: "inn", role: "ctrlN", x: -80, y: 40 },
-      { id: "outp", role: "outP", x: 60, y: -40 },
-      { id: "outn", role: "outN", x: 60, y: 40 }
+      { id: "inp", role: "ctrlP", x: -80, y: -20 },
+      { id: "inn", role: "ctrlN", x: -80, y: 20 },
+      { id: "outp", role: "outP", x: 20, y: -20 },
+      { id: "outn", role: "outN", x: 20, y: 20 }
     ]);
     expect(String(makeComponentCell(samePolarityInstance).attr("symbolAccent/d"))).toBe(
       differentialAmpLeadSymbol(
@@ -143,23 +140,17 @@ describe("schematic amplifier symbols", () => {
         true
       )
     );
-    expect(componentFrameBox(diffAmp)).toEqual({ x: cx - 80, y: cy - 70, width: 140, height: 140 });
-    expect(componentFrameBox(diffOta)).toEqual(componentFrameBox(diffAmp));
-    expect(leadPath).toContain(`M ${cx - 80} ${cy - 40} L ${cx - 60} ${cy - 40}`);
-    expect(leadPath).toContain(`M ${cx - 80} ${cy + 40} L ${cx - 60} ${cy + 40}`);
-    const topOutputBodyX = cx - 60 + ((cy - 40 - (cy - 64)) / 64) * 120;
-    const bottomOutputBodyX = cx - 60 + (((cy + 64) - (cy + 40)) / 64) * 120;
-    expect(leadPath).toContain(`M ${topOutputBodyX} ${cy - 40} L ${cx + 60} ${cy - 40}`);
-    expect(leadPath).toContain(`M ${bottomOutputBodyX} ${cy + 40} L ${cx + 60} ${cy + 40}`);
-    expect(diffOtaLeadPath).toContain(`M ${cx + 40} ${cy - 40} L ${cx + 60} ${cy - 40}`);
-    expect(diffOtaLeadPath).toContain(`M ${cx + 40} ${cy + 40} L ${cx + 60} ${cy + 40}`);
-    expect(leadPath).not.toContain(`M ${cx + 68} ${cy} L ${cx + 80} ${cy}`);
-    expect(leadPath).toContain(`M ${cx - 49} ${cy - 40} L ${cx - 35} ${cy - 40}`);
-    expect(leadPath).toContain(`M ${cx - 11} ${cy - 22} L ${cx + 3} ${cy - 22}`);
-    expect(leadPath).toContain(`M ${cx - 11} ${cy + 22} L ${cx + 3} ${cy + 22}`);
-    expect(leadPath).toContain(`M ${cx - 4} ${cy - 29} L ${cx - 4} ${cy - 15}`);
+    expect(componentFrameBox(resolveComponentDef("diffAmp"))).toEqual({ x: cx - 80, y: cy - 40, width: 100, height: 80 });
+    expect(componentFrameBox(resolveComponentDef("diffOta"))).toEqual({ ...componentFrameBox(resolveComponentDef("diffAmp")), width: 90 });
+    for (const side of [-1, 1]) {
+      const y = cy + side * 20;
+      const inputLead = `M ${cx - 80} ${y} L ${cx - 60} ${y}`;
+      expect(leadPath).toContain(`${inputLead} M ${cx - 20} ${y} L ${cx + 20} ${y}`);
+      expect(diffOtaLeadPath).toContain(`${inputLead} M ${cx - 10} ${y} L ${cx + 10} ${y}`);
+    }
+    expect(leadPath).toContain(polarityMark("plus", cx - 21, cy - 14, 4));
     const oppositeLeadPath = differentialAmpLeadSymbol(diffAmp.size.width, diffAmp.size.height, false);
-    expect(oppositeLeadPath).toContain(`M ${cx - 4} ${cy + 15} L ${cx - 4} ${cy + 29}`);
+    expect(oppositeLeadPath).toContain(polarityMark("plus", cx - 21, cy + 14, 4));
     expect(diffOta.label).toBe("DOTA");
     expect(diffOta.hotLabel).toBe("diffota");
   });
@@ -183,8 +174,8 @@ describe("schematic amplifier symbols", () => {
     expect(inverter.pins.map((pin) => ({ id: pin.id, role: pin.role, x: pin.x, y: pin.y }))).toEqual([
       { id: "in", role: "in", x: -40, y: 0 },
       { id: "out", role: "out", x: 40, y: 0 },
-      { id: "vdd", role: "p", x: 0, y: -20 },
-      { id: "gnd", role: "n", x: 0, y: 20 }
+      { id: "vdd", role: "p", x: 0, y: -30 },
+      { id: "gnd", role: "n", x: 0, y: 30 }
     ]);
     const trianglePaintedTipX = bodyApexX + accentStrokeWidth / 2;
     const bubblePaintedLeftX = bubbleCx - bubbleRadius - accentStrokeWidth / 2;
@@ -267,6 +258,7 @@ describe("schematic amplifier symbols", () => {
     ];
 
     expect(digital.size).toEqual(getComponentDef("inverter").size);
+    expect(digital.pins.find(pin => pin.id === "out")?.x).toBe(30);
     expect(analog.size).toEqual(digital.size);
     expect(amp.size).toEqual(analog.size);
     expect(gm.size).toEqual(analog.size);
@@ -280,10 +272,10 @@ describe("schematic amplifier symbols", () => {
     expect(symbolAccentPath(amp.symbol, amp.size.width, amp.size.height)).toBe(analogBufferTriangleSymbol(amp.size.width, amp.size.height));
     expect(symbolAccentPath(gm.symbol, gm.size.width, gm.size.height)).toBe(singleInputAmplifierBodySymbol(gm.size.width, gm.size.height));
     expect(singleInputAmplifierLeadSymbol(amp.size.width, amp.size.height)).toBe(
-      `M ${cx - 40} ${cy} L ${cx - 15 * a} ${cy} M ${cx + 15 * a} ${cy} L ${cx + 40} ${cy}`
+      `M ${cx - 40} ${cy} L ${cx - 12.5 * a} ${cy} M ${cx + 12.5 * a} ${cy} L ${cx + 40} ${cy}`
     );
     expect(singleInputAmplifierBodySymbol(amp.size.width, amp.size.height)).toBe(
-      `M ${cx - 15 * a} ${cy - 20 * a} L ${cx + 15 * a} ${cy - 10 * a} L ${cx + 15 * a} ${cy + 10 * a} L ${cx - 15 * a} ${cy + 20 * a} Z`
+      `M ${cx - 12.5 * a} ${cy - 20 * a} L ${cx + 12.5 * a} ${cy - 10 * a} L ${cx + 12.5 * a} ${cy + 10 * a} L ${cx - 12.5 * a} ${cy + 20 * a} Z`
     );
 
     const analogCell = makeComponentCell(component("analogBuffer", "X1", 100, 120));
@@ -376,14 +368,9 @@ describe("schematic amplifier symbols", () => {
     expect(ampCell.attr("centeredRefLabelHead/fontSize")).toBe(ANALOG_BUFFER_LABEL_FONT_SIZE);
     expect(ampCell.attr("symbolBody/strokeWidth")).toBe(a);
     expect(ampCell.attr("symbolAccent/strokeWidth")).toBe(2 * a);
-    const idealGm = getComponentDef("idealGm");
-    expect(idealGm.symbol).toBe("diamond");
-    expect(symbolPath(idealGm.symbol, idealGm.size.width, idealGm.size.height)).toBe(
-      controlledSourceSymbol(idealGm.size.width, idealGm.size.height)
-    );
   });
 
-  it("renders the op amp triangle with 50a outer base and height", () => {
+  it("fits compact op amp and OTA outlines while preserving their pins", () => {
     const opAmp = getComponentDef("opAmp");
     const ota = getComponentDef("ota");
     const opAmpCell = makeComponentCell(component("opAmp", "OA1", 100, 120));
@@ -392,18 +379,19 @@ describe("schematic amplifier symbols", () => {
     const cx = opAmp.size.width / 2;
     const cy = opAmp.size.height / 2;
     const strokeWidth = 2 * a;
-    const outerLength = 50 * a;
-    const centerlineLength = outerLength - strokeWidth;
+    const centerlineLength = 40 * a;
     const leftX = cx - 2 * SYMBOL_GRID_SIZE;
     const apexX = leftX + centerlineLength;
     const topY = cy - centerlineLength / 2;
     const bottomY = cy + centerlineLength / 2;
     const inputX = cx - 3 * SYMBOL_GRID_SIZE;
-    const outputX = cx + 4 * SYMBOL_GRID_SIZE;
-    const inputSignX = leftX + 9 * a;
-    const inputSignHalf = 3.5 * a;
+    const outputX = cx + 3 * SYMBOL_GRID_SIZE;
+    const inputSignX = leftX + 6 * a;
+    const inputSignHalf = 2.5 * a;
     const expectedOpAmpPath = `M ${leftX} ${topY} L ${apexX} ${cy} L ${leftX} ${bottomY} Z`;
-    const expectedOtaPath = `M ${leftX} ${topY} L ${apexX} ${cy - SYMBOL_GRID_SIZE} L ${apexX} ${cy + SYMBOL_GRID_SIZE} L ${leftX} ${bottomY} Z`;
+    const otaRightX = leftX + 25 * a;
+    const otaOutputX = otaRightX + SYMBOL_GRID_SIZE;
+    const expectedOtaPath = `M ${leftX} ${topY} L ${otaRightX} ${cy - SYMBOL_GRID_SIZE} L ${otaRightX} ${cy + SYMBOL_GRID_SIZE} L ${leftX} ${bottomY} Z`;
     const expectedOpAmpLeads = [
       `M ${inputX} ${cy - SYMBOL_GRID_SIZE} L ${leftX} ${cy - SYMBOL_GRID_SIZE}`,
       `M ${inputX} ${cy + SYMBOL_GRID_SIZE} L ${leftX} ${cy + SYMBOL_GRID_SIZE}`,
@@ -411,6 +399,8 @@ describe("schematic amplifier symbols", () => {
       polarityMark("plus", inputSignX, cy - SYMBOL_GRID_SIZE, inputSignHalf),
       polarityMark("minus", inputSignX, cy + SYMBOL_GRID_SIZE, inputSignHalf)
     ].join(" ");
+    const expectedOtaLeads = expectedOpAmpLeads.replace(`M ${apexX} ${cy} L ${outputX} ${cy}`, `M ${otaRightX} ${cy} L ${otaOutputX} ${cy}`);
+    expect(opAmp.label).toBe("OPA");
     expect(symbolStrokeWidth(opAmp.symbol)).toBe(2 * SYMBOL_STROKE_WIDTH);
     expect(symbolAccentStrokeWidth(opAmp.symbol)).toBe(SYMBOL_STROKE_WIDTH);
     expect(opAmpCell.attr("symbolBody/strokeWidth")).toBe(2 * SYMBOL_STROKE_WIDTH);
@@ -422,32 +412,33 @@ describe("schematic amplifier symbols", () => {
     expect(symbolPath(opAmp.symbol, opAmp.size.width, opAmp.size.height)).toBe(opAmpBodySymbol(opAmp.size.width, opAmp.size.height));
     expect(symbolAccentPath(opAmp.symbol, opAmp.size.width, opAmp.size.height)).toBe(singleEndedAmpLeadSymbol(opAmp.size.width, opAmp.size.height));
     expect(symbolPath(ota.symbol, ota.size.width, ota.size.height)).toBe(otaBodySymbol(ota.size.width, ota.size.height));
-    expect(symbolAccentPath(ota.symbol, ota.size.width, ota.size.height)).toBe(singleEndedAmpLeadSymbol(ota.size.width, ota.size.height));
+    expect(symbolAccentPath(ota.symbol, ota.size.width, ota.size.height)).toBe(expectedOtaLeads);
     expect(opAmpBodySymbol(opAmp.size.width, opAmp.size.height)).toBe(expectedOpAmpPath);
     expect(otaBodySymbol(ota.size.width, ota.size.height)).toBe(expectedOtaPath);
     expect(singleEndedAmpLeadSymbol(opAmp.size.width, opAmp.size.height)).toBe(expectedOpAmpLeads);
     expect(String(opAmpCell.attr("symbolBody/d"))).toBe(expectedOpAmpPath);
     expect(String(opAmpCell.attr("symbolAccent/d"))).toBe(expectedOpAmpLeads);
     expect(String(otaCell.attr("symbolBody/d"))).toBe(expectedOtaPath);
-    expect(String(otaCell.attr("symbolAccent/d"))).toBe(expectedOpAmpLeads);
-    const opAmpFrame = componentFrameBox(opAmp);
+    expect(String(otaCell.attr("symbolAccent/d"))).toBe(expectedOtaLeads);
+    const opAmpFrame = componentFrameBox(resolveComponentDef("opAmp"));
     expect(opAmpCell.prop("ports/items")).toEqual([
       { id: "inp", group: "pin", args: { x: inputX - opAmpFrame.x, y: cy - SYMBOL_GRID_SIZE - opAmpFrame.y }, attrs: { portBody: { title: "+" } } },
       { id: "inn", group: "pin", args: { x: inputX - opAmpFrame.x, y: cy + SYMBOL_GRID_SIZE - opAmpFrame.y }, attrs: { portBody: { title: "-" } } },
       { id: "out", group: "pin", args: { x: outputX - opAmpFrame.x, y: cy - opAmpFrame.y }, attrs: { portBody: { title: "out" } } }
     ]);
-    expect(componentFrameBox(ota)).toEqual(opAmpFrame);
-    expect(otaCell.prop("ports/items")).toEqual(opAmpCell.prop("ports/items"));
-    expect(centerlineLength + strokeWidth).toBe(50 * a);
+    const otaFrame = componentFrameBox(resolveComponentDef("ota"));
+    expect(otaFrame.width).toBe(opAmpFrame.width - 30);
+    expect(otaCell.prop("ports/items").find((port: { id: string }) => port.id === "out")?.args.x).toBe(otaOutputX - otaFrame.x);
+    expect(centerlineLength + strokeWidth).toBe(42 * a);
     expect(leftX - cx).toBe(-2 * SYMBOL_GRID_SIZE);
-    expect(opAmp.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual([
+    expect(resolveComponentDef("opAmp").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual([
       { id: "inp", x: -60, y: -20 },
       { id: "inn", x: -60, y: 20 },
-      { id: "out", x: 80, y: 0 }
+      { id: "out", x: 60, y: 0 }
     ]);
     expect(ota.label).toBe("OTA");
     expect(ota.hotLabel).toBe("ota");
-    expect(ota.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual(opAmp.pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y })));
+    expect(resolveComponentDef("ota").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual(resolveComponentDef("opAmp").pins.map(({ id, x, y }) => ({ id, x: id === "out" ? 30 : x, y })));
 
     const diffAmp = getComponentDef("diffAmp");
     const diffAmpCell = makeComponentCell(component("diffAmp", "DA1", 100, 120));
@@ -472,11 +463,6 @@ describe("schematic amplifier symbols", () => {
     expect(inductorCell.attr("symbolBody/strokeWidth")).toBe(SYMBOL_STROKE_WIDTH);
     expect(symbolPath(inductor.symbol, inductor.size.width, inductor.size.height)).toBe(inductorPath);
     expect(String(inductorCell.attr("symbolBody/d"))).toBe(inductorPath);
-    expect(inductorPath.startsWith("M 90 28 L ")).toBe(true);
-    expect(inductorPath).toContain(" L 10 28 M ");
-    expect(inductorPath).not.toContain("C 26 8, 32 8, 32 28");
-    expect((inductorPath.match(/ C /g) ?? []).length).toBe(15);
-    expect((inductorPath.match(/M /g) ?? []).length).toBe(4);
   });
 
   it("renders battery plates scaled into a 4-by-2 grid while preserving the 25:13 ratio", () => {
@@ -539,31 +525,6 @@ describe("schematic amplifier symbols", () => {
     expect(iprobeCell.attr("symbolAccent/strokeWidth")).toBe(2 * a);
   });
 
-  it("renders a differential voltage probe with plus and minus measurement terminals", () => {
-    const probe = getComponentDef("diffProbe");
-    const a = SYMBOL_STROKE_WIDTH;
-    const cx = probe.size.width / 2;
-    const cy = probe.size.height / 2;
-    const left = cx - 9 * a;
-    const right = cx + 9 * a;
-    const top = cy - 6 * a;
-    const bottom = cy + 6 * a;
-    const probeCell = makeComponentCell(component("diffProbe", "VP1", 100, 120));
-
-    expect(diffProbeSymbol(probe.size.width, probe.size.height)).toBe([
-      `M 10 ${cy} L ${left} ${cy}`,
-      `M ${right} ${cy} L 90 ${cy}`,
-      polarityMark("plus", cx - 4 * a, cy, 3 * a),
-      polarityMark("minus", cx + 4 * a, cy, 3 * a)
-    ].join(" "));
-    expect(diffProbeFrameSymbol(probe.size.width, probe.size.height)).toBe(
-      `M ${left} ${top} L ${right} ${top} L ${right} ${bottom} L ${left} ${bottom} Z`
-    );
-    expect(diffProbeStrokeWidth()).toBe(2 * a);
-    expect(probeCell.attr("symbolBody/d")).toBe(diffProbeSymbol(probe.size.width, probe.size.height));
-    expect(probeCell.attr("symbolAccent/d")).toBe(diffProbeFrameSymbol(probe.size.width, probe.size.height));
-    expect(resolveComponentAnalysisModel(component("diffProbe", "VP2", 0, 0))).toBe("annotation");
-  });
 
   it("renders impedance as a 2a rectangle with 19a by 6a internal dimensions", () => {
     const impedance = getComponentDef("impedance");
@@ -631,11 +592,20 @@ describe("schematic amplifier symbols", () => {
     expect(diffComparatorCell.attr("symbolBody/strokeWidth")).toBe(2 * SYMBOL_STROKE_WIDTH);
     expect(diffComparatorCell.attr("symbolAccent/strokeWidth")).toBe(SYMBOL_STROKE_WIDTH);
     expect(diffComparatorCell.attr("symbolAccent/strokeLinecap")).toBe("round");
+    for (const part of [clockedComparator, clockedDiffComparator]) {
+      const squareCell = makeComponentCell(part, { lineEnds: "square" });
+      expect(squareCell.attr("symbolAccent/strokeLinecap")).toBe("square");
+      expect(squareCell.attr("symbolAccent/strokeLinejoin")).toBe("miter");
+      expect(resolveComponentDef({ ...part, values: { ...part.values, shortPin: "true" } })
+        .pins.find(pin => pin.id === "clk")).toMatchObject({ x: 0, y: 30 });
+    }
+    expect(comparatorCell.attr("symbolAccent/d")).toContain("M 41 58 L 49 58 L 49 34 L 57 34");
+    expect(diffComparatorCell.attr("symbolAccent/d")).toContain("M 74 100 L 82 100 L 82 76 L 90 76");
     expect(comparatorStaircaseSymbol(comparator.size.width, comparator.size.height, 5)).toBe(
-      "M 54 34 L 54 58 M 54 34 L 62 34 M 46 38 L 62 38 M 46 42 L 62 42 M 46 46 L 62 46 M 46 50 L 62 50 M 46 54 L 62 54 M 46 58 L 54 58"
+      "M 46 58 L 54 58 L 54 34 L 62 34 M 46 38 L 62 38 M 46 42 L 62 42 M 46 46 L 62 46 M 46 50 L 62 50 M 46 54 L 62 54"
     );
     expect(comparatorStaircaseSymbol(comparator.size.width, comparator.size.height, 0)).toBe(
-      "M 54 34 L 54 58 M 54 34 L 62 34 M 46 58 L 54 58"
+      "M 46 58 L 54 58 L 54 34 L 62 34"
     );
     expect(String(comparatorCell.attr("symbolAccent/d"))).toBe(
       comparatorAccentSymbol(
@@ -654,8 +624,8 @@ describe("schematic amplifier symbols", () => {
         "rising"
       )
     );
-    expect(String(comparatorCell.attr("symbolAccent/d"))).toContain("M 58 74 L 58 106");
-    expect(String(diffComparatorCell.attr("symbolAccent/d"))).toContain("M 120 120 L 120 168");
+    expect(String(comparatorCell.attr("symbolAccent/d"))).toContain("M 58 66 L 58 86");
+    expect(String(diffComparatorCell.attr("symbolAccent/d"))).toContain("M 90 113 L 90 118 L 120 118 L 120 128");
     expect(normalizeComparatorLevels("5")).toBe(5);
     expect(normalizeComparatorLevels("0")).toBe(0);
     expect(normalizeComparatorLevels("-2")).toBe(0);
@@ -667,15 +637,15 @@ describe("schematic amplifier symbols", () => {
     expect(comparatorCell.prop("ports/items")).toEqual([
       { id: "inp", group: "pin", args: { x: -2 - comparatorFrame.x, y: 26 - comparatorFrame.y }, attrs: { portBody: { title: "+" } } },
       { id: "inn", group: "pin", args: { x: -2 - comparatorFrame.x, y: 66 - comparatorFrame.y }, attrs: { portBody: { title: "-" } } },
-      { id: "out", group: "pin", args: { x: 138 - comparatorFrame.x, y: 46 - comparatorFrame.y }, attrs: { portBody: { title: "out" } } },
-      { id: "clk", group: "pin", args: { x: 58 - comparatorFrame.x, y: 106 - comparatorFrame.y }, attrs: { portBody: { title: "clk" } } }
+      { id: "out", group: "pin", args: { x: 118 - comparatorFrame.x, y: 46 - comparatorFrame.y }, attrs: { portBody: { title: "out" } } },
+      { id: "clk", group: "pin", args: { x: 58 - comparatorFrame.x, y: 86 - comparatorFrame.y }, attrs: { portBody: { title: "clk" } } }
     ]);
     expect(diffComparatorCell.prop("ports/items")).toEqual([
-      { id: "inp", group: "pin", args: { x: 40 - diffComparatorFrame.x, y: 48 - diffComparatorFrame.y }, attrs: { portBody: { title: "in+" } } },
-      { id: "inn", group: "pin", args: { x: 40 - diffComparatorFrame.x, y: 128 - diffComparatorFrame.y }, attrs: { portBody: { title: "in-" } } },
-      { id: "outp", group: "pin", args: { x: 180 - diffComparatorFrame.x, y: 48 - diffComparatorFrame.y }, attrs: { portBody: { title: "out+" } } },
-      { id: "outn", group: "pin", args: { x: 180 - diffComparatorFrame.x, y: 128 - diffComparatorFrame.y }, attrs: { portBody: { title: "out-" } } },
-      { id: "clk", group: "pin", args: { x: 120 - diffComparatorFrame.x, y: 168 - diffComparatorFrame.y }, attrs: { portBody: { title: "clk" } } }
+      { id: "inp", group: "pin", args: { x: 40 - diffComparatorFrame.x, y: 68 - diffComparatorFrame.y }, attrs: { portBody: { title: "in+" } } },
+      { id: "inn", group: "pin", args: { x: 40 - diffComparatorFrame.x, y: 108 - diffComparatorFrame.y }, attrs: { portBody: { title: "in-" } } },
+      { id: "outp", group: "pin", args: { x: 140 - diffComparatorFrame.x, y: 68 - diffComparatorFrame.y }, attrs: { portBody: { title: "out+" } } },
+      { id: "outn", group: "pin", args: { x: 140 - diffComparatorFrame.x, y: 108 - diffComparatorFrame.y }, attrs: { portBody: { title: "out-" } } },
+      { id: "clk", group: "pin", args: { x: 120 - diffComparatorFrame.x, y: 128 - diffComparatorFrame.y }, attrs: { portBody: { title: "clk" } } }
     ]);
   });
 });

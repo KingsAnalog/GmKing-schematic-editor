@@ -11,11 +11,13 @@ const TEMPLATE_REF_PREFIXES: Record<ComponentType, string> = {
   inductor: "L",
   diode: "D",
   impedance: "Z",
+  admittance: "Y",
   voltageSource: "V",
   currentSource: "I",
   battery: "V",
   iprobe: "IP",
-  diffProbe: "VP",
+  diffIProbe: "IP",
+  voltageProbe: "VP",
   plus: "SUM",
   multiply: "MUL",
   adc: "ADC",
@@ -31,7 +33,6 @@ const TEMPLATE_REF_PREFIXES: Record<ComponentType, string> = {
   diffAmp: "Ad",
   diffOta: "Gm",
   diffComparator: "DCMP",
-  idealGm: "gm",
   inverter: "X",
   digitalBuffer: "X",
   and: "X",
@@ -69,7 +70,7 @@ const TEMPLATE_REF_PREFIXES: Record<ComponentType, string> = {
 export function fixtureComponent(type: ComponentType, ref: string, x: number, y: number, rotation = 0): ComponentInstance {
   const def = getComponentDef(type);
   const values = { ...(def.defaultValues ?? {}) };
-  if (def.valueKey === "main") values.main = ref;
+  if (def.valueKey === "main" && def.defaultValues?.main === undefined) values.main = ref;
   return {
     id: ref,
     type,

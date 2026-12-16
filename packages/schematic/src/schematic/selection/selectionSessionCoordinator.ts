@@ -1,7 +1,7 @@
 import { netNameForJunction, resolveSchematicNets, type NetResolution } from "../netResolution";
 import { junctionCustomColor, wireCustomColor } from "../networkColorModel";
 import { junctionPointFromId } from "../junctionIdentity";
-import { resolvedWireAppearance } from "../wire/wireDecoration";
+import { resolvedWireAppearance, wireStrokeWidth } from "../wire/wireDecoration";
 import type { SchematicPropertyPanelInput } from "../propertyPanelController";
 import { uniformValue } from "../propertyPanelModel";
 import type { ToolMode } from "../toolState";
@@ -197,7 +197,7 @@ export class SchematicSelectionSessionCoordinator {
         netName: uniformValue(netResolution.wireNetNames.get(target.wire.id) ?? ""),
         color: uniformValue(wireCustomColor(target.wire)),
         wire: {
-          lineWidth: uniformValue(appearance.lineWidth),
+          strokeWidth: uniformValue(wireStrokeWidth(target.wire, netResolution.busWireIds.has(target.wire.id))),
           startMarker: uniformValue(appearance.startMarker),
           endMarker: uniformValue(appearance.endMarker),
           digitalSlash: uniformValue(appearance.digitalSlash),

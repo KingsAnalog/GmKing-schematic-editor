@@ -1,7 +1,7 @@
 import { fixtureDocument, authorFixture } from "../support/fixtureDocument";
 import { describe, expect, it } from "vitest";
 import { canChangeComponentCell } from "../../../src/schematic/componentPropertyModel";
-import { getComponentDef } from "../../../src/schematic/catalog";
+import { getComponentDef, resolveComponentDef } from "../../../src/schematic/catalog";
 import { setComponentPinVisibility, componentPinVisible } from "../../../src/schematic/pinConfigurationModel";
 import { resolveComponentVisualModel } from "../../../src/schematic/componentVisualModel";
 import { renderComponentSvg } from "../../../src/schematic/componentSvgRenderer";
@@ -30,8 +30,7 @@ describe("inverter optional supply pins", () => {
     expect([...resolveComponentVisualModel(component).visiblePinIds]).toEqual(["in", "out"]);
     expect(Object.keys(extractNetlist(document).components[0].pins)).toEqual(["in", "out"]);
     expect(resolveComponentVisualModel(component).pinMarksPath).toBe("");
-    expect(getComponentDef("digitalBuffer").pins.map(pin => pin.id)).toEqual(["in", "out"]);
-    expect(getComponentDef("adc").pins.some(pin => pin.id === "vdd" || pin.id === "gnd")).toBe(false);
+    expect(getComponentDef("digitalBuffer").pins.map(pin => pin.id)).toEqual(["in", "out", "vdd", "gnd"]);
     expect(setComponentPinVisibility(component, "in", false).kind).toBe("noop");
   });
 
@@ -57,6 +56,26 @@ describe("inverter optional supply pins", () => {
     );
   }
 
+  it.each(["digitalBuffer", "and", "nand", "or", "nor", "xor", "xnor", "dff"] as const)(
+    "renders optional %s supplies and shortens both leads on the wiring grid", type => {
+      const part = fixtureComponent(type, "U1", 100, 100);
+      expect(resolveComponentDef(part).pins.map(pin => pin.id)).not.toContain("vdd");
+      for (const id of ["vdd", "gnd"]) {
+        expect(setComponentPinVisibility(part, id, true).kind).toBe("changed");
+      }
+      const model = resolveComponentVisualModel(part);
+      const cell = makeComponentCell(part);
+      const { width, height } = model.def.size;
+      for (const pin of model.def.pins.filter(pin => pin.id === "vdd" || pin.id === "gnd")) {
+        expect(cell.getPort(pin.id)).toBeDefined();
+        expect(model.path + model.pinMarksPath).toContain(`M ${width / 2 + pin.x} ${height / 2 + pin.y} L`);
+        const short = resolveComponentDef({ ...part, values: { ...part.values, shortPin: "true" } })
+          .pins.find(candidate => candidate.id === pin.id)!;
+        expect(Math.abs(short.y)).toBeLessThan(Math.abs(pin.y));
+      }
+    }
+  );
+
   it("exposes just VDD and GND visibility controls and preserves both through variant changes", () => {
     const { component, document } = fixture();
     setComponentPinVisibility(component, "vdd", true);
@@ -76,8 +95,8 @@ describe("inverter optional supply pins", () => {
   it("connects visible supply terminals to wires and disconnects hidden pins without removing wires", () => {
     const { component, document } = fixture();
     document.wires.push(
-      fixtureWire("supply", [{ x: 60, y: 80 }, { x: 140, y: 80 }]),
-      fixtureWire("return", [{ x: 60, y: 120 }, { x: 140, y: 120 }])
+      fixtureWire("supply", [{ x: 60, y: 70 }, { x: 140, y: 70 }]),
+      fixtureWire("return", [{ x: 60, y: 130 }, { x: 140, y: 130 }])
     );
     authorFixture(document);
     setComponentPinVisibility(component, "vdd", true);
@@ -88,10 +107,10 @@ describe("inverter optional supply pins", () => {
     for (const id of ["vdd", "gnd"]) {
       const point = componentPinPoint(component, id);
       expect(netlist.pins.find(pin => pin.pinId === id)?.point).toEqual(point);
-      expect(netlist.nets.get(netlist.components[0].pins[id])).toContainEqual({ x: 60, y: id === "vdd" ? 80 : 120 });
+      expect(netlist.nets.get(netlist.components[0].pins[id])).toContainEqual({ x: 60, y: id === "vdd" ? 70 : 130 });
     }
     expect(netlist.components[0].pins.gnd).not.toBe("0");
-    document.components.push(fixtureComponent("gnd", "GND1", 100, 140));
+    document.components.push(fixtureComponent("gnd", "GND1", 100, 150));
     authorFixture(document);
     expect(extractNetlist(document).components[0].pins.gnd).toBe("0");
     setComponentPinVisibility(component, "vdd", false);
@@ -110,9 +129,9 @@ describe("inverter optional supply pins", () => {
     component.mirrored = true;
     for (const id of ["vdd", "gnd"]) {
       const point = componentPinPoint(component, id);
-      expect(point.x % 20).toBe(0);
-      expect(point.y % 20).toBe(0);
-      expect(Math.abs(point.x - 100) + Math.abs(point.y - 100)).toBe(20);
+      expect(point.x % 10).toBe(0);
+      expect(point.y % 10).toBe(0);
+      expect(Math.abs(point.x - 100) + Math.abs(point.y - 100)).toBe(30);
     }
     expect(componentPinPoint(component, "vdd")).not.toEqual(componentPinPoint(component, "gnd"));
   });

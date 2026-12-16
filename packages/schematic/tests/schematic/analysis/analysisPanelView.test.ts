@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   readAnalysisPortSelection,
+  readAnalysisSweep,
   renderAnalysisDiagnostics,
   renderAnalysisPortOptions,
   renderAnalysisResultOutput,
+  renderSmallSignalSettings,
   setActiveAnalysisPortPick,
   setAnalysisBusy,
   trySetAnalysisPortValue
 } from "../../../src/schematic/analysis/analysisPanelView";
-import type { AnalysisPortSelection, AnalysisResult } from "../../../src/schematic/types";
+import type { AnalysisPortSelection, AnalysisResult, SchematicDocument } from "../../../src/schematic/types";
 
 const COMPUTE_BUTTON_TEXT = "Compute H(s), ZIN(s), Zout(s)";
 const PROGRESS_TEXT = "Solving symbolic MNA...";
@@ -61,6 +63,8 @@ class FakeElement {
   readonly classList = new FakeClassList();
   readonly dataset: Record<string, string> = {};
   disabled = false;
+  checked = false;
+  open = false;
   hidden = false;
   parent: FakeElement | null = null;
   value = "";
@@ -89,6 +93,10 @@ class FakeElement {
     node.parent = this;
     this.childNodes.push(node);
     return node;
+  }
+
+  append(...nodes: Array<FakeNode | string>) {
+    nodes.forEach(node => this.appendChild(typeof node === "string" ? this.ownerDocument.createTextNode(node) : node));
   }
 
   replaceChildren(...nodes: FakeNode[]) {
@@ -136,6 +144,25 @@ function createRoot() {
   return createDocument().createElement("section");
 }
 
+function createSmallSignalRoot() {
+  const root = createRoot();
+  const details = root.ownerDocument.createElement("details");
+  details.dataset.analysisModel = "";
+  details.open = false;
+  details.hidden = true;
+  const select = root.ownerDocument.createElement("select");
+  select.dataset.analysisModelDevice = "";
+  const panel = root.ownerDocument.createElement("div");
+  panel.dataset.analysisModelParameters = "";
+  details.append(select, panel);
+  root.append(details);
+  return { root: asHTMLElement(root), details, panel };
+}
+
+function smallSignalFieldNames(panel: FakeElement) {
+  return panel.children.map(row => row.children[0].dataset.analysisParameterToggle);
+}
+
 function asHTMLElement(element: FakeElement) {
   return element as unknown as HTMLElement;
 }
@@ -149,6 +176,7 @@ function matchesSelector(element: FakeElement, selector: string) {
 }
 
 function matchesSingleSelector(element: FakeElement, selector: string) {
+  if (/^[a-z]+$/.test(selector)) return element.tagName === selector;
   const dataAttribute = selector.match(/^\[data-([a-z-]+)(?:=(["'])(.*?)\2)?\]$/);
   if (!dataAttribute) return false;
   const key = datasetKey(dataAttribute[1]);
@@ -257,6 +285,9 @@ function createOutputRoot(outputs: Partial<Record<OutputKey, boolean>> = {}) {
   const transfer = includeOutput.transfer ? createOutput(root.ownerDocument, "analysisTransfer") : null;
   const zin = includeOutput.zin ? createOutput(root.ownerDocument, "analysisZin") : null;
   const zout = includeOutput.zout ? createOutput(root.ownerDocument, "analysisZout") : null;
+  const summary = root.ownerDocument.createElement("div");
+  summary.dataset.analysisSummary = "";
+  root.appendChild(summary);
 
   [transfer, zin, zout].forEach((output) => {
     if (output) root.appendChild(output);
@@ -266,9 +297,140 @@ function createOutputRoot(outputs: Partial<Record<OutputKey, boolean>> = {}) {
     root: asHTMLElement(root),
     transfer,
     zin,
-    zout
+    zout, summary
   };
 }
+
+describe("modal and loop results", () => {
+  it("renders CMRR with an absolute value, infinity, or the undefined explanation", () => {
+    const { root, summary } = createOutputRoot();
+    const result: AnalysisResult = {
+      ok: true, diagnostics: [],
+      differentialResults: { differential: failureResult(), common: failureResult() }
+    };
+    for (const [cmrr, expected] of [
+      [{ status: "finite", expression: "-2", tex: "-2" }, "\\log_{10}\\left|-2\\right|"],
+      [{ status: "infinite" }, "=\\infty"],
+      [{ status: "undefined" }, "both differential-output gains are zero"]
+    ] as const) {
+      renderAnalysisResultOutput(root, { ...result, cmrr }, "transfer");
+      const rejection = summary.querySelector("[data-analysis-cmrr]");
+      expect(rejection?.dataset.analysisCmrr).toBe(cmrr.status);
+      expect(rejection?.textContent).toContain(expected);
+    }
+  });
+
+  it("reports the sweep range, both crossing types, and diagnostics", () => {
+    const { root, summary } = createOutputRoot();
+    renderAnalysisResultOutput(root, {
+      ok: true, diagnostics: [], transferTex: "T", loopMode: "single",
+      loopSweep: {
+        startHz: 10, stopHz: 1e6, samples: [],
+        unityCrossings: [{ frequencyHz: 25, phaseMarginDeg: 88 }, { frequencyHz: 100, phaseMarginDeg: 172 }],
+        phaseCrossings: [{ frequencyHz: 222, gainMarginDb: -6 }],
+        diagnostics: ["Multiple loop crossings found."]
+      }
+    }, "transfer");
+    const sweep = summary.querySelector("[data-analysis-loop-sweep-result]")!;
+    expect(sweep.textContent).toContain("10 – 1000000 Hz");
+    expect(sweep.querySelectorAll("tr")).toHaveLength(4);
+    expect(sweep.textContent).toContain("88°");
+    expect(sweep.textContent).toContain("-6 dB");
+    expect(sweep.textContent).toContain("Multiple loop crossings found.");
+  });
+});
+
+describe("frequency sweep results", () => {
+  const samples = [
+    { frequencyHz: 10, magnitude: 1, magnitudeDb: 0, phaseDeg: 0 },
+    { frequencyHz: 100, magnitude: 0.707, magnitudeDb: -3.01, phaseDeg: -45 },
+    { frequencyHz: 1000, magnitude: 0.1, magnitudeDb: -20, phaseDeg: -84.3 }
+  ];
+
+  it("renders a shared magnitude and phase chart with a labeled normal curve", () => {
+    const { root, summary } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, successResult({
+      transferTex: "H",
+      frequencySweep: { startHz: 10, stopHz: 1000, points: 3, samples, diagnostics: [] }
+    }), "transfer");
+    const chart = summary.querySelector("[data-analysis-frequency-sweep]")!;
+    expect(chart.querySelector("[data-analysis-bode-legend='normal']")?.textContent).toBe("H(s)");
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='normal']")).toHaveLength(2);
+    expect(chart.textContent).toContain("Magnitude (dB)");
+    expect(chart.textContent).toContain("Phase (deg)");
+  });
+
+  it("overlays differential and common curves and keeps per-curve zero diagnostics separate", () => {
+    const { root, summary } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, {
+      ok: true, diagnostics: [], transferTex: "Hd(s)",
+      differentialResults: {
+        differential: successResult({
+          transferTex: "H_d(s)",
+          frequencySweep: { startHz: 10, stopHz: 1000, points: 3, samples, diagnostics: [] }
+        }),
+        common: successResult({
+          transferTex: "0",
+          frequencySweep: {
+            startHz: 10, stopHz: 1000, points: 3,
+            samples: [null, null, null],
+            diagnostics: ["Zero transfer function in the sweep range."]
+          }
+        })
+      },
+      cmrr: { status: "infinite" }
+    }, "transfer");
+    const chart = summary.querySelector("[data-analysis-frequency-sweep]")!;
+    expect(chart.querySelector("[data-analysis-bode-legend='differential']")?.textContent).toBe("Differential mode");
+    expect(chart.querySelector("[data-analysis-bode-legend='common']")?.textContent).toBe("Common mode");
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='differential']")).toHaveLength(2);
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='common']")).toHaveLength(0);
+    expect(chart.querySelector("[data-analysis-sweep-diagnostic='common']")?.textContent)
+      .toBe("Common mode: Zero transfer function in the sweep range.");
+    expect(summary.textContent).toContain("H_d(s)");
+  });
+
+  it("keeps the symbolic transfer visible when the sweep reports a failure", () => {
+    const { root, summary, transfer } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, successResult({
+      transferTex: "H(s)=\\frac{1}{1+s*T}",
+      frequencySweep: {
+        startHz: 10, stopHz: 1000, points: 3, samples: [],
+        diagnostics: ["Supply numeric values for T."]
+      }
+    }), "transfer");
+    expect(transfer?.textContent).toContain("\\[H(s)=");
+    expect(summary.querySelector("[data-analysis-sweep-diagnostic='normal']")?.textContent)
+      .toContain("Supply numeric values for T.");
+  });
+});
+
+describe("frequency sweep controls", () => {
+  it("reads normal and differential sweeps without an enable checkbox and respects the loop switch", () => {
+    const root = createRoot();
+    const document = root.ownerDocument;
+    const enabled = document.createElement("input");
+    enabled.dataset.analysisSweepEnabled = "";
+    enabled.checked = false;
+    root.appendChild(enabled);
+    const values = { start: "10 Hz", stop: "1 MHz", points: "128", parameters: "RL=10k\nCL=1n" };
+    for (const [name, value] of Object.entries(values)) {
+      const field = document.createElement("input");
+      field.dataset.analysisSweepField = name;
+      field.value = value;
+      root.appendChild(field);
+    }
+    const expected = { startHz: 10, stopHz: 1e6, points: 128, parameters: { RL: 1e4, CL: 1e-9 } };
+    expect(readAnalysisSweep(asHTMLElement(root), "normal")).toEqual(expected);
+    expect(readAnalysisSweep(asHTMLElement(root), "differential")).toEqual(expected);
+    expect(readAnalysisSweep(asHTMLElement(root), "loop")).toBeUndefined();
+    enabled.checked = true;
+    expect(readAnalysisSweep(asHTMLElement(root), "loop")).toEqual(expected);
+  });
+});
 
 function createOutput(document: FakeDocument, datasetKeyName: string) {
   const output = document.createElement("output");
@@ -690,5 +852,42 @@ describe("analysis port selector DOM helpers", () => {
     const select = selectByField(root, "inputP");
     expect(optionLabels(select)).toEqual(["Select net", net]);
     expect(serializeChildren(select)).toBe(`<option value="">Select net</option><option value="v&lt;in&gt;&amp;&quot;&#39;&gt;">v&lt;in&gt;&amp;&quot;&#39;&gt;</option>`);
+  });
+});
+
+describe("small-signal model selector DOM helper", () => {
+  it("renders only the explicitly selected pole groups and preserves implicit override choices", () => {
+    const component = {
+      id: "u1", ref: "U1", type: "opAmp",
+      values: {
+        "amp:primaryPole": "gbw", "amp:gbw": "1M", "amp:fp1": "10",
+        "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p", "amp:fp2": "10M"
+      }
+    } as unknown as SchematicDocument["components"][number];
+    const schematic = { components: [component] } as unknown as SchematicDocument;
+    const selection: AnalysisPortSelection = {
+      inputP: "", inputN: "", outputP: "", outputN: "",
+      smallSignal: { u1: { gbw: "2M", r2: "2k", fp1: "10k", fp2: "20M" } }
+    };
+    const { root, details, panel } = createSmallSignalRoot();
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(details.hidden).toBe(false);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "gbw", "r2", "c2", "cout"]);
+    const values = Object.fromEntries(panel.children.map(row => [
+      row.children[0].dataset.analysisParameterToggle,
+      { checked: row.children[0].checked, value: row.children[2].value }
+    ]));
+    expect(values.gbw).toEqual({ checked: true, value: "2M" });
+    expect(values.r2).toEqual({ checked: true, value: "2k" });
+
+    component.values["amp:primaryPole"] = "off";
+    component.values["amp:secondaryPole"] = "off";
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "cout"]);
+
+    delete component.values["amp:primaryPole"];
+    delete component.values["amp:secondaryPole"];
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "gbw", "fp1", "fp2", "r2", "c2", "cout"]);
   });
 });

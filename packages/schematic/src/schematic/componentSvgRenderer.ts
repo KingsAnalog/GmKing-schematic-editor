@@ -6,6 +6,8 @@ import { componentCellPosition } from "./view-geometry";
 import type { ComponentInstance } from "./types";
 import { CLOCK_BUBBLE_STROKE_WIDTH } from "./symbols/clockSymbols";
 import { SCHEMATIC_FONT_STACK } from "./schematicFont";
+import { accentLineEndAttrs, lineEndAttrs } from "./lineDisplay";
+import { isOpenLibraryShapeType } from "./libraryShapeStyleModel";
 
 const PORT_MARKER_SIZE = 3 * SYMBOL_STROKE_WIDTH;
 
@@ -38,7 +40,8 @@ export function renderComponentSvg(
       stroke: model.isAnnotation ? "none" : model.color,
       strokeWidth: model.symbolStrokeWidth,
       strokeDasharray: model.symbolStrokeDasharray ?? "none",
-      ...(model.def.type === "polyline" || model.def.type === "polygon" ? { strokeLinejoin: "round" } : {}),
+      ...(isOpenLibraryShapeType(model.def.type) ? lineEndAttrs(options.lineEnds)
+        : model.def.type === "polygon" ? { strokeLinejoin: "round" } : {}),
       opacity: model.symbolOpacity
     }),
     renderPath("symbolAccent", model.accentPath, {
@@ -46,13 +49,17 @@ export function renderComponentSvg(
       fill: "none",
       stroke: model.color,
       strokeWidth: model.accentStrokeWidth,
-      strokeLinecap: model.def.type === "comparator" || model.def.type === "diffComparator" || model.def.type === "slicer" ? "round" : "butt",
+      ...accentLineEndAttrs(model.def.type, model.lineEnds),
       opacity: model.symbolOpacity
     }),
     renderPath("symbolTerminalLeads", model.terminalLeadPath, {
       transform: symbolTransform, fill: "none", stroke: model.color,
       strokeWidth: SYMBOL_STROKE_WIDTH / model.artworkScale, opacity: model.symbolOpacity
     }),
+    ...[...model.wireLeads].map(([width, d]) => renderPath("wireMatchedLead", d, {
+      transform: symbolTransform, fill: "none", stroke: model.color,
+      strokeWidth: width / model.artworkScale, opacity: model.symbolOpacity
+    })),
     renderPath("symbolPinMarks", model.pinMarksPath, {
       transform: symbolTransform,
       fill: "none",
@@ -89,11 +96,22 @@ export function renderComponentSvg(
         )
       : "",
     renderSymbolLabel(model, offset),
+    renderBusPinLabel(model, offset),
     renderReferenceLabel(model),
     ...renderPorts(model)
   ].filter(Boolean);
 
   return `<g data-component-id="${escapeAttribute(component.id)}" transform="${escapeAttribute(transform)}">${parts.join("")}</g>`;
+}
+
+function renderBusPinLabel(
+  model: ReturnType<typeof resolveComponentVisualModel>,
+  offset: { x: number; y: number }
+) {
+  if (!model.converterBusLabel || !model.converterBusLabelPosition) return "";
+  const x = model.converterBusLabelPosition.x + offset.x;
+  const y = model.converterBusLabelPosition.y + offset.y;
+  return `<text data-selector="busPinLabel" x="${number(x)}" y="${number(y)}" fill="${escapeAttribute(model.color)}" font-family="${escapeAttribute(SCHEMATIC_FONT_STACK)}" font-size="7" font-weight="400" text-anchor="${model.converterBusLabelPosition.textAnchor}" dominant-baseline="middle"${opacityAttr("opacity", model.labelOpacity)}>${escapeHtml(model.converterBusLabel)}</text>`;
 }
 
 function renderSymbolLabel(

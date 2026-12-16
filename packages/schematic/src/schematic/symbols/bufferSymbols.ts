@@ -1,5 +1,5 @@
 import { circlePath, line, path, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
-import { SYMBOL_GRID_SIZE, type GainPolarity } from "../types";
+import { type GainPolarity, type PinDef } from "../types";
 import { variableSymbolArrowShaftSymbol } from "./variableSymbolDecoration";
 
 const ANALOG_BUFFER_SCALE = 1.3;
@@ -37,21 +37,16 @@ export function inverterTriangleSymbol(width: number, height: number, lineWidth 
 export function inverterSupplyLeadSymbol(
   width: number,
   height: number,
-  visiblePinIds: ReadonlySet<string>,
+  pins: readonly PinDef[],
   lineWidth = SYMBOL_STROKE_WIDTH
 ) {
   const geometry = inverterGeometry(width, height, lineWidth);
   // Intersect the vertical supply leads with the triangle's sloping edges.
   const edgeOffset = (geometry.cy - geometry.bodyTopY)
     * (geometry.bodyApexX - geometry.cx) / (geometry.bodyApexX - geometry.bodyLeftX);
-  return path([
-    visiblePinIds.has("vdd")
-      ? line(geometry.cx, geometry.cy - SYMBOL_GRID_SIZE, geometry.cx, geometry.cy - edgeOffset)
-      : "",
-    visiblePinIds.has("gnd")
-      ? line(geometry.cx, geometry.cy + edgeOffset, geometry.cx, geometry.cy + SYMBOL_GRID_SIZE)
-      : ""
-  ]);
+  return path(pins.filter(pin => pin.id === "vdd" || pin.id === "gnd").map(pin =>
+    line(geometry.cx, geometry.cy + pin.y, geometry.cx, geometry.cy + Math.sign(pin.y) * edgeOffset)
+  ));
 }
 
 export function inverterBubbleSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
@@ -64,7 +59,7 @@ export function inverterBubbleRadius(lineWidth = SYMBOL_STROKE_WIDTH) {
 }
 
 export function digitalBufferSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
-  return bufferLeadSymbol(inverterGeometry(width, height, lineWidth), false);
+  return bufferLeadSymbol({ ...inverterGeometry(width, height, lineWidth), outputPinX: width / 2 + 30 }, false);
 }
 
 export function digitalBufferTriangleSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {

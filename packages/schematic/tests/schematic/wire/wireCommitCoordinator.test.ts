@@ -32,9 +32,8 @@ describe("SchematicWireCommitCoordinator", () => {
     const { coordinator, document, wireTool } = coordinatorHarness();
 
     expect(coordinator.applyPinClick({ x: 40, y: 0 }).kind).toBe("pending");
-    expect(coordinator.applyPinClick({ x: 80, y: 40 }).kind).toBe("pending");
     expect(document.wires).toEqual([]);
-    const outcome = coordinator.finish({ x: 80, y: 40 });
+    const outcome = coordinator.applyPinClick({ x: 80, y: 40 });
 
     expect(outcome).toMatchObject({
       kind: "commit",

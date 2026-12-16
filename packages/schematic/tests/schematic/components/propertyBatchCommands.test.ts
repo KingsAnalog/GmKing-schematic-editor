@@ -1,6 +1,9 @@
 import { fixtureDocument, authorFixture, connectFixtureJunction } from "../support/fixtureDocument";
 import { describe, expect, it } from "vitest";
 import { componentCustomColor } from "../../../src/schematic/componentPropertyModel";
+import { componentPinMode } from "../../../src/schematic/pinConfigurationModel";
+import { buildConnectivity } from "../../../src/schematic/connectivity";
+import { parseSchematicDocumentFile, serializeSchematicDocumentFile } from "../../../src/schematic/schematicDocumentCodec";
 import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { applyNormalizedDocumentWires } from "../../../src/schematic/document/documentWires";
 import { createSchematicDocumentHistoryAdapter } from "../support/documentHistory";
@@ -415,25 +418,6 @@ describe("executeSchematicPropertyBatchCommand", () => {
       .toEqual([8, 8]);
   });
 
-  it("rejects legacy rectangle pin commands without changing the document", () => {
-    const rectangle = fixtureComponent("rectangle", "X1", 200, 200);
-    const document = documentWith(fixtureDocument({ components: [rectangle], wires: [] }));
-    const before = structuredClone(document);
-
-    const result = executeSchematicPropertyBatchCommand(
-      document,
-      graphSelection(rectangle.id),
-      { kind: "rectangle-left-pins", value: 1 }
-    );
-
-    expect(result).toMatchObject({
-      kind: "rejected",
-      rejectionReason: "invalid-value",
-      historyIntent: "none"
-    });
-    expect(document).toEqual(before);
-  });
-
   it("assigns the exact same component name in document order and reports one history intent", () => {
     const first = fixtureComponent("resistor", "R1", 0, 0);
     const second = fixtureComponent("resistor", "R2", 80, 0);
@@ -610,6 +594,7 @@ describe("executeSchematicPropertyBatchCommand", () => {
     amplifier.values.differentialOutputsSame = "true";
     const comparator = fixtureComponent("diffComparator", "DCMP1", 500, 200);
     const originalTopOutput = componentPinPoint(amplifier, "outp");
+    const originalBottomOutput = componentPinPoint(amplifier, "outn");
     const outputWire = fixtureWire("output-wire", [
       originalTopOutput,
       { x: originalTopOutput.x + 80, y: originalTopOutput.y }
@@ -633,15 +618,14 @@ describe("executeSchematicPropertyBatchCommand", () => {
       targets: { componentIds: [amplifier.id, comparator.id], wireIds: [] }
     });
     expect(amplifier.values.differentialOutputsSame).toBeUndefined();
-    expect(resolveComponentDef(amplifier).pins.find((pin) => pin.x > 0 && pin.y === -40)?.id).toBe("outn");
-    expect(resolveComponentDef(amplifier).pins.find((pin) => pin.x > 0 && pin.y === 40)?.id).toBe("outp");
+    expect(componentPinPoint(amplifier, "outn")).toEqual(originalTopOutput);
+    expect(componentPinPoint(amplifier, "outp")).toEqual(originalBottomOutput);
     expect(outputWire.points[0]).toEqual(originalTopOutput);
-    expect(componentPinPoint(amplifier, "outp")).not.toEqual(originalTopOutput);
 
     expect(history.push(document)).toBe(true);
     const undone = history.undo();
     expect(undone?.components[0].values.differentialOutputsSame).toBe("true");
-    expect(resolveComponentDef(undone!.components[0]).pins.find((pin) => pin.x > 0 && pin.y === -40)?.id).toBe("outp");
+    expect(componentPinPoint(undone!.components[0], "outp")).toEqual(originalTopOutput);
     expect(undone?.wires[0].points[0]).toEqual(originalTopOutput);
 
     const singleEnded = fixtureComponent("opAmp", "OA1", 800, 200);
@@ -878,6 +862,43 @@ describe("executeSchematicPropertyBatchCommand", () => {
     expect(second.values["pinMode:left"]).toBe("negative");
     expect(first.values["pinSymbolVisible:left"]).toBe("false");
     expect(second.values["pinSymbolVisible:left"]).toBe("false");
+  });
+
+  it("moves the only adder output and transfers the new output's former polarity", () => {
+    const adder = fixtureComponent("plus", "SUM1", 200, 200);
+    const document = documentWith({ components: [adder] });
+    const pins = ["left", "top", "right", "bottom"];
+    const roles = () => pins.map(pin => componentPinMode(document.components[0], pin));
+    const setRole = (pinId: string, mode: "negative" | "output") =>
+      executeSchematicPropertyBatchCommand(document, graphSelection(adder.id), { kind: "component-pin-mode", pinId, mode });
+    expect(roles()).toEqual(["positive", "positive", "output", "negative"]);
+    expect(setRole("bottom", "output").kind).toBe("changed");
+    expect(roles()).toEqual(["positive", "positive", "negative", "output"]);
+    expect(setRole("bottom", "negative").kind).toBe("rejected");
+    expect(roles()).toEqual(["positive", "positive", "negative", "output"]);
+    expect(setRole("right", "output").kind).toBe("changed");
+    expect(roles()).toEqual(["positive", "positive", "output", "negative"]);
+    document.components[0].values["pinSymbolVisible:bottom"] = "false";
+    expect(setRole("bottom", "negative").kind).toBe("changed");
+    expect(document.components[0].values["pinSymbolVisible:bottom"]).toBeUndefined();
+  });
+
+  it("retains the control net and restores the switch pin position from JSON", () => {
+    const part = fixtureComponent("switch", "S1", 200, 200);
+    part.values["pinVisible:ctrl"] = "true";
+    const point = componentPinPoint(part, "ctrl");
+    const wire = fixtureWire("control", [point, { x: 300, y: point.y }]);
+    const document = documentWith({ components: [part], wires: [wire] });
+    const result = executeSchematicPropertyBatchCommand(document, graphSelection(part.id),
+      { kind: "switch-control-position", position: "bottom" });
+    expect(result.kind).toBe("changed");
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components[0].values["switch:ctrlPosition"]).toBe("bottom");
+    expect(componentPinPoint(restored.components[0], "ctrl")).toEqual({ x: 200, y: 220 });
+    expect(restored.connections.pins[part.id].ctrl).toBe(restored.connections.wires.control[0]);
+    const connectivity = buildConnectivity(restored);
+    const control = connectivity.pins.find(pin => pin.componentId === part.id && pin.pinId === "ctrl")!;
+    expect(connectivity.rootOf(control.nodeKey)).toBe(connectivity.rootOfWire("control"));
   });
 
   it("returns a true no-op without mutation or history when every target already matches", () => {

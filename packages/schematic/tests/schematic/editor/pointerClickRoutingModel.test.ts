@@ -14,6 +14,7 @@ function decide(options: {
   target: PointerClickTarget;
   copyHasSource?: boolean;
   analysisPickActive?: boolean;
+  analysisComponentPickActive?: boolean;
   deleteMode?: boolean;
   selectionModified?: boolean;
 }) {
@@ -22,12 +23,22 @@ function decide(options: {
     target: options.target,
     copyHasSource: options.copyHasSource ?? false,
     analysisPickActive: options.analysisPickActive ?? false,
+    analysisComponentPickActive: options.analysisComponentPickActive,
     deleteMode: options.deleteMode ?? false,
     selectionModified: options.selectionModified
   });
 }
 
 describe("decideSchematicPointerClick", () => {
+  it("routes source and current picks through component bodies and terminals", () => {
+    const component: PointerClickTarget = { kind: "component", id: "V1", point };
+    const pin: PointerClickTarget = { kind: "pin", componentId: "M1", point };
+    expect(decide({ target: component, analysisPickActive: true, analysisComponentPickActive: true }))
+      .toEqual({ kind: "analysis-pick-net", point, componentId: "V1" });
+    expect(decide({ target: pin, analysisPickActive: true, analysisComponentPickActive: true }))
+      .toEqual({ kind: "analysis-pick-net", point, componentId: "M1" });
+  });
+
   it("cycles only a plain blade click while preserving other tool and selection gestures", () => {
     const target: PointerClickTarget = { kind: "component", id: "S1", point, switchBlade: true };
     expect(decide({ target })).toEqual({ kind: "cycle-switch", id: "S1" });

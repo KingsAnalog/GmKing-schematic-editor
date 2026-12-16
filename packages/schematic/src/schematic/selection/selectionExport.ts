@@ -3,11 +3,10 @@ import { svgIdFragment } from "../svgId";
 import type { Rect } from "../view-geometry";
 import type { ComponentInstance, InductorCoupling, NetLabel, Point, SchematicConnections, SchematicNote, Wire } from "../types";
 import type { NetLabelStatus } from "../netResolution";
-import type { SymbolTemplateContext } from "../symbolTemplateModel";
 
 const EXPORT_PADDING = 24;
 
-export interface SchematicSelectionExportInput extends SymbolTemplateContext {
+export interface SchematicSelectionExportInput {
   display?: SchematicSvgScene["display"];
   crossingJunctions?: SchematicSvgScene["crossingJunctions"];
   connections?: SchematicConnections;

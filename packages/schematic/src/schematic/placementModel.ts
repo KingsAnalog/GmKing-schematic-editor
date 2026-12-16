@@ -2,6 +2,8 @@ import { getComponentDef } from "./catalog";
 import { connectGeometry } from "./connectionGraph";
 import { createSchematicDocument } from "./document/documentModel";
 import { PREVIEW_COMPONENT_ID } from "./previewIds";
+import { executeSchematicPropertyBatchCommand } from "./propertyBatchCommands";
+import { SHORT_PIN_VALUE_KEY, shortPinsEnabled } from "./shortPinModel";
 import { instantiateSchematicTemplate, isSchematicTemplateId, type SchematicTemplateId } from "./templates";
 import type { ComponentInstance, ComponentType, Point, SchematicDocument } from "./types";
 
@@ -52,7 +54,7 @@ export function applyPlacementCommitToDocument(document: SchematicDocument, comm
 export function buildPlacedComponent(type: ComponentType, point: Point, options: BuildPlacedComponentOptions): ComponentInstance {
   const def = getComponentDef(type);
   const values = { ...(def.defaultValues ?? {}) };
-  if (def.valueKey === "main") values.main = options.ref;
+  if (def.valueKey === "main" && def.defaultValues?.main === undefined) values.main = options.ref;
   return {
     id: options.id,
     type,
@@ -103,12 +105,26 @@ export function buildTemplatePlacement(
   options: BuildTemplatePlacementOptions,
   properties?: PlacementProperties
 ): SchematicDocument {
-  return instantiateSchematicTemplate(templateId, point, {
+  const compactIds: string[] = [];
+  const fragment = instantiateSchematicTemplate(templateId, point, {
     ...options,
     configureComponent: properties?.type === templateId
-      ? (component, index) => applyPlacementProperties(component, properties.components[index])
+      ? (component, index) => {
+        const configured = applyPlacementProperties(component, properties.components[index]);
+        if (shortPinsEnabled(configured)) {
+          compactIds.push(configured.id);
+          delete configured.values[SHORT_PIN_VALUE_KEY];
+        }
+        return configured;
+      }
       : undefined
   });
+  if (compactIds.length) {
+    // Author the template's original connections before moving its terminals.
+    executeSchematicPropertyBatchCommand(fragment, { selectedIds: compactIds, selectedNoteIds: [] },
+      { kind: "component-short-pin", enabled: true });
+  }
+  return fragment;
 }
 
 export function buildPlacementCommit(item: ComponentType | SchematicTemplateId, point: Point, options: BuildPlacementCommitOptions): PlacementCommit {

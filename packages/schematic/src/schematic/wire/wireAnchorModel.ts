@@ -7,6 +7,7 @@ export interface FrozenWireAnchor {
   wireId: string;
   appearance?: WireAppearance;
   routeMode?: Wire["routeMode"];
+  layerId?: Wire["layerId"];
   temporarilyDeleted?: boolean;
 }
 
@@ -33,6 +34,7 @@ export function syncAnchoredWire(document: SchematicDocument, attachment: Frozen
     id: attachment.wireId,
     routeMode: attachment.routeMode ?? "orthogonal",
     points,
+    ...(attachment.layerId ? { layerId: attachment.layerId } : {}),
     appearance: attachment.appearance,
     temporarilyDeleted: attachment.temporarilyDeleted
   });

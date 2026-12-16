@@ -30,8 +30,7 @@ const JUNCTION_VISUAL_DIAMETER = 5 * SYMBOL_STROKE_WIDTH;
 const JUNCTION_VISUAL_RADIUS = JUNCTION_VISUAL_DIAMETER / 2;
 
 export function componentFrameBox(def: ComponentDef): Rect {
-  // The shared layout envelope is template-independent, just like catalog pins.
-  // Template artwork must fit this frame; template changes never shift cell origins.
+  // Keep the symbol origin fixed even when its outline or leads change the frame.
   if (def.bodyArc) {
     const { bounds } = quadraticArc(def.bodyArc)!;
     const width = Math.max(GRID_SIZE, bounds.width);
@@ -276,10 +275,12 @@ function componentPathBounds(def: ComponentDef): { rect: Rect; padding: number }
     }));
   }
   if (def.bodyArc) return [{ rect: componentFrameBox(def), padding: symbolStrokeWidth(def.symbol) / 2 }];
+  const leads = def.shortLeadPaths;
   return [
-    { data: def.bodyPolyline ? polylineFrameSymbol(def.size.width, def.size.height, def.bodyPolyline)
-      : def.bodyPolygon ? closedPolygonPath(def.size.width, def.size.height, def.bodyPolygon) : symbolPath(def.symbol, def.size.width, def.size.height), padding: symbolStrokeWidth(def.symbol) / 2 },
-    { data: symbolAccentPath(def.symbol, def.size.width, def.size.height), padding: symbolAccentStrokeWidth(def.symbol) / 2 },
+    { data: leads?.path ?? (def.bodyPolyline ? polylineFrameSymbol(def.size.width, def.size.height, def.bodyPolyline)
+      : def.bodyPolygon ? closedPolygonPath(def.size.width, def.size.height, def.bodyPolygon) : symbolPath(def.symbol, def.size.width, def.size.height)), padding: symbolStrokeWidth(def.symbol) / 2 },
+    { data: leads?.accentPath ?? symbolAccentPath(def.symbol, def.size.width, def.size.height), padding: symbolAccentStrokeWidth(def.symbol) / 2 },
+    { data: leads?.pinMarksPath ?? "", padding: symbolStrokeWidth(def.symbol) / 2 },
     { data: symbolMarkerPath(def.symbol, def.size.width, def.size.height), padding: 0 }
   ]
     .map(({ data, padding }) => {

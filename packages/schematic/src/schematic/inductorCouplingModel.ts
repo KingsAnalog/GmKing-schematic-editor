@@ -1,6 +1,7 @@
 import { parseEngineeringValue } from "../shared/engineeringUnits";
 import { normalizeHexColor } from "../shared/color";
 import { DEFAULT_COMPONENT_COLOR } from "./componentPropertyModel";
+import { MAX_REFERENCE_FONT_SIZE, MIN_REFERENCE_FONT_SIZE } from "./componentReferenceStyle";
 import {
   INDUCTOR_DOT_VALUE_KEY,
   INDUCTOR_TAP_VALUE_KEY,
@@ -13,12 +14,39 @@ import type {
   ComponentInstance,
   InductorCoupling,
   InductorCouplingLabelMode,
+  Point,
   SchematicDocument
 } from "./types";
 
 export const DEFAULT_INDUCTOR_COUPLING_LABEL_MODE: InductorCouplingLabelMode = "coefficient";
+export const DEFAULT_INDUCTOR_COUPLING_LABEL_FONT_SIZE = 12;
 
 const LABEL_MODES = new Set<InductorCouplingLabelMode>(["coefficient", "ratio"]);
+
+export function validInductorCouplingLabelFontSize(value: unknown): number | undefined {
+  const size = typeof value === "number" ? value : Number(String(value ?? "").trim());
+  return Number.isInteger(size)
+    && size >= MIN_REFERENCE_FONT_SIZE
+    && size <= MAX_REFERENCE_FONT_SIZE
+    ? size
+    : undefined;
+}
+
+export function inductorCouplingLabelFontSize(coupling: InductorCoupling) {
+  return validInductorCouplingLabelFontSize(coupling.labelFontSize)
+    ?? DEFAULT_INDUCTOR_COUPLING_LABEL_FONT_SIZE;
+}
+
+export function validInductorCouplingLabelOffset(value: unknown): Point | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const offset = value as Partial<Point>;
+  if (!Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return undefined;
+  return { x: Number(offset.x), y: Number(offset.y) };
+}
+
+export function inductorCouplingLabelOffset(coupling: InductorCoupling) {
+  return validInductorCouplingLabelOffset(coupling.labelOffset) ?? { x: 0, y: 0 };
+}
 
 export function inductorCouplingCustomColor(coupling: InductorCoupling): string | null {
   const color = normalizeHexColor(coupling.appearance?.color);
@@ -118,6 +146,8 @@ export function normalizeInductorCouplings(document: SchematicDocument) {
       : String(source.coefficient ?? "").trim() || autoCouplingCoefficient(ordered[0], ordered[1]);
     const labelMode = source.labelMode;
     const showLabel = source.showLabel;
+    const labelFontSize = validInductorCouplingLabelFontSize(source.labelFontSize);
+    const labelOffset = validInductorCouplingLabelOffset(source.labelOffset);
     const customColor = inductorCouplingCustomColor(source);
     normalized.push({
       id,
@@ -126,7 +156,12 @@ export function normalizeInductorCouplings(document: SchematicDocument) {
       coefficient,
       coefficientAuto,
       labelMode,
+      ...(validTurnsRatio(source.turnsRatio) ? {
+        turnsRatio: first === ordered[0] ? [...source.turnsRatio] : [source.turnsRatio[1], source.turnsRatio[0]]
+      } : {}),
       showLabel,
+      ...(labelFontSize === undefined ? {} : { labelFontSize }),
+      ...(labelOffset && (labelOffset.x !== 0 || labelOffset.y !== 0) ? { labelOffset } : {}),
       showArc: source.showArc !== false,
       showCore: source.showCore === true,
       arcFlipped: source.arcFlipped === true,
@@ -195,11 +230,22 @@ export function updateInductorCoupling(
   couplingId: string,
   patch: Partial<Pick<
     InductorCoupling,
-    "coefficient" | "coefficientAuto" | "labelMode" | "showLabel" | "showArc" | "showCore" | "arcFlipped"
-  >>
+    "coefficient" | "coefficientAuto" | "labelMode" | "turnsRatio" | "showLabel" | "showArc" | "showCore" | "arcFlipped"
+  >> & {
+    labelFontSize?: number | null;
+    labelOffset?: Point | null;
+  }
 ) {
   const coupling = documentInductorCouplings(document).find((candidate) => candidate.id === couplingId);
   if (!coupling) return false;
+  const nextLabelFontSize = patch.labelFontSize === undefined
+    ? undefined
+    : patch.labelFontSize === null ? null : validInductorCouplingLabelFontSize(patch.labelFontSize);
+  if (patch.labelFontSize !== undefined && nextLabelFontSize === undefined) return false;
+  const nextLabelOffset = patch.labelOffset === undefined
+    ? undefined
+    : patch.labelOffset === null ? null : validInductorCouplingLabelOffset(patch.labelOffset);
+  if (patch.labelOffset !== undefined && nextLabelOffset === undefined) return false;
   const previous = JSON.stringify(coupling);
   if (patch.coefficientAuto === true) coupling.coefficientAuto = true;
   if (patch.coefficient !== undefined) {
@@ -210,7 +256,18 @@ export function updateInductorCoupling(
     }
   }
   if (patch.labelMode && LABEL_MODES.has(patch.labelMode)) coupling.labelMode = patch.labelMode;
+  if (validTurnsRatio(patch.turnsRatio)) coupling.turnsRatio = [...patch.turnsRatio];
   if (patch.showLabel !== undefined) coupling.showLabel = patch.showLabel;
+  if (patch.labelFontSize !== undefined) {
+    if (nextLabelFontSize === null) delete coupling.labelFontSize;
+    else if (nextLabelFontSize !== undefined) coupling.labelFontSize = nextLabelFontSize;
+  }
+  if (patch.labelOffset !== undefined) {
+    if (nextLabelOffset === null) delete coupling.labelOffset;
+    else if (nextLabelOffset && (nextLabelOffset.x !== 0 || nextLabelOffset.y !== 0)) {
+      coupling.labelOffset = nextLabelOffset;
+    } else delete coupling.labelOffset;
+  }
   if (patch.showArc !== undefined) coupling.showArc = patch.showArc;
   if (patch.showCore !== undefined) coupling.showCore = patch.showCore;
   if (patch.arcFlipped !== undefined) coupling.arcFlipped = patch.arcFlipped;
@@ -235,17 +292,27 @@ export function inductorCouplingRatio(
   return Math.sqrt(firstValue / secondValue);
 }
 
+export function validTurnsRatio(value: unknown): value is readonly [number, number] {
+  return Array.isArray(value) && value.length === 2
+    && value.every(turns => typeof turns === "number" && Number.isFinite(turns) && turns > 0);
+}
+
+export function inductorCouplingTurns(
+  document: { components: readonly ComponentInstance[] }, coupling: InductorCoupling
+): readonly [number, number] {
+  if (coupling.turnsRatio) return coupling.turnsRatio;
+  const ratio = inductorCouplingRatio(document, coupling);
+  if (ratio === null || !Number.isFinite(ratio) || ratio <= 0) return [1, 1];
+  return ratio >= 1 ? [formatRatio(ratio), 1] : [1, formatRatio(1 / ratio)];
+}
+
 export function inductorCouplingLabel(
   document: { components: readonly ComponentInstance[] },
   coupling: InductorCoupling
 ) {
   if (!coupling.showLabel) return "";
   if (coupling.labelMode === "coefficient") return coupling.coefficient;
-  const ratio = inductorCouplingRatio(document, coupling);
-  if (ratio === null) return "";
-  return ratio >= 1
-    ? `${formatRatio(ratio)}:1`
-    : `1:${formatRatio(1 / ratio)}`;
+  return inductorCouplingTurns(document, coupling).join(":");
 }
 
 export function activeInductorCouplings(document: SchematicDocument) {
@@ -276,7 +343,7 @@ function commonPrefix(left: string, right: string) {
 }
 
 function formatRatio(value: number) {
-  return String(Number(value.toPrecision(4)));
+  return Number(value.toPrecision(4));
 }
 
 export function normalizeInductorValues(instance: ComponentInstance) {

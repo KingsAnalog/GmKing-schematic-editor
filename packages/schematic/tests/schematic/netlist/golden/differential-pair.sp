@@ -4,7 +4,9 @@
   VIN net1 GND DC 0.69
   R1 VDD net2 10k
   R2 VDD net3 10k
-  XM1 net2 net0 net4 GND sky130_fd_pr__nfet_01v8 w=2u l=0.15u m=2 nf=4
-  XM2 net3 net1 net4 GND sky130_fd_pr__nfet_01v8 w=2u l=0.15u m=2 nf=4
+  M1 net2 net0 net4 GND NMOS w=2u l=0.15u m=8
+  M2 net3 net1 net4 GND NMOS w=2u l=0.15u m=8
   I1 net4 GND DC 100u
 .ends schematic
+
+.model NMOS NMOS(level=1 vto=0.7 kp=120u gamma=0.5 phi=0.7 lambda=0.02)

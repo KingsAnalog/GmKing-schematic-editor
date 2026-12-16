@@ -1,5 +1,6 @@
 import { variableSymbolArrowHeadSize } from "../symbols/variableSymbolDecoration";
 import { SCHEMATIC_FONT_STACK } from "../schematicFont";
+import { LIBRARY_SHAPE_MIN_STROKE_WIDTH, LIBRARY_SHAPE_MAX_STROKE_WIDTH } from "../libraryShapeStyleModel";
 import type {
   Point,
   Wire,
@@ -28,6 +29,7 @@ export interface ResolvedWireAppearance {
   variant: WireVariant;
   color?: string;
   lineWidth: WireLineWidth;
+  strokeWidth?: number;
   startMarker: WireEndpointMarker;
   endMarker: WireEndpointMarker;
   digitalSlash: boolean;
@@ -36,7 +38,7 @@ export interface ResolvedWireAppearance {
 
 export type WireDecorationPatch = Partial<
   Pick<WireAppearance, "lineWidth" | "startMarker" | "endMarker" | "digitalSlash" | "digitalLabel">
->;
+> & { strokeWidth?: number | null };
 
 export type WireDecorationMutationResult =
   | { kind: "noop"; reason: "invalid" | "missing" | "unchanged" }
@@ -62,7 +64,12 @@ export interface WireDigitalDecorationGeometry {
 
 export function wireStrokeWidth(wire: Pick<Wire, "appearance">, bus = false) {
   const appearance = resolvedWireAppearance(wire);
-  return Math.max(bus ? 6 : 0, wireUnitWidth(wire) * (appearance.lineWidth === "2a" ? 2 : 1));
+  return appearance.strokeWidth ?? Math.max(bus ? 6 : 0, wireUnitWidth(wire) * (appearance.lineWidth === "2a" ? 2 : 1));
+}
+
+export function isWireStrokeWidth(value: unknown): value is number {
+  return typeof value === "number" && value >= LIBRARY_SHAPE_MIN_STROKE_WIDTH
+    && value <= LIBRARY_SHAPE_MAX_STROKE_WIDTH && Number.isInteger(value * 2);
 }
 
 export function wireUnitWidth(wire: Pick<Wire, "appearance">) {
@@ -75,6 +82,7 @@ export function resolvedWireAppearance(wire: Pick<Wire, "appearance">): Resolved
     variant: appearance?.variant === "wide" ? "wide" : "signal",
     ...(typeof appearance?.color === "string" ? { color: appearance.color } : {}),
     lineWidth: appearance?.lineWidth === "2a" ? "2a" : "a",
+    ...(isWireStrokeWidth(appearance?.strokeWidth) ? { strokeWidth: appearance.strokeWidth } : {}),
     startMarker: normalizeWireEndpointMarker(appearance?.startMarker),
     endMarker: normalizeWireEndpointMarker(appearance?.endMarker),
     digitalSlash: appearance?.digitalSlash === true,
@@ -88,6 +96,7 @@ export function compactWireAppearance(appearance: Partial<WireAppearance> | unde
     variant: resolved.variant,
     ...(resolved.color ? { color: resolved.color } : {}),
     ...(resolved.lineWidth === "2a" ? { lineWidth: "2a" } : {}),
+    ...(resolved.strokeWidth !== undefined ? { strokeWidth: resolved.strokeWidth } : {}),
     ...(resolved.startMarker !== "default" ? { startMarker: resolved.startMarker } : {}),
     ...(resolved.endMarker !== "default" ? { endMarker: resolved.endMarker } : {}),
     ...(resolved.digitalSlash ? { digitalSlash: true } : {}),
@@ -104,7 +113,8 @@ export function wireBodyKindValues(wire: Pick<Wire, "appearance">) {
   return [
     appearance.variant,
     appearance.color ?? "",
-    appearance.lineWidth
+    appearance.lineWidth,
+    appearance.strokeWidth ?? ""
   ] as const;
 }
 
@@ -116,7 +126,8 @@ export function wireBodyAppearance(
   return compactWireAppearance({
     variant: appearance.variant,
     ...(appearance.color ? { color: appearance.color } : {}),
-    lineWidth: appearance.lineWidth
+    lineWidth: appearance.lineWidth,
+    strokeWidth: appearance.strokeWidth
   });
 }
 
@@ -125,6 +136,9 @@ export function setWireDecoration(
   patch: WireDecorationPatch
 ): WireDecorationMutationResult {
   if (!wire) return { kind: "noop", reason: "missing" };
+  if (patch.strokeWidth != null && !isWireStrokeWidth(patch.strokeWidth)) {
+    return { kind: "noop", reason: "invalid" };
+  }
   if (
     patch.lineWidth !== undefined &&
     patch.lineWidth !== "a" &&
@@ -152,7 +166,11 @@ export function setWireDecoration(
   }
 
   const previous = compactWireAppearance(wire.appearance);
-  const next = compactWireAppearance({ ...wire.appearance, ...patch });
+  const { strokeWidth, ...settings } = patch;
+  const next = compactWireAppearance({
+    ...wire.appearance, ...settings,
+    ...(strokeWidth !== undefined || patch.lineWidth !== undefined ? { strokeWidth: strokeWidth ?? undefined } : {})
+  });
   if (sameWireAppearance(previous, next)) {
     return { kind: "noop", reason: "unchanged" };
   }

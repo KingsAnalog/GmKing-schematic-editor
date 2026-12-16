@@ -1,6 +1,9 @@
+import {
+  validInductorCouplingLabelFontSize,
+  validTurnsRatio
+} from "./inductorCouplingModel";
 import { supportsComponentScale } from "./componentScaleModel";
 import stringify from "json-stringify-pretty-compact";
-import { resolveSymbolTemplate } from "./symbolTemplateModel";
 import { PROCESS_IDS } from "./netlist/profiles";
 import { COMPONENT_CATALOG, isValidComponentVariant, resolveComponentDef } from "./catalog";
 import { cloneConnections } from "./connectionGraph";
@@ -12,10 +15,12 @@ import {
   restoreSchematicDocument
 } from "./document/documentModel";
 import { normalizeWirePath } from "./wire/wireGeometry";
+import { isWireStrokeWidth } from "./wire/wireDecoration";
 import { isHexColor } from "../shared/color";
 import { defaultLayers } from "./layers";
 import { SCHEMATIC_TEXT_FONTS } from "./schematicFont";
 import { NOTE_ANCHORS } from "./types";
+import { NET_LABEL_ROTATIONS, netLabelMirrored, netLabelRotation } from "./netLabelModel";
 import type {
   ComponentAppearance,
   ComponentInstance,
@@ -46,7 +51,6 @@ const SCHEMATIC_JSON_ITEM_INDENT = " ".repeat(SCHEMATIC_JSON_INDENT * 3);
 const SCHEMATIC_JSON_ITEM_FIELD_INDENT = " ".repeat(SCHEMATIC_JSON_INDENT * 4);
 const ENVELOPE_KEYS = ["format", "schematic"] as const;
 const SCHEMATIC_KEYS = [
-  "symbolTemplate",
   "display",
   "netlistProcess",
   "components",
@@ -93,7 +97,6 @@ export function createSchematicFile(document: SchematicDocumentFileSource): Sche
   return {
     format: SCHEMATIC_FILE_FORMAT,
     schematic: {
-      symbolTemplate: resolveSymbolTemplate(document.symbolTemplate).id,
       ...(document.display ? { display: { ...document.display } } : {}),
       ...(document.netlistProcess !== undefined ? { netlistProcess: document.netlistProcess } : {}),
       components: document.components.map(snapshotComponent),
@@ -128,7 +131,6 @@ function formatSchematicFileJson(file: SchematicFile) {
     "{",
     `  "format": ${JSON.stringify(file.format)},`,
     '  "schematic": {',
-    `    "symbolTemplate": ${JSON.stringify(file.schematic.symbolTemplate)},`,
     ...(file.schematic.display ? [`    "display": ${stringifyInline(file.schematic.display)},`] : []),
     ...(file.schematic.netlistProcess ? [`    "netlistProcess": ${JSON.stringify(file.schematic.netlistProcess)},`] : []),
     ...formatSchematicComponents(file.schematic.components),
@@ -326,14 +328,8 @@ function decodeSchematicFile(value: unknown): SchematicContent {
     source,
     SCHEMATIC_KEYS,
     "$.schematic",
-    ["inductorCouplings", "symbolTemplate", "display", "netlistProcess", "layers", "layerObjectStates"]
+    ["inductorCouplings", "display", "netlistProcess", "layers", "layerObjectStates"]
   );
-  let symbolTemplate;
-  try {
-    symbolTemplate = resolveSymbolTemplate(source.symbolTemplate).id;
-  } catch (error) {
-    throw new SchematicDocumentFileError("invalid-schema", `$.schematic.symbolTemplate: ${(error as Error).message}`);
-  }
   const components = requireArray(source.components, "$.schematic.components")
     .map((component, index) => decodeComponent(component, `$.schematic.components[${index}]`));
   const wires = requireArray(source.wires, "$.schematic.wires")
@@ -368,7 +364,6 @@ function decodeSchematicFile(value: unknown): SchematicContent {
   assertValidInductorCouplings(inductorCouplings, components);
   assertValidLabelAttachments(netLabels, wires);
   return {
-    symbolTemplate,
     ...(hasOwn(source, "display") ? { display: decodeDisplaySettings(source.display) } : {}),
     ...(hasOwn(source, "netlistProcess") ? {
       netlistProcess: requireEnum(source.netlistProcess, PROCESS_IDS, "$.schematic.netlistProcess")
@@ -388,9 +383,12 @@ function decodeSchematicFile(value: unknown): SchematicContent {
 function decodeDisplaySettings(value: unknown): SchematicContent["display"] {
   const path = "$.schematic.display";
   const source = requireObject(value, path);
-  requireExactKeys(source, ["wireCrossings", "textFont"], path, ["wireCrossings", "textFont"]);
+  const keys = ["wireCrossings", "textFont", "lineEnds", "junctionSize"];
+  requireExactKeys(source, keys, path, keys);
   return {
     ...(hasOwn(source, "wireCrossings") ? { wireCrossings: requireEnum(source.wireCrossings, ["plain", "hop"] as const, `${path}.wireCrossings`) } : {}),
+    ...(hasOwn(source, "lineEnds") ? { lineEnds: requireEnum(source.lineEnds, ["round", "square"] as const, path + ".lineEnds") } : {}),
+    ...(hasOwn(source, "junctionSize") ? { junctionSize: requireEnum(source.junctionSize, ["small", "medium", "large"] as const, path + ".junctionSize") } : {}),
     ...(hasOwn(source, "textFont") ? { textFont: requireEnum(source.textFont, SCHEMATIC_TEXT_FONTS, `${path}.textFont`) } : {})
   };
 }
@@ -469,28 +467,32 @@ function decodeConnections(value: unknown, wires: Wire[], components: ComponentI
   requireExactKeys(wireBindings, wires.map(wire => wire.id), `${path}.wires`);
   requireExactKeys(pinBindings, components.map(component => component.id), `${path}.pins`);
   const positions = new Map<string, string>();
-  const nodeAt = (value: unknown, point: Point, at: string) => {
-    const id = requireNonEmptyString(value, at), key = pointKey(snapPoint(point));
+  const nodeAt = (id: string, point: Point, at: string) => {
+    const key = pointKey(snapPoint(point));
     const previous = positions.get(id);
     if (previous !== undefined && previous !== key) invalid(at, "a connection node whose endpoints occupy the same grid position");
     positions.set(id, key);
-    return id;
   };
   const graph: SchematicConnections = {
     wires: Object.fromEntries(wires.map(wire => {
       const at = `${path}.wires.${wire.id}`;
       const nodes = requireArray(wireBindings[wire.id], at);
       if (nodes.length !== wire.points.length) invalid(at, "one connection node per wire vertex");
-      return [wire.id, nodes.map((node, index) => nodeAt(node, wire.points[index], `${at}[${index}]`))];
+      return [wire.id, nodes.map((node, index) => requireNonEmptyString(node, `${at}[${index}]`))];
     })),
     pins: Object.fromEntries(components.map(component => {
       const at = `${path}.pins.${component.id}`;
       const bindings = requireObject(pinBindings[component.id], at);
       const pins = resolveComponentDef(component).pins;
       requireExactKeys(bindings, pins.map(pin => pin.id), at);
-      return [component.id, Object.fromEntries(pins.map(pin => [pin.id, nodeAt(bindings[pin.id], transformPin(component, pin), `${at}.${pin.id}`)]))];
+      return [component.id, Object.fromEntries(pins.map(pin => [pin.id, requireNonEmptyString(bindings[pin.id], `${at}.${pin.id}`)]))];
     }))
   };
+  for (const wire of wires) graph.wires[wire.id].forEach((id, index) =>
+    nodeAt(id, wire.points[index], `${path}.wires.${wire.id}[${index}]`));
+  for (const component of components) for (const pin of resolveComponentDef(component).pins) {
+    nodeAt(graph.pins[component.id][pin.id], transformPin(component, pin), `${path}.pins.${component.id}.${pin.id}`);
+  }
   return graph;
 }
 
@@ -533,13 +535,18 @@ function decodeWire(value: unknown, path: string): Wire {
   return wire;
 }
 
+function requireWireStrokeWidth(value: unknown, path: string) {
+  if (!isWireStrokeWidth(value)) invalid(path, "a line width from 0.5 to 40 in half-unit steps");
+  return value;
+}
+
 function decodeWireAppearance(value: unknown, path: string): WireAppearance {
   const source = requireObject(value, path);
   requireExactKeys(
     source,
-    ["variant", "color", "lineWidth", "startMarker", "endMarker", "digitalSlash", "digitalLabel"],
+    ["variant", "color", "lineWidth", "strokeWidth", "startMarker", "endMarker", "digitalSlash", "digitalLabel"],
     path,
-    ["color", "lineWidth", "startMarker", "endMarker", "digitalSlash", "digitalLabel"]
+    ["color", "lineWidth", "strokeWidth", "startMarker", "endMarker", "digitalSlash", "digitalLabel"]
   );
   return {
     variant: requireEnum(source.variant, ["signal", "wide"] as const, `${path}.variant`),
@@ -547,6 +554,7 @@ function decodeWireAppearance(value: unknown, path: string): WireAppearance {
     ...(hasOwn(source, "lineWidth")
       ? { lineWidth: requireEnum(source.lineWidth, ["a", "2a"] as const, `${path}.lineWidth`) }
       : {}),
+    ...(hasOwn(source, "strokeWidth") ? { strokeWidth: requireWireStrokeWidth(source.strokeWidth, path + ".strokeWidth") } : {}),
     ...(hasOwn(source, "startMarker")
       ? {
           startMarker: requireEnum(
@@ -583,13 +591,20 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     "coefficient",
     "coefficientAuto",
     "labelMode",
+    "turnsRatio",
     "showLabel",
+    "labelFontSize",
+    "labelOffset",
     "showArc",
     "showCore",
     "arcFlipped",
     "appearance",
     "layerId"
-  ], path, ["appearance", "layerId"]);
+  ], path, ["appearance", "layerId", "turnsRatio", "labelFontSize", "labelOffset"]);
+  const turnsRatio = source.turnsRatio;
+  if (hasOwn(source, "turnsRatio") && !validTurnsRatio(turnsRatio)) {
+    invalid(`${path}.turnsRatio`, "two positive finite turns values");
+  }
   const labelMode = requireEnum(
     source.labelMode,
     ["coefficient", "ratio"] as const,
@@ -602,7 +617,18 @@ function decodeInductorCoupling(value: unknown, path: string): InductorCoupling 
     coefficient: requireNonEmptyString(source.coefficient, `${path}.coefficient`),
     coefficientAuto: requireBoolean(source.coefficientAuto, `${path}.coefficientAuto`),
     labelMode,
+    ...(validTurnsRatio(turnsRatio) ? { turnsRatio } : {}),
     showLabel: requireBoolean(source.showLabel, `${path}.showLabel`),
+    ...(hasOwn(source, "labelFontSize") ? {
+      labelFontSize: (() => {
+        const size = validInductorCouplingLabelFontSize(source.labelFontSize);
+        if (size === undefined) invalid(`${path}.labelFontSize`, "an integer font size from 6 to 72");
+        return size;
+      })()
+    } : {}),
+    ...(hasOwn(source, "labelOffset") ? {
+      labelOffset: decodePoint(source.labelOffset, `${path}.labelOffset`)
+    } : {}),
     showArc: requireBoolean(source.showArc, `${path}.showArc`),
     showCore: requireBoolean(source.showCore, `${path}.showCore`),
     arcFlipped: requireBoolean(source.arcFlipped, `${path}.arcFlipped`),
@@ -625,10 +651,15 @@ function decodeJunctionAppearance(value: unknown, path: string): JunctionAppeara
 
 function decodeNetLabel(value: unknown, path: string): NetLabel {
   const source = requireObject(value, path);
-  requireExactKeys(source, ["id", "name", "attachment", "layerId", "fontFamily"], path, ["layerId", "fontFamily"]);
+  requireExactKeys(
+    source,
+    ["id", "name", "attachment", "layerId", "fontFamily", "rotation", "mirrored"],
+    path,
+    ["layerId", "fontFamily", "rotation", "mirrored"]
+  );
   const attachment = requireObject(source.attachment, `${path}.attachment`);
   requireExactKeys(attachment, ["wireId", "point"], `${path}.attachment`);
-  return {
+  const label: NetLabel = {
     id: requireNonEmptyString(source.id, `${path}.id`),
     name: requireNonEmptyString(source.name, `${path}.name`),
     ...(hasOwn(source, "fontFamily") ? { fontFamily: requireEnum(source.fontFamily, SCHEMATIC_TEXT_FONTS, `${path}.fontFamily`) } : {}),
@@ -638,6 +669,13 @@ function decodeNetLabel(value: unknown, path: string): NetLabel {
       point: decodePoint(attachment.point, `${path}.attachment.point`)
     }
   };
+  if (hasOwn(source, "rotation")) {
+    label.rotation = requireEnum(source.rotation, NET_LABEL_ROTATIONS, `${path}.rotation`);
+  }
+  if (hasOwn(source, "mirrored")) {
+    label.mirrored = requireBoolean(source.mirrored, `${path}.mirrored`);
+  }
+  return label;
 }
 
 function decodeNote(value: unknown, path: string): SchematicNote {
@@ -835,7 +873,10 @@ function snapshotInductorCoupling(coupling: InductorCoupling): InductorCoupling 
     coefficient: coupling.coefficient,
     coefficientAuto: coupling.coefficientAuto,
     labelMode: coupling.labelMode,
+    ...(coupling.turnsRatio ? { turnsRatio: [...coupling.turnsRatio] } : {}),
     showLabel: coupling.showLabel,
+    ...(coupling.labelFontSize === undefined ? {} : { labelFontSize: coupling.labelFontSize }),
+    ...(coupling.labelOffset ? { labelOffset: { ...coupling.labelOffset } } : {}),
     showArc: coupling.showArc,
     showCore: coupling.showCore,
     arcFlipped: coupling.arcFlipped,
@@ -855,6 +896,7 @@ function snapshotWireAppearance(appearance: WireAppearance): WireAppearance {
     variant: appearance.variant,
     ...(appearance.color !== undefined ? { color: appearance.color } : {}),
     ...(appearance.lineWidth !== undefined ? { lineWidth: appearance.lineWidth } : {}),
+    ...(appearance.strokeWidth !== undefined ? { strokeWidth: appearance.strokeWidth } : {}),
     ...(appearance.startMarker !== undefined ? { startMarker: appearance.startMarker } : {}),
     ...(appearance.endMarker !== undefined ? { endMarker: appearance.endMarker } : {}),
     ...(appearance.digitalSlash !== undefined ? { digitalSlash: appearance.digitalSlash } : {}),
@@ -867,11 +909,15 @@ function snapshotJunctionAppearance(appearance: JunctionAppearance): JunctionApp
 }
 
 function snapshotNetLabel(label: NetLabel): NetLabel {
+  const rotation = netLabelRotation(label);
+  const mirrored = netLabelMirrored(label);
   return {
     id: label.id,
     name: label.name,
     ...(label.fontFamily === undefined ? {} : { fontFamily: label.fontFamily }),
     ...(label.layerId === undefined ? {} : { layerId: label.layerId }),
+    ...(rotation === 0 ? {} : { rotation }),
+    ...(mirrored ? { mirrored: true } : {}),
     attachment: {
       wireId: label.attachment.wireId,
       point: snapshotPoint(label.attachment.point)

@@ -1,4 +1,12 @@
-import { addInductorCoupling, documentInductorCouplings, findInductorCoupling, resetInductorCouplingCoefficient, setInductorCouplingColor, updateInductorCoupling as updateInductorCouplingModel } from "./inductorCouplingModel";
+import {
+  addInductorCoupling,
+  documentInductorCouplings,
+  findInductorCoupling,
+  resetInductorCouplingCoefficient,
+  setInductorCouplingColor,
+  updateInductorCoupling as updateInductorCouplingModel,
+  validInductorCouplingLabelFontSize
+} from "./inductorCouplingModel";
 import { setInductorDotTerminal, setInductorTap, type InductorDotTerminal, type InductorTap } from "./inductorModel";
 import type { ComponentInstance, SchematicDocument } from "./types";
 import type { PointerClickTarget } from "./pointerClickRoutingModel";
@@ -31,9 +39,13 @@ export class SchematicInductorInteractionController {
       onInductorCouplingCreate: () => this.createSelectedInductorCoupling(),
       onInductorCouplingCoefficientChange: (couplingId, value) =>
         this.changeInductorCoupling(couplingId, { coefficient: value, coefficientAuto: false }, "Updated coupling parameter."),
+      onInductorCouplingTurnsChange: (couplingId, turnsRatio) =>
+        this.changeInductorCoupling(couplingId, { turnsRatio }, "Updated coupling label."),
       onInductorCouplingAutoName: (couplingId) => this.autoNameInductorCoupling(couplingId),
       onInductorCouplingLabelModeChange: (couplingId, labelMode) =>
         this.changeInductorCoupling(couplingId, { labelMode }, "Updated coupling label."),
+      onInductorCouplingLabelFontSizeChange: (couplingId, value) =>
+        this.changeInductorCouplingLabelFontSize(couplingId, value),
       onInductorCouplingShowLabelChange: (couplingId, showLabel) =>
         this.changeInductorCoupling(couplingId, { showLabel }, showLabel ? "Coupling label shown." : "Coupling label hidden."),
       onInductorCouplingShowArcChange: (couplingId, showArc) =>
@@ -175,5 +187,16 @@ export class SchematicInductorInteractionController {
     this.options.renderCouplings();
     this.options.commit();
     this.options.status(color ? "Changed coupling color." : "Restored default coupling color.");
+  }
+
+  changeInductorCouplingLabelFontSize(couplingId: string, value: string) {
+    const trimmed = value.trim();
+    const size = trimmed ? validInductorCouplingLabelFontSize(trimmed) : null;
+    if (trimmed && size === undefined) return;
+    this.changeInductorCoupling(
+      couplingId,
+      { labelFontSize: size ?? null },
+      "Updated coupling label font size."
+    );
   }
 }

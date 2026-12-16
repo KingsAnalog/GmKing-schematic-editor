@@ -1,5 +1,9 @@
 import { componentScale } from "./componentScaleModel";
-import { inductorCouplingLabel } from "./inductorCouplingModel";
+import {
+  inductorCouplingLabel,
+  inductorCouplingLabelFontSize,
+  inductorCouplingLabelOffset
+} from "./inductorCouplingModel";
 import { inductorTap, isPlanarInductor, PLANAR_INDUCTOR_BODY_HALF_SIZE } from "./inductorModel";
 import type { ComponentInstance, InductorCoupling, Point } from "./types";
 import type { Rect } from "./view-geometry";
@@ -12,7 +16,6 @@ const ARROW_LENGTH = 7.5;
 const ARROW_HALF_WIDTH = 3.25;
 const ARROW_STROKE_OVERLAP = 1;
 const GEOMETRY_PADDING = 8;
-const LABEL_FONT_SIZE = 12;
 const ARC_ENDPOINT_SIDE_WEIGHT = 3;
 const ARC_ENDPOINT_CLEARANCE = 12;
 
@@ -24,6 +27,7 @@ export interface InductorCouplingGeometry {
   hitPath: string;
   label: string;
   labelPosition: Point;
+  labelFontSize: number;
 }
 
 export function inductorCouplingGeometry(
@@ -41,13 +45,18 @@ export function inductorCouplingGeometry(
   const arrowPath = arc?.arrowPath ?? "";
   const hitPath = [arcPath, corePath].filter(Boolean).join(" ");
   const label = inductorCouplingLabel(document, coupling);
-  const labelPosition = arc?.labelPosition ?? core?.labelPosition ?? midpoint(first, second);
+  const labelFontSize = inductorCouplingLabelFontSize(coupling);
+  const labelOffset = inductorCouplingLabelOffset(coupling);
+  const labelPosition = add(
+    arc?.labelPosition ?? core?.labelPosition ?? midpoint(first, second),
+    labelOffset
+  );
   const points = [
     ...(arc?.points ?? []),
     ...(core?.points ?? []),
     labelPosition
   ];
-  const bounds = boundsFor(points, label);
+  const bounds = boundsFor(points, label, labelFontSize);
   return {
     bounds,
     arcPath,
@@ -55,7 +64,8 @@ export function inductorCouplingGeometry(
     arrowPath,
     hitPath,
     label,
-    labelPosition
+    labelPosition,
+    labelFontSize
   };
 }
 
@@ -245,13 +255,13 @@ function quadraticPoint(start: Point, control: Point, end: Point, t: number) {
   };
 }
 
-function boundsFor(points: Point[], label: string): Rect {
+function boundsFor(points: Point[], label: string, labelFontSize: number): Rect {
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
-  const labelWidth = label.length * LABEL_FONT_SIZE * 0.62;
+  const labelWidth = label.length * labelFontSize * 0.62;
   const labelPoint = points[points.length - 1] ?? { x: 0, y: 0 };
   xs.push(labelPoint.x - labelWidth / 2, labelPoint.x + labelWidth / 2);
-  ys.push(labelPoint.y - LABEL_FONT_SIZE / 2, labelPoint.y + LABEL_FONT_SIZE / 2);
+  ys.push(labelPoint.y - labelFontSize / 2, labelPoint.y + labelFontSize / 2);
   const left = Math.min(...xs) - GEOMETRY_PADDING;
   const top = Math.min(...ys) - GEOMETRY_PADDING;
   const right = Math.max(...xs) + GEOMETRY_PADDING;

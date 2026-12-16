@@ -7,8 +7,6 @@ export {
   SCHEMATIC_FILE_FORMAT
 } from "./schematicDocumentCodec";
 export { deriveSchematicTopology } from "./topology";
-export { DEFAULT_SYMBOL_TEMPLATE, SYMBOL_TEMPLATES } from "./symbolTemplateModel";
-export type { SymbolTemplateId, SymbolTemplateContext, SymbolTemplateDefinition } from "./symbolTemplateModel";
 export { COMPONENT_SCALES, supportsComponentScale } from "./componentScaleModel";
 export type { ComponentScale } from "./componentScaleModel";
 export { renderSchematicDocumentSvg } from "./documentSvgRenderer";

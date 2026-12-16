@@ -99,6 +99,16 @@ function resolutionWith(options: {
 }
 
 describe("schematic property panel projection", () => {
+  it("shows the default reference size and includes it in mixed-selection comparisons", () => {
+    const mos = fixtureComponent("nmos", "M1", 40, 40);
+    const second = { ...mos, id: "M2", ref: "M2", values: { ...mos.values, refFontSize: "11" } };
+    expect(project(targets({ components: [mos] })).component?.refFontSize).toEqual(uniform("11"));
+    expect(project(targets({ components: [mos, second] })).component?.refFontSize).toEqual(uniform("11"));
+    second.values.refFontSize = "16";
+    expect(project(targets({ components: [second] })).component?.refFontSize).toEqual(uniform("16"));
+    expect(project(targets({ components: [mos, second] })).component?.refFontSize).toEqual(mixed);
+  });
+
   it("returns explicit empty inputs for empty and unsupported selections", () => {
     expect(project(targets(), { hasSelection: false })).toEqual({
       hasSelection: false
@@ -427,6 +437,47 @@ describe("schematic property panel projection", () => {
     expect(project(targets({ components: [fixtureComponent("npn", "Q1", 0, 0)] })).component?.mosThickGate).toBeUndefined();
   });
 
+  it("projects amplifier pole modes and only the active combination fields for all seven devices", () => {
+    const cases = [
+      ["opAmp", false, false, true],
+      ["diffAmp", true, false, true],
+      ["ota", false, false, true],
+      ["diffOta", true, true, true],
+      ["analogBuffer", false, false, false],
+      ["amp", false, false, false],
+      ["gm", false, false, false]
+    ] as const;
+    for (const [type, differential, rcm, transient] of cases) {
+      const amplifier = fixtureComponent(type, "U1", 40, 40);
+      amplifier.values = {
+        "amp:primaryPole": "gbw", "amp:gbw": "1M", "amp:fp1": "10",
+        "amp:secondaryPole": "fp2", "amp:fp2": "10M", "amp:r2": "1k", "amp:c2": "1p"
+      };
+      const projected = project(targets({ components: [amplifier] })).component;
+      const keys = projected?.sourceFields?.map(field => field.key) ?? [];
+      expect(keys).toEqual(expect.arrayContaining([
+        "amp:primaryPole", "amp:gbw", "amp:secondaryPole", "amp:fp2", "amp:rin", "amp:ro", "amp:cout"
+      ]));
+      expect(keys).not.toContain("amp:fp1");
+      expect(keys).not.toContain("amp:r2");
+      expect(keys).not.toContain("amp:c2");
+      expect(keys.includes("amp:vcm")).toBe(differential);
+      expect(keys.includes("amp:rcm")).toBe(rcm);
+      expect(keys.includes("amp:slew")).toBe(transient);
+      expect(keys.includes("amp:headroom")).toBe(transient);
+    }
+  });
+
+  it("does not share the gain input between dB voltage-gain and linear-gain components", () => {
+    const opamp = fixtureComponent("opAmp", "U1", 40, 40);
+    opamp.values.main = "10";
+    const amp = fixtureComponent("amp", "U2", 160, 40);
+    amp.values.main = "10";
+    expect(project(targets({ components: [opamp] })).component?.value).toMatchObject({ unit: "dB" });
+    expect(project(targets({ components: [amp] })).component?.value).not.toHaveProperty("unit");
+    expect(project(targets({ components: [opamp, amp] })).component?.value).toBeUndefined();
+  });
+
   it("projects ADC and DAC Bits with Show value support", () => {
     for (const type of ["adc", "dac"] as const) {
       const converter = fixtureComponent(type, `${type.toUpperCase()}1`, 40, 40);
@@ -435,14 +486,14 @@ describe("schematic property panel projection", () => {
         valueVisible: uniform(false),
         value: {
           label: "Bits",
-          value: uniform("k1"),
-          placeholder: "k1",
+          value: uniform("8"),
+          placeholder: "8",
           unit: "b"
         }
       });
       expect(projected?.variants).toEqual(type === "adc"
         ? {
-            label: "View",
+            label: "Mode",
             options: [
               { id: "plain", label: "Plain" },
               { id: "quantizer", label: "Quantizer" }
@@ -508,7 +559,9 @@ describe("schematic property panel projection", () => {
       modeEditable: pin.modeEditable
     }))).toEqual([
       { id: "q", visible: uniform(true), modeEditable: false },
-      { id: "qbar", visible: uniform(true), modeEditable: false }
+      { id: "qbar", visible: uniform(true), modeEditable: false },
+      { id: "vdd", visible: uniform(false), modeEditable: false },
+      { id: "gnd", visible: uniform(false), modeEditable: false }
     ]);
 
     const second = fixtureComponent("dff", "X3", 320, 80);
@@ -533,9 +586,7 @@ describe("schematic property panel projection", () => {
     expect(projected?.variants).toBeUndefined();
     expect(projected?.mosView).toEqual({
       pins: mixed,
-      gateStyle: mixed,
-      arrow: mixed,
-      noneAllowed: false
+      arrow: mixed
     });
     expect(projected?.transistorCircle).toEqual(uniform(false));
   });
@@ -645,7 +696,7 @@ describe("schematic property panel projection", () => {
       netName: uniform("BUS"),
       color: uniform("#d55e00"),
       wire: {
-        lineWidth: uniform("2a"),
+        strokeWidth: mixed,
         startMarker: mixed,
         endMarker: uniform("default"),
         digitalSlash: uniform(true),

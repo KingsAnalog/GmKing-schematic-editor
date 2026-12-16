@@ -1,22 +1,30 @@
+import { amplifierReferenceBox } from "./symbols/amplifierSymbols";
 import type { ComponentDef, ComponentInstance } from "./types";
-import type { resolveRazaviComponentVisualModel } from "./razaviComponentVisualModel";
-import { componentNameLabelAttrs } from "./razaviComponentVisualModel";
+import type { resolveComponentArtwork } from "./componentArtworkModel";
+import { componentNameLabelAttrs } from "./componentArtworkModel";
 import { componentLabelVisible } from "./componentPropertyModel";
 import { componentSymbolBounds, svgPathBounds, type Rect } from "./view-geometry";
 import { measureSymbolText, type SymbolContentLayout } from "./symbolContentModel";
 import { isFunctionBlockType } from "./functionBlockModel";
 
-type Appearance = ReturnType<typeof resolveRazaviComponentVisualModel>;
+type Appearance = ReturnType<typeof resolveComponentArtwork>;
 
 /** Scale artwork separately from readable text and the fixed-width terminal leads. */
 export function scaleComponentAppearance(base: Appearance, instance: ComponentInstance, def: ComponentDef, frame: Rect, scale: number, flipReferenceLabelSide = false): Appearance {
-  if (scale === 1) return base;
+  const referenceBox = amplifierReferenceBox(def.symbol, def.size.width, def.size.height, scale);
+  if (scale === 1) {
+    if (referenceBox) fitCenteredReference(base, referenceBox.width, referenceBox.height);
+    return base;
+  }
   const result = { ...base, def, frameBox: frame };
   const valueText = [base.refLabelAttrs.refLabelValue, base.refLabelAttrs.refLabelValueHead, base.refLabelAttrs.refLabelValueTail].map(span => span.text).join("");
   result.refLabelAttrs = componentNameLabelAttrs(instance, def, frame, componentSymbolBounds(def), componentLabelVisible(instance), valueText, flipReferenceLabelSide);
 
   // Centered names are internal text too (amp, impedance, rectangle, etc.).
-  if (def.centeredRefLabel) fitCenteredReference(result, scale);
+  if (def.centeredRefLabel) fitCenteredReference(result,
+    referenceBox?.width ?? def.size.width - 48 * scale,
+    referenceBox?.height ?? def.size.height - 44 * scale
+  );
 
   const layout = base.labelLayout;
   const internal = instance.type !== "vdd" && instance.type !== "annotation";
@@ -40,7 +48,7 @@ export function scaleComponentAppearance(base: Appearance, instance: ComponentIn
   return result;
 }
 
-function fitCenteredReference(model: Appearance, scale: number) {
+function fitCenteredReference(model: Appearance, availableWidth: number, availableHeight: number) {
   const attrs = model.refLabelAttrs;
   const pairs = [
     ["refLabelSign", "refLabelSignFontSize"], ["refLabelPrefix", "refLabelPrefixFontSize"],
@@ -49,8 +57,8 @@ function fitCenteredReference(model: Appearance, scale: number) {
     ["refLabelValueTail", "refLabelTailFontSize"]
   ] as const;
   const width = pairs.reduce((sum, [key, font]) => sum + measureSymbolText(attrs[key].text, model[font]), 0);
-  const fit = Math.min(1, Math.max(1, model.def.size.width - 48 * scale) / Math.max(1, width),
-    Math.max(1, model.def.size.height - 44 * scale) / model.refLabelHeadFontSize);
+  const fit = Math.min(1, Math.max(1, availableWidth) / Math.max(1, width),
+    Math.max(1, availableHeight) / model.refLabelHeadFontSize);
   if (fit === 1) return;
   const center = attrs.refLabel;
   pairs.forEach(([key]) => {

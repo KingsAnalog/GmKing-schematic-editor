@@ -15,6 +15,7 @@ type SchematicSurfaceGraph = SchematicGraphLike<any> & {
 type SchematicSurfacePaper = SchematicViewPaper & {
   freeze?: () => void;
   unfreeze?: () => void;
+  isFrozen?: () => boolean;
   remove?: () => void;
   getLayerView?: (name: string) => { updateGrid?: () => void };
 };

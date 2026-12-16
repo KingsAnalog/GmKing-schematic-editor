@@ -1,43 +1,758 @@
 :root {
-  color-scheme: light;
-  --page-background: #f5f5f2;
-  --page-text: #111111;
-  --page-link: #005f9e;
+  color-scheme: light dark;
+  --surface-app: light-dark(#f4f7fb, #141a21);
+  --surface-panel: light-dark(#fff, #191f28);
+  --surface-control: light-dark(#f2f5f9, #222c38);
+  --surface-tabs: light-dark(#eaf0f7, #141a21);
+  --canvas: light-dark(#fdfefe, #10151c);
+  --grid: light-dark(#e7ecf3, #24303d);
+  --text: light-dark(#1b283c, #e3eaf0);
+  --text-muted: light-dark(#566981, #a2b1c4);
+  --border: light-dark(#e0e6ef, #2c3845);
+  --accent: light-dark(#205fea, #55dfbd);
+  --accent-ink: light-dark(white, #10151c);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-panel));
+  --accent-line: color-mix(in srgb, var(--accent) 34%, var(--border));
+  --tab-shadow: 0 2px 6px light-dark(#19355518, transparent);
+  --dialog-shadow: 0 12px 32px light-dark(#18263b24, #0006);
 }
-
-:root[data-effective-theme="dark"] {
-  color-scheme: dark;
-  --page-background: #181713;
-  --page-text: #e8e4dc;
-  --page-link: #a8d7ff;
-}
+:root[data-effective-theme="light"] { color-scheme: light; }
+:root[data-effective-theme="dark"] { color-scheme: dark; }
 
 html, body {
   margin: 0;
   min-width: 320px;
   height: 100%;
-  font-family: Arial, "Microsoft YaHei", sans-serif;
-  background: var(--page-background);
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--surface-app);
 }
-body { --ink: #111111; --muted: #565656; --soft-rule: #d5d5d0; --viva-blue: #005f9e; }
 #app { height: 100dvh; box-sizing: border-box; }
-.schematic-shell { height: 100%; }
 button, input, select, textarea { font: inherit; }
+
+/* Apply the standalone Web palette through the editor's existing tokens. */
+#app .schematic-shell {
+  --schematic-paper: var(--canvas);
+  --schematic-ink: var(--text);
+  --schematic-muted: var(--text-muted);
+  --schematic-border: var(--border);
+  --schematic-soft-rule: var(--border);
+  --schematic-focus: var(--accent);
+  --schematic-ui-panel: var(--surface-panel);
+  --schematic-ui-hover: var(--surface-control);
+  --schematic-ui-active: var(--accent-soft);
+  --schematic-ui-line: var(--border);
+  --schematic-ui-ink: var(--text);
+  --schematic-ui-muted: var(--text-muted);
+  --schematic-ui-input: var(--surface-control);
+  --schematic-ui-selected: var(--accent-soft);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --soft-rule: var(--border);
+  --viva-blue: var(--accent);
+  background: var(--surface-panel);
+  color: var(--text);
+  accent-color: var(--accent);
+  padding: 0;
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+#app .schematic-shell :is(.schematic-workspace, .schematic-palette, .right-dock, .property-editor, .schematic-toolbar, .schematic-statusbar) {
+  background: var(--surface-panel);
+  border-color: var(--border);
+}
+#app .schematic-shell:not(.is-layout-narrow) > :is(.schematic-workspace, .schematic-palette, .right-dock) {
+  border: 0;
+}
+#app .schematic-shell:not(.is-layout-narrow) > .schematic-workspace {
+  margin-inline: -6px;
+}
+#app .schematic-shell:not(.is-layout-narrow) > .schematic-panel-resizer { z-index: 1; }
+#app .schematic-panel-resizer:not(:hover, :focus-visible)::after {
+  background: var(--border);
+}
+#app .is-panel-resizing .schematic-panel-resizer::after {
+  background: var(--accent);
+}
+
+/* Align document and inspector tabs, keeping the existing panel resize areas. */
+#app :is(.schematic-document-tabs, .schematic-sidebar-heading, .schematic-sidebar-tabs) {
+  min-height: 46px;
+}
+#app .schematic-document-tabs {
+  align-items: center;
+  padding: 0 10px;
+  background: var(--surface-tabs);
+  border-color: var(--border);
+}
+#app .schematic-document-tab {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+}
+#app .schematic-document-tab.is-active {
+  background: var(--surface-panel);
+  box-shadow: var(--tab-shadow);
+}
+#app :is(.schematic-document-tab-label, .schematic-document-tab-rename, .schematic-document-tab-action, .schematic-document-tab-close, .schematic-document-tab-new) {
+  color: var(--text-muted);
+}
+#app :is(.schematic-document-tab-label, .schematic-document-tab-rename) {
+  padding-inline-start: 12px;
+  font-size: 13px;
+}
+#app .schematic-document-tab-label::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .55;
+  vertical-align: 1px;
+}
+#app .is-active > .schematic-document-tab-label {
+  color: light-dark(var(--text), var(--accent));
+}
+#app .is-active > .schematic-document-tab-label::before {
+  background: var(--accent);
+  opacity: 1;
+}
+#app .schematic-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+#app .schematic-sidebar-heading::before {
+  content: "";
+  flex: 0 0 22px;
+  height: 22px;
+  background: var(--accent);
+  mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h5m0-6v12m4-15v18m0-14h8V2m-8 15h8v5'/%3E%3C/svg%3E");
+}
+#app .schematic-sidebar-tabs { padding: 0 12px; gap: 6px; }
+#app .schematic-sidebar-tab {
+  height: auto;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 14px;
+}
+#app .schematic-sidebar-tab:hover { color: var(--text); }
+#app .schematic-sidebar-tab.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* The toolbar keeps its native wrapping when the workspace gets narrow. */
+#app .schematic-toolbar { gap: 2px; padding: 8px 10px; }
+#app .schematic-toolbar :is(button, .schematic-toolbar-help) {
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
+}
+#app .schematic-toolbar :is(button, .schematic-toolbar-help) svg { width: 22px; height: 22px; }
+#app .schematic-toolbar :is([data-command="instance"], [data-command="rotate"], [data-command="presentation"], [data-command="reset"], [data-command="analysis"], .schematic-toolbar-help) {
+  position: relative;
+  margin-inline-start: 8px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 9px auto 9px -5px;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+#app .schematic-toolbar button[data-command] svg {
+  filter: grayscale(1);
+}
+:root[data-effective-theme="dark"] #app .schematic-toolbar button[data-command] svg {
+  filter: grayscale(1) invert(1);
+}
+#app .schematic-toolbar :is(button, .schematic-toolbar-help):is(:hover, :active, .is-active),
+#app .schematic-shell:has([data-schematic-agent-dialog][open]) .schematic-toolbar [data-schematic-open-agent],
+#app .schematic-shell.is-right-panel-visible:has([data-right-panel="analysis"]:not([hidden])) .schematic-toolbar [data-command="analysis"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+:root[data-effective-theme="light"] #app .schematic-shell:not(.is-layout-narrow) .schematic-toolbar {
+  justify-content: center;
+}
+
+/* Device library */
+#app .schematic-sidebar-panel .palette-title { padding: 16px 18px 7px; }
+#app .palette-title-copy > strong { font-size: 16px; }
+#app .palette-title-copy > span { margin-block-start: 4px; }
+#app .library-picker {
+  padding: 8px 18px 14px;
+  border: 0;
+  font-size: 13px;
+}
+#app .library-cell-list { padding-inline: 18px; }
+#app .library-group-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 5px;
+  color: light-dark(var(--text-muted), var(--accent));
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: normal;
+}
+#app .library-group-label::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--border);
+}
+#app .library-cell {
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  gap: 14px;
+  min-height: 44px;
+  padding: 2px 8px 2px 0;
+  border-radius: 8px;
+}
+#app .library-cell-preview { width: 62px; height: 38px; }
+#app .library-cell-name { font-size: 14px; }
+#app .library-cell-badge {
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-control);
+  font: 600 10px/1.1 ui-monospace, Consolas, monospace;
+}
+
+/* Inputs and analysis. Use the same surface and border tokens across editors. */
+#app .schematic-shell :is(select, textarea, input:not([type="color"], [type="checkbox"]), .analysis-note, .analysis-diagnostics) {
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-control);
+}
+#app .schematic-shell :is(
+  select, textarea, input, .property-editor button, .layer-toolbar button,
+  .layer-stack button, .hierarchy-body :is(button, summary), .netlist-panel button
+):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#app :is(.library-select, .net-pick-row select, .net-pick-row button) { min-height: 34px; }
+#app :is(.library-select, .net-pick-row select) { padding-inline: 10px; }
+#app .right-dock-panel { padding: 18px; }
+#app .right-dock-panel[data-right-panel="analysis"] { gap: 11px; }
+#app :is(.property-segmented, .netlist-format) {
+  padding: 3px;
+  gap: 3px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-control);
+}
+#app :is(.property-segmented, .netlist-format) button {
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+}
+#app :is(.property-segmented, .netlist-format) button:not(:disabled):hover { color: var(--text); }
+#app :is(.property-segmented, .netlist-format) button:is([aria-pressed="true"], .is-selected) {
+  background: light-dark(var(--surface-panel), var(--accent-soft));
+  border-color: light-dark(transparent, var(--accent-line));
+  color: var(--accent);
+  box-shadow: var(--tab-shadow);
+  font-weight: 650;
+}
+#app .right-dock-panel > .net-pick-row {
+  grid-template-columns: 55px minmax(0, 1fr) max-content;
+  gap: 10px;
+}
+#app .right-dock-panel > .net-pick-row > select:last-child { grid-column: 2 / -1; }
+#app .net-pick-row label { color: var(--text-muted); }
+#app :is(.analysis-actions, .net-pick-row, .schematic-dialog) button {
+  border-radius: 8px;
+  border-color: var(--border);
+}
+#app .net-pick-row button {
+  padding-inline: 12px;
+  background: light-dark(var(--accent-soft), transparent);
+  border-color: light-dark(transparent, var(--accent-line));
+  color: var(--accent);
+}
+#app .net-pick-row button:hover { background: var(--accent-soft); }
+#app .schematic-shell button[data-analysis="compute"] {
+  min-height: 40px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 650;
+}
+#app .schematic-shell button[data-analysis="compute"]:hover { filter: brightness(.94); }
+#app [data-analysis-model] summary { margin-block: 4px; font-weight: 650; }
+#app .schematic-shell :is(.analysis-note, .analysis-diagnostics) {
+  min-height: 0;
+  padding: 10px;
+  border: 0;
+  color: var(--text-muted);
+}
+#app .right-dock-panel .selection-summary {
+  padding: 2px 0 10px;
+  border: 0;
+  border-block-end: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+}
+#app .analysis-results :is([data-analysis-transfer-label], [data-analysis-summary]):empty,
+#app [data-analysis-mode="differential"] .analysis-results:has(> [data-analysis-summary] > section) > [data-analysis-transfer]:empty {
+  display: none;
+}
+#app [data-analysis-title] {
+  margin: 4px 0 2px;
+  padding-block-start: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+}
+#app [data-analysis-summary] :is(h3, h4) {
+  margin-block: 12px 5px;
+  color: var(--accent);
+  font-size: 14px;
+}
+#app [data-analysis-summary] p {
+  margin-block: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+#app .analysis-results output {
+  min-height: 80px;
+  padding: 8px 12px;
+  background: light-dark(var(--surface-control), var(--canvas));
+  border: 0;
+  border-inline-start: 2px solid light-dark(transparent, var(--accent-line));
+  border-radius: 8px;
+  color: var(--text);
+}
+#app .analysis-results output mjx-container[display="true"] {
+  width: max-content;
+  min-width: 100%;
+  margin-block: .45em;
+  text-align: center;
+}
+
+/* Inspector panels share the workspace controls and keep their own scroll areas. */
+#app .schematic-sidebar-panel .property-editor {
+  padding: 16px 18px;
+  border: 0;
+  overflow: auto;
+}
+#app .schematic-shell .property-empty {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-control);
+  color: var(--text-muted);
+}
+#app :is(.property-inline-action, .property-inline-toggle-action, .property-command-row, .property-coupling-list) button,
+#app .layer-toolbar button,
+#app .hierarchy-actions button,
+#app .netlist-toolbar > button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-control);
+  color: var(--text);
+}
+#app :is(.property-inline-action, .property-inline-toggle-action, .property-command-row, .property-coupling-list, .layer-toolbar, .hierarchy-actions) button:enabled:hover,
+#app .netlist-toolbar > button:enabled:hover,
+#app .layer-stack button:enabled:hover,
+#app .hierarchy-breadcrumb button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#app .property-inline-action button:is(.is-active, [aria-pressed="true"]),
+#app .property-primary-command,
+#app :is([data-layer-add], .hierarchy-toolbar > button:first-child, [data-netlist-copy]):enabled {
+  border-color: var(--accent-line);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+  transform: none;
+}
+#app .property-color-control :is(button, input[type="color"]) { border-radius: 4px; }
+#app .property-color-swatches button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+#app :is(.property-segmented, .property-color-control).is-mixed::after {
+  border-color: var(--border);
+  background: var(--surface-panel);
+  color: var(--text-muted);
+}
+#app .layer-toolbar { padding: 4px 18px 10px; }
+#app .layer-stack { padding-inline: 18px; overflow: auto; }
+#app :is(.layer-stack-row, .layer-object-row, .layer-stack button, .hierarchy-breadcrumb button) {
+  border-radius: 6px;
+}
+#app :is(.layer-stack-row.is-active, .layer-object-row.is-selected) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+#app :is(.layer-stack-row.is-active .layer-select, .hierarchy-breadcrumb button[aria-current="page"]) {
+  color: var(--accent);
+  font-weight: 650;
+}
+#app .layer-object-tree { margin-block-start: 4px; }
+#app .hierarchy-body { gap: 12px; }
+#app .hierarchy-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#app :is(.hierarchy-actions, .layer-toolbar) button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+#app .hierarchy-search { height: 34px; }
+#app .hierarchy-sheet {
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--surface-control);
+}
+#app .hierarchy-sheet > summary { font-weight: 650; }
+#app .hierarchy-sheet summary::marker { color: var(--accent); }
+#app .hierarchy-fold { padding-block-start: 8px; }
+#app .netlist-toolbar { gap: 8px; }
+#app .netlist-toolbar > button { height: auto; }
+#app .netlist-pane { gap: 6px; }
+#app :is(.netlist-status, .netlist-diagnostics-head, .netlist-diagnostic) {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--surface-control);
+}
+#app .netlist-code {
+  padding: 10px;
+  border-radius: 8px;
+  background: light-dark(var(--surface-control), var(--canvas));
+  line-height: 1.55;
+}
+#app :is(.netlist-line-number, .netlist-token-comment, .netlist-token-punct) { color: var(--text-muted); }
+#app .netlist-token-directive { color: var(--accent); }
+
+/* Keep the editor's mesh in sync with zoom and pan, including presentation mode. */
+#app .schematic-shell .joint-paper-background { background: var(--canvas) !important; }
+#app .schematic-shell .joint-grid-layer { filter: none; color-scheme: inherit; }
+#app .schematic-shell .joint-grid-layer pattern path { stroke: var(--grid); }
+
+#app .schematic-statusbar { padding-inline: 12px; min-height: 33px; }
+#app .schematic-statusbar .schematic-status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 2px;
+}
+#app .schematic-status-log {
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: var(--surface-control);
+}
+#app .schematic-shell dialog { border-radius: 14px; box-shadow: var(--dialog-shadow); }
+:root[data-effective-theme="dark"] .schematic-context-menu {
+  color: var(--text);
+  background: var(--surface-panel);
+  border-color: var(--border);
+  box-shadow: var(--dialog-shadow);
+}
+:root[data-effective-theme="dark"] .schematic-context-menu button:is(:hover, :focus-visible) {
+  background: var(--surface-control);
+}
+
+@media (max-width: 600px) {
+  #app .schematic-toolbar { padding: 5px 8px; }
+  #app .schematic-toolbar :is(button, .schematic-toolbar-help) { width: 32px; height: 32px; }
+  #app .right-dock-panel { padding: 12px; }
+  #app .schematic-sidebar-panel .property-editor { padding: 12px; }
+  #app :is(.layer-toolbar, .layer-stack) { padding-inline: 12px; }
+  #app .net-pick-row button { padding-inline: 8px; }
+}
+
+.manual-page {
+  overflow-wrap: anywhere;
+}
+
+.manual-topbar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.manual-topbar-inner {
+  display: flex;
+  max-width: 1040px;
+  min-height: 52px;
+  margin: auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manual-back {
+  color: var(--accent);
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+
+.manual-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.manual-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-control {
+  display: inline-flex;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-panel);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.manual-control:hover,
+.manual-control:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.manual-theme {
+  width: 34px;
+  padding: 0;
+}
+
+.manual-theme svg {
+  width: 18px;
+  height: 18px;
+}
+
+.manual-theme-moon,
+.manual-theme.is-dark .manual-theme-sun {
+  display: none;
+}
+
+.manual-theme.is-dark .manual-theme-moon {
+  display: block;
+}
 
 .schematic-manual {
   box-sizing: border-box;
-  max-width: 760px;
+  max-width: 1040px;
   margin: auto;
-  padding: clamp(20px, 5vw, 42px);
-  color: var(--page-text);
+  padding: clamp(22px, 4vw, 44px) clamp(16px, 4vw, 32px) 40px;
+  color: var(--text);
   line-height: 1.6;
 }
 
-.schematic-manual a { color: var(--page-link); }
-.schematic-manual section { margin-block: 1.75rem; }
-.schematic-manual h2 { margin-block-end: 0.25rem; font-size: 1.25rem; }
-.schematic-manual p { margin-block: 0.5rem; }
-.schematic-manual footer { margin-top: 2rem; font-size: 0.9rem; }
+.schematic-manual a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.manual-hero h1 {
+  margin-block: 0 8px;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  line-height: 1.15;
+}
+
+.manual-hero p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 1.02rem;
+}
+
+.manual-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 20px 28px;
+}
+
+.manual-toc a {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.manual-toc a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.manual-note {
+  margin-block: 16px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.94rem;
+}
+
+.manual-note strong {
+  color: var(--accent);
+}
+
+.schematic-manual section {
+  margin-block: 30px;
+}
+
+.schematic-manual h2 {
+  margin-block: 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.3rem;
+}
+
+.schematic-manual h3 {
+  margin-block: 18px 4px;
+  font-size: 1.08rem;
+}
+
+.schematic-manual p,
+.schematic-manual ul,
+.schematic-manual ol {
+  margin-block: 9px;
+}
+
+.schematic-manual ul,
+.schematic-manual ol {
+  padding-inline-start: 1.45em;
+}
+
+.schematic-manual li + li {
+  margin-top: 4px;
+}
+
+.schematic-manual code,
+.schematic-manual kbd {
+  padding: 0.05em 0.28em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-control);
+  font-size: 0.9em;
+}
+
+.schematic-manual kbd {
+  white-space: nowrap;
+}
+
+.schematic-manual pre {
+  max-width: 100%;
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-control);
+  overflow-x: auto;
+  font: 0.88em/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.schematic-manual pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+.manual-table-wrap {
+  max-width: 100%;
+  margin-block: 12px;
+  overflow-x: auto;
+}
+
+.schematic-manual table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+
+.schematic-manual :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.schematic-manual th {
+  background: var(--surface-control);
+  font-weight: 600;
+}
+
+.schematic-manual table tr:last-child td {
+  border-bottom: 0;
+}
+
+.schematic-manual-footer {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 32px) 32px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.schematic-manual-footer a {
+  color: var(--accent);
+}
+
 .schematic-manual [lang="zh-CN"] { display: none; }
 :root[lang="zh-CN"] .schematic-manual [lang="zh-CN"] { display: block; }
 :root[lang="zh-CN"] .schematic-manual [lang="en"] { display: none; }
+:root[lang="en"] [data-manual-language="zh"],
+:root[lang="zh-CN"] [data-manual-language="en"] { display: none; }
+
+@media (max-width: 560px) {
+  .manual-topbar-inner {
+    min-height: 48px;
+  }
+
+  .manual-control {
+    min-height: 30px;
+    padding-inline: 8px;
+  }
+
+  .manual-toc {
+    gap: 6px;
+  }
+
+  .manual-toc a {
+    padding: 3px 8px;
+    font-size: 0.85rem;
+  }
+
+  .schematic-manual :is(th, td) {
+    padding: 6px 8px;
+  }
+}

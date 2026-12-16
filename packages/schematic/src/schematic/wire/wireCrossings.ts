@@ -1,10 +1,11 @@
-import type { Point, Wire } from "../types";
+import type { Point, SchematicDisplaySettings, Wire } from "../types";
 import { wireStrokeWidth } from "./wireDecoration";
 
 interface Segment {
   wire: Wire;
   index: number;
   order: number;
+  width: number;
   start: Point;
   dx: number;
   dy: number;
@@ -32,18 +33,22 @@ const EPSILON = 1e-7;
 const CIRCLE_CONTROL = 0.55228475;
 
 /** Finds visual bridges between visible wires in bottom-to-top paint order. */
-export function wireHopPaths(wires: readonly Wire[], junctions: readonly Point[]) {
+export function wireCrossingPaths(
+  wires: readonly Wire[], junctions: readonly Point[],
+  mode: SchematicDisplaySettings["wireCrossings"] = "hop", busIds?: ReadonlySet<string>
+) {
   const segments = wires.flatMap((wire, order) => wire.temporarilyDeleted ? [] : wire.points.slice(1).map((end, index): Segment => {
     const start = wire.points[index];
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     return {
-      wire, index, order, start, dx, dy, length: Math.hypot(dx, dy),
+      wire, index, order, start, dx, dy, length: Math.hypot(dx, dy), width: wireStrokeWidth(wire, busIds?.has(wire.id)),
       minX: Math.min(start.x, end.x), maxX: Math.max(start.x, end.x),
       minY: Math.min(start.y, end.y), maxY: Math.max(start.y, end.y)
     };
   })).sort((a, b) => a.minX - b.minX);
   const crossings = new Map<Segment, Hop[]>();
+  const spans = new Map<Segment, Span[]>();
   const junctionKeys = new Set(junctions.map(({ x, y }) => pointKey(x, y)));
 
   for (const [index, first] of segments.entries()) {
@@ -53,14 +58,26 @@ export function wireHopPaths(wires: readonly Wire[], junctions: readonly Point[]
       const [lower, upper] = first.order < second.order ? [first, second] : [second, first];
       const hit = crossingDistance(upper, lower, junctionKeys);
       if (!hit) continue;
-      const radius = Math.max(5, (wireStrokeWidth(upper.wire) + wireStrokeWidth(lower.wire)) / 2 + 2);
+      if (mode === "plain") {
+        // Keep the steeper wire continuous, using paint order for equal slopes.
+        const cutLower = Math.abs(lower.dx) / lower.length >= Math.abs(upper.dx) / upper.length;
+        const cut = cutLower ? lower : upper;
+        const distance = cutLower ? hit.lowerDistance : hit.distance;
+        const sine = Math.abs(upper.dx * lower.dy - upper.dy * lower.dx) / (upper.length * lower.length);
+        const halfGap = Math.min(jumpClearance(upper, lower) / sine + 1, distance - 0.5, cut.length - distance - 0.5);
+        if (halfGap <= cut.width / 2 + 0.5) continue;
+        const parts = spans.get(cut) ?? [];
+        parts.push({ start: distance - halfGap, end: distance + halfGap });
+        spans.set(cut, parts);
+        continue;
+      }
+      const radius = Math.max(5, (upper.width + lower.width) / 2 + 2);
       const hops = crossings.get(upper) ?? [];
       hops.push({ ...hit, lower, radius });
       crossings.set(upper, hops);
     }
   }
 
-  const spans = new Map<Segment, Span[]>();
   const byWire = new Map<string, Map<number, string[]>>();
   for (const segment of segments.sort((a, b) => b.order - a.order)) {
     const hops = crossings.get(segment) ?? [];
@@ -75,7 +92,7 @@ export function wireHopPaths(wires: readonly Wire[], junctions: readonly Point[]
         const clearance = jumpClearance(segment, hop.lower);
         return Math.min(hop.radius, hop.lowerDistance - clearance, hop.lower.length - hop.lowerDistance - clearance);
       }));
-      if (radius < Math.max(2, wireStrokeWidth(segment.wire) / 2 + 0.5)) continue;
+      if (radius < Math.max(2, segment.width / 2 + 0.5)) continue;
       if (parts.some(part => distance - radius < part.end && distance + radius > part.start)) continue;
       parts.push({ start: distance - radius, end: distance + radius, bridge: true });
       for (const hop of bridges) {
@@ -99,8 +116,10 @@ export function wireHopPaths(wires: readonly Wire[], junctions: readonly Point[]
   }));
 }
 
+export const wireHopPaths = wireCrossingPaths;
+
 function jumpClearance(upper: Segment, lower: Segment) {
-  return (wireStrokeWidth(upper.wire) + wireStrokeWidth(lower.wire)) / 2 + 1;
+  return (upper.width + lower.width) / 2 + 1;
 }
 
 function pointKey(x: number, y: number) {

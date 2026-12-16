@@ -1,0 +1,46 @@
+{
+  "format": "adc-helper/schematic",
+  "schematic": {
+    "components": [
+      {
+        "type": "pmos", "ref": "M1", "x": 420, "y": 340, "rotation": 0, "mirrored": false, "variantId": "3pin-current", "id": "M1",
+        "values": {}
+      },
+      {"type": "gnd", "ref": "GND2", "x": 290, "y": 410, "rotation": 0, "mirrored": false, "id": "GND2",
+        "values": {}},
+      {
+        "type": "voltageSource", "ref": "V1", "x": 170, "y": 340, "rotation": 90, "mirrored": false, "variantId": "dc", "id": "V1",
+        "values": {"main": "1"}
+      },
+      {"type": "gnd", "ref": "GND1", "x": 170, "y": 450, "rotation": 0, "mirrored": false, "id": "GND1",
+        "values": {}},
+      {
+        "type": "resistor", "ref": "R1", "x": 540, "y": 530, "rotation": 90, "mirrored": false, "variantId": "fixed", "id": "R1",
+        "values": {"main": "R1"}
+      },
+      {
+        "type": "capacitor", "ref": "C1", "x": 650, "y": 530, "rotation": 90, "mirrored": false, "variantId": "fixed", "id": "C1",
+        "values": {"main": "C1"}
+      },
+      {"type": "gnd", "ref": "GND3", "x": 540, "y": 620, "rotation": 0, "mirrored": false, "id": "GND3",
+        "values": {}},
+      {"type": "gnd", "ref": "GND4", "x": 650, "y": 620, "rotation": 0, "mirrored": false, "id": "GND4",
+        "values": {}}
+    ],
+    "wires": [
+      {"points": [{"x": 380, "y": 340}, {"x": 290, "y": 340}, {"x": 290, "y": 390}], "routeMode": "orthogonal", "id": "w1"},
+      {"points": [{"x": 170, "y": 300}, {"x": 170, "y": 240}, {"x": 420, "y": 240}, {"x": 420, "y": 300}], "routeMode": "orthogonal", "id": "w2"},
+      {"points": [{"x": 170, "y": 380}, {"x": 170, "y": 430}], "routeMode": "orthogonal", "id": "w3"},
+      {"points": [{"x": 420, "y": 380}, {"x": 420, "y": 440}, {"x": 540, "y": 440}, {"x": 650, "y": 440}, {"x": 720, "y": 440}], "routeMode": "orthogonal", "id": "w4"},
+      {"points": [{"x": 540, "y": 440}, {"x": 540, "y": 490}], "routeMode": "orthogonal", "id": "w5"},
+      {"points": [{"x": 650, "y": 440}, {"x": 650, "y": 490}], "routeMode": "orthogonal", "id": "w6"},
+      {"points": [{"x": 540, "y": 570}, {"x": 540, "y": 600}], "routeMode": "orthogonal", "id": "w7"},
+      {"points": [{"x": 650, "y": 570}, {"x": 650, "y": 600}], "routeMode": "orthogonal", "id": "w8"}
+    ],
+    "connections": {"wires": {"w1": ["node-23", "node-1", "node-25"], "w2": ["node-26", "node-4", "node-5", "node-22"], "w3": ["node-27", "node-28"], "w4": ["node-24", "node-10", "node-11", "node-12", "node-13"], "w5": ["node-11", "node-29"], "w6": ["node-12", "node-31"], "w7": ["node-30", "node-33"], "w8": ["node-32", "node-34"]}, "pins": {"M1": {"s": "node-22", "g": "node-23", "d": "node-24"}, "GND2": {"g": "node-25"}, "V1": {"p": "node-26", "n": "node-27"}, "GND1": {"g": "node-28"}, "R1": {"p": "node-29", "n": "node-30"}, "C1": {"p": "node-31", "n": "node-32"}, "GND3": {"g": "node-33"}, "GND4": {"g": "node-34"}}},
+    "junctionAppearances": [],
+    "netLabels": [{"id": "label-IN", "name": "IN", "attachment": {"wireId": "w2", "point": {"x": 220, "y": 240}}}, {"id": "label-OUT", "name": "OUT", "attachment": {"wireId": "w4", "point": {"x": 720, "y": 440}}}],
+    "layers": [{"id": "layer-1", "name": "Layer 1", "visible": true, "locked": false}],
+    "notes": []
+  }
+}

@@ -149,13 +149,19 @@ describe("single schematic document file codec", () => {
 
     restored.inductorCouplings![0].labelMode = "ratio";
     restored.inductorCouplings![0].showLabel = true;
+    restored.inductorCouplings![0].labelFontSize = 18;
+    restored.inductorCouplings![0].labelOffset = { x: 24, y: -12 };
     restored.inductorCouplings![0].appearance = { color: "#005f9e" };
     const serialized = serializeSchematicDocumentFile(restored);
     expect(JSON.parse(serialized).schematic.inductorCouplings[0]).toMatchObject({
       labelMode: "ratio",
       showLabel: true,
+      labelFontSize: 18,
+      labelOffset: { x: 24, y: -12 },
       appearance: { color: "#005f9e" }
     });
+    expect(parseSchematicDocumentFile(serialized).inductorCouplings?.[0])
+      .toMatchObject({ labelFontSize: 18, labelOffset: { x: 24, y: -12 } });
     expect(parseSchematicDocumentFile(serialized).inductorCouplings?.[0].appearance)
       .toEqual({ color: "#005f9e" });
   });
@@ -207,7 +213,6 @@ describe("single schematic document file codec", () => {
       format: SCHEMATIC_FILE_FORMAT
     });
     expect(Object.keys(schematic)).toEqual([
-      "symbolTemplate",
       "components",
       "wires",
       "connections",
@@ -265,6 +270,23 @@ describe("single schematic document file codec", () => {
     expect(restored.wires.some(wire => wire.id === "horizontal-segment-1")).toBe(true);
     const normalized = serializeSchematicDocumentFile(restored);
     expect(serializeSchematicDocumentFile(parseSchematicDocumentFile(normalized))).toBe(normalized);
+  });
+
+  it("round trips net label rotation and mirror in the current document format", () => {
+    const document = documentFixture();
+    document.netLabels[0].rotation = 270;
+    document.netLabels[0].mirrored = true;
+    const file = serializeSchematicDocumentFile(document);
+    expect(JSON.parse(file).schematic.netLabels[0]).toMatchObject({
+      id: "net-label-1",
+      rotation: 270,
+      mirrored: true
+    });
+    expect(parseSchematicDocumentFile(file).netLabels[0]).toMatchObject({
+      rotation: 270,
+      mirrored: true,
+      attachment: { wireId: "horizontal", point: { x: 20, y: 0 } }
+    });
   });
 
   it("rejects malformed per-object layer state", () => {
@@ -359,6 +381,166 @@ describe("single schematic document file codec", () => {
     const misplaced = emptyFile();
     misplaced.schematic.components.push(component("bad-resistor", "R1", {
       values: { [DFF_VALUE_KEYS.clockEdge]: "falling" }
+    }));
+    expectFileError(() => parseValue(misplaced), "invalid-schema");
+  });
+
+  it("round trips transmission gate delay and rejects invalid or misplaced td values", () => {
+    const document = documentFixture();
+    document.components.push(component("tg-1", "TG1", {
+      type: "transmissionGate",
+      x: 320,
+      values: { td: "2n" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "tg-1")?.values).toEqual({ td: "2n" });
+
+    for (const value of ["-1n", "bad value"]) {
+      const file = emptyFile();
+      file.schematic.components.push(component("bad-tg", "TG1", {
+        type: "transmissionGate",
+        values: { td: value }
+      }));
+      expectFileError(() => parseValue(file), "invalid-schema");
+    }
+
+    const misplaced = emptyFile();
+    misplaced.schematic.components.push(component("bad-resistor", "R1", {
+      values: { td: "2n" }
+    }));
+    expectFileError(() => parseValue(misplaced), "invalid-schema");
+  });
+
+  it("round trips comparator timing fields and supply visibility settings", () => {
+    const document = documentFixture();
+    document.components.push(component("cmp-1", "CMP1", {
+      type: "comparator",
+      x: 320,
+      values: {
+        td: "2n", trise: "1n", tfall: "3n",
+        "pinVisible:vdd": "true", "pinVisible:vss": "true"
+      }
+    }));
+    document.components.push(component("dcmp-1", "DCMP1", {
+      type: "diffComparator",
+      x: 420,
+      values: { clock: "falling", td: "5n", trise: "2n", tfall: "4n" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "cmp-1")?.values).toEqual({
+      td: "2n", trise: "1n", tfall: "3n",
+      "pinVisible:vdd": "true", "pinVisible:vss": "true"
+    });
+    expect(restored.components.find(candidate => candidate.id === "dcmp-1")?.values).toEqual({
+      clock: "falling", td: "5n", trise: "2n", tfall: "4n"
+    });
+
+    for (const type of ["comparator", "diffComparator"] as const) {
+      for (const key of ["td", "trise", "tfall"] as const) {
+        for (const value of ["-1n", "bad value"]) {
+          const file = emptyFile();
+          file.schematic.components.push(component(`bad-${type}-${key}`, "X1", {
+            type,
+            values: { [key]: value }
+          }));
+          expectFileError(() => parseValue(file), "invalid-schema");
+        }
+      }
+    }
+  });
+
+  it("round trips converter timing fields and supply visibility settings", () => {
+    const document = documentFixture();
+    document.components.push(component("adc-1", "ADC1", {
+      type: "adc",
+      x: 320,
+      values: {
+        td: "2n", trise: "1n", tfall: "3n",
+        "pinVisible:vdd": "true", "pinVisible:vss": "true"
+      }
+    }));
+    document.components.push(component("dac-1", "DAC1", {
+      type: "dac",
+      x: 420,
+      values: { clock: "falling", td: "5n", trise: "2n", tfall: "4n" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "adc-1")?.values).toEqual({
+      td: "2n", trise: "1n", tfall: "3n",
+      "pinVisible:vdd": "true", "pinVisible:vss": "true"
+    });
+    expect(restored.components.find(candidate => candidate.id === "dac-1")?.values).toEqual({
+      clock: "falling", td: "5n", trise: "2n", tfall: "4n"
+    });
+
+    for (const type of ["adc", "dac"] as const) {
+      for (const key of ["td", "trise", "tfall"] as const) {
+        for (const value of ["-1n", "bad value"]) {
+          const file = emptyFile();
+          file.schematic.components.push(component(`bad-${type}-${key}`, "X1", {
+            type,
+            values: { [key]: value }
+          }));
+          expectFileError(() => parseValue(file), "invalid-schema");
+        }
+      }
+    }
+  });
+
+  it("round trips amplifier pole modes and keeps linear numeric or symbolic gain values unchanged", () => {
+    const document = documentFixture();
+    document.components.push(component("opamp-1", "U1", {
+      type: "opAmp",
+      x: 320,
+      values: {
+        main: "100000",
+        "amp:primaryPole": "gbw", "amp:gbw": "1M",
+        "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p"
+      }
+    }));
+    document.components.push(component("diff-1", "DA1", {
+      type: "diffAmp",
+      x: 420,
+      values: { main: "-10" }
+    }));
+    document.components.push(component("opamp-symbol", "U2", {
+      type: "opAmp",
+      x: 520,
+      values: { main: "Av", "amp:primaryPole": "off" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "opamp-1")?.values).toEqual({
+      main: "100000",
+      "amp:primaryPole": "gbw", "amp:gbw": "1M",
+      "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p"
+    });
+    expect(restored.components.find(candidate => candidate.id === "diff-1")?.values.main).toBe("-10");
+    expect(restored.components.find(candidate => candidate.id === "opamp-symbol")?.values).toEqual({
+      main: "Av", "amp:primaryPole": "off"
+    });
+
+    for (const [key, value] of [
+      ["amp:primaryPole", "gbw2"],
+      ["amp:secondaryPole", "rc2"]
+    ] as const) {
+      const file = emptyFile();
+      file.schematic.components.push(component("bad-amp", "U1", {
+        type: "opAmp",
+        values: { [key]: value }
+      }));
+      expectFileError(() => parseValue(file), "invalid-schema");
+    }
+    const misplaced = emptyFile();
+    misplaced.schematic.components.push(component("bad-resistor", "R1", {
+      values: { "amp:primaryPole": "gbw" }
     }));
     expectFileError(() => parseValue(misplaced), "invalid-schema");
   });

@@ -134,8 +134,7 @@ export class SchematicCopyController {
       input.selection,
       input.junctionAppearances ?? [],
       input.inductorCouplings ?? [],
-      input.connections,
-      input.document?.symbolTemplate
+      input.connections
     );
     const captured = input.document ? captureCopyLayers(source, input.document, input.documentId) : source;
     const anchor = singleCopyObjectAnchor(source) ?? copyAnchorFromBounds(bounds, null);

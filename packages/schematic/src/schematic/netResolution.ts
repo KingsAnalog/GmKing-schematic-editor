@@ -3,6 +3,7 @@ import { netMembers, parseBusName } from "./busName";
 import { pointKey, snapPoint } from "./geometry";
 import { blockPorts, PORT_TERMINAL, sheetPorts } from "./hierarchyPins";
 import { pointOnPath } from "./wire/wireGeometry";
+import { converterBitCount, converterBitsValue, converterBusName } from "./converterModel";
 import type {
   NetLabel,
   NetlistPin,
@@ -137,6 +138,16 @@ export function resolveSchematicNets(
       declaredPins.set(pinKey(component.id, port.id), { width: netMembers(port.name).length, name: port.name });
     }
   }
+  for (const component of document.components) {
+    if ((component.type !== "adc" && component.type !== "dac") || component.temporarilyDeleted) continue;
+    const bits = converterBitCount(component);
+    if (bits === null) continue;
+    const pinId = component.type === "adc" ? "out" : "in";
+    const name = converterBusName(converterBitsValue(component));
+    declaredPins.set(pinKey(component.id, pinId), {
+      width: bits, name, formalBits: netMembers(name)
+    });
+  }
 
   const pinsByRoot = new Map<string, Pin[]>();
   for (const pin of connectivity.pins) append(pinsByRoot, connectivity.rootOf(pin.nodeKey), pin);
@@ -179,9 +190,15 @@ export function resolveSchematicNets(
       const key = pinKey(pin.componentId, pin.pinId);
       const declaration = declaredPins.get(key);
       const expected = declaration?.width ?? 1;
+      const converterBusPin = (pin.componentType === "adc" && pin.pinId === "out")
+        || (pin.componentType === "dac" && pin.pinId === "in");
+      const labelWidth = converterBusPin && !rootLabels.some(entry => entry.bits.length === expected)
+        ? rootLabels[0]?.bits.length
+        : undefined;
+      const labelMismatch = labelWidth !== undefined && labelWidth !== expected;
       let pinLanes = laneIds;
-      if (expected !== width) {
-        widthMismatches.push({ pin, expected, actual: width });
+      if (expected !== width || labelMismatch) {
+        widthMismatches.push({ pin, expected, actual: expected !== width ? width : labelWidth! });
         pinLanes = Array.from({ length: expected }, () => {
           const id = String(lanes.length);
           lanes.push({ id, point: pin.point });
@@ -189,7 +206,9 @@ export function resolveSchematicNets(
         });
       }
       lanesByPin.set(key, pinLanes);
-      declaration?.formalBits?.forEach((name, index) => append(laneNames, pinLanes[index], name));
+      if (expected === width && !labelMismatch) {
+        declaration?.formalBits?.forEach((name, index) => append(laneNames, pinLanes[index], name));
+      }
     }
   }
 

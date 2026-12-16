@@ -65,7 +65,7 @@ describe("schematic wire tool controller", () => {
     ]);
   });
 
-  it("keeps a second pin click pending and returns commit points on finish", () => {
+  it("returns commit points on the second connection click", () => {
     const document = createDocument();
     const controller = new SchematicWireToolController();
 
@@ -73,12 +73,11 @@ describe("schematic wire tool controller", () => {
     expect(start).toEqual({
       kind: "pending",
       previewPoint: { x: 40, y: 0 },
-      status: "Wire started from pin. Click to add bends. Double-click or press Enter to finish."
+      status: "Wire started from a connection. Click a pin or wire to finish, or double-click on the grid."
     });
     expect(controller.routePointCount()).toBe(1);
 
-    expect(controller.applyPinClick({ x: 80, y: 40 }).kind).toBe("pending");
-    const finish = controller.finish({ x: 80, y: 40 });
+    const finish = controller.applyPinClick({ x: 80, y: 40 });
     expect(finish).toEqual({
       kind: "commit",
       points: [
@@ -88,7 +87,7 @@ describe("schematic wire tool controller", () => {
       ],
       routeMode: "orthogonal"
     });
-    expect(controller.routePointCount()).toBe(3);
+    expect(controller.routePointCount()).toBe(1);
     expect(document).toEqual(createDocument());
 
     controller.reset();

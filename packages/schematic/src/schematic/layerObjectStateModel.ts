@@ -27,9 +27,7 @@ export function normalizeLayerObjectStates(
 export function layerObjectZ(document: LayerObjectStateContent, id: string) {
   const stored = document.layerObjectStates?.[id]?.z;
   if (typeof stored === "number" && Number.isFinite(stored)) return stored;
-  const component = document.components.find(candidate => candidate.id === id);
-  const legacy = Number(component?.values["layer:z"] ?? 0);
-  return Number.isFinite(legacy) ? legacy : 0;
+  return 0;
 }
 
 export function layerObjectVisible(document: LayerObjectStateContent, id: string) {

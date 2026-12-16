@@ -1,0 +1,37 @@
+{
+  "format": "adc-helper/schematic",
+  "schematic": {
+    "components": [
+      {
+        "type": "voltageSource", "ref": "V1", "x": 160, "y": 300, "rotation": 90, "mirrored": false, "variantId": "dc", "id": "V1",
+        "values": {"main": "1"}
+      },
+      {
+        "type": "resistor", "ref": "R1", "x": 310, "y": 200, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "R1",
+        "values": {"main": "R1"}
+      },
+      {
+        "type": "inductor", "ref": "L1", "x": 470, "y": 200, "rotation": 0, "mirrored": false, "variantId": "coil", "id": "L1",
+        "values": {"main": "L1"}
+      },
+      {
+        "type": "capacitor", "ref": "C1", "x": 630, "y": 300, "rotation": 90, "mirrored": false, "variantId": "fixed", "id": "C1",
+        "values": {"main": "C1"}
+      },
+      {"type": "gnd", "ref": "GND1", "x": 260, "y": 430, "rotation": 0, "mirrored": false, "id": "GND1",
+        "values": {}}
+    ],
+    "wires": [
+      {"points": [{"x": 160, "y": 260}, {"x": 160, "y": 200}, {"x": 270, "y": 200}], "routeMode": "orthogonal", "id": "w1"},
+      {"points": [{"x": 350, "y": 200}, {"x": 430, "y": 200}], "routeMode": "orthogonal", "id": "w2"},
+      {"points": [{"x": 510, "y": 200}, {"x": 630, "y": 200}, {"x": 630, "y": 260}], "routeMode": "orthogonal", "id": "w3"},
+      {"points": [{"x": 630, "y": 200}, {"x": 700, "y": 200}], "routeMode": "orthogonal", "id": "w4"},
+      {"points": [{"x": 160, "y": 340}, {"x": 160, "y": 410}, {"x": 260, "y": 410}, {"x": 630, "y": 410}, {"x": 630, "y": 340}], "routeMode": "orthogonal", "id": "w5"}
+    ],
+    "connections": {"wires": {"w1": ["node-15", "node-1", "node-17"], "w2": ["node-18", "node-19"], "w3": ["node-20", "node-6", "node-21"], "w4": ["node-6", "node-9"], "w5": ["node-16", "node-11", "node-23", "node-13", "node-22"]}, "pins": {"V1": {"p": "node-15", "n": "node-16"}, "R1": {"p": "node-17", "n": "node-18"}, "L1": {"p": "node-19", "n": "node-20"}, "C1": {"p": "node-21", "n": "node-22"}, "GND1": {"g": "node-23"}}},
+    "junctionAppearances": [],
+    "netLabels": [{"id": "label-IN", "name": "IN", "attachment": {"wireId": "w1", "point": {"x": 205, "y": 200}}}, {"id": "label-OUT", "name": "OUT", "attachment": {"wireId": "w4", "point": {"x": 700, "y": 200}}}],
+    "layers": [{"id": "layer-1", "name": "Layer 1", "visible": true, "locked": false}],
+    "notes": []
+  }
+}

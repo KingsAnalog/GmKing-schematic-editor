@@ -1,4 +1,4 @@
-import { line, path, polarityMark, SYMBOL_STROKE_WIDTH, twoTerminalSourceShell } from "./symbolPrimitives";
+import { circlePath, line, path, polarityMark, SYMBOL_STROKE_WIDTH, twoTerminalSourceShell } from "./symbolPrimitives";
 import type { SymbolContentLayout } from "../symbolContentModel";
 
 export function voltageSourceSymbol(width: number, height: number) {
@@ -133,6 +133,14 @@ export function iprobeStrokeWidth(lineWidth = SYMBOL_STROKE_WIDTH) {
   return 2 * lineWidth;
 }
 
+export function differentialCurrentProbeSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
+  return path([-20, 20].map(offset => iprobeSymbol(width, height + 2 * offset, lineWidth)));
+}
+
+export function differentialCurrentProbeFrame(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
+  return path([-20, 20].map(offset => iprobeFrameSymbol(width, height + 2 * offset, lineWidth)));
+}
+
 export function impedanceSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
   const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
   const { left, right } = impedanceBoxGeometry(cx, cy, lineWidth);
@@ -144,29 +152,6 @@ export function impedanceBoxSymbol(width: number, height: number, lineWidth = SY
   const cy = height / 2;
   const { left, right, top, bottom } = impedanceBoxGeometry(cx, cy, lineWidth);
   return `M ${left} ${top} L ${right} ${top} L ${right} ${bottom} L ${left} ${bottom} Z`;
-}
-export function diffProbeSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
-  const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
-  const { left, right } = diffProbeGeometry(cx, cy, lineWidth);
-  const signHalf = 3 * lineWidth;
-  return path([
-    line(leftPin, cy, left, cy),
-    line(right, cy, rightPin, cy),
-    polarityMark("plus", cx - 4 * lineWidth, cy, signHalf),
-    polarityMark("minus", cx + 4 * lineWidth, cy, signHalf)
-  ]);
-}
-
-export function diffProbeFrameSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
-  const cx = width / 2;
-  const cy = height / 2;
-  const { left, right, top, bottom } = diffProbeGeometry(cx, cy, lineWidth);
-  return `M ${left} ${top} L ${right} ${top} L ${right} ${bottom} L ${left} ${bottom} Z`;
-}
-
-export function diffProbeStrokeWidth(lineWidth = SYMBOL_STROKE_WIDTH) {
-  return 2 * lineWidth;
-
 }
 
 export function impedanceBoxStrokeWidth(lineWidth = SYMBOL_STROKE_WIDTH) {
@@ -196,6 +181,61 @@ export function controlledSourceSymbol(width: number, height: number) {
   const cx = width / 2;
   const cy = height / 2;
   return `M ${cx} 6 L ${width - 14} ${cy} L ${cx} ${height - 6} L 14 ${cy} Z`;
+}
+
+function verticalLeads(cx: number, cy: number, radius: number) {
+  return path([line(cx, cy - 40, cx, cy - radius), line(cx, cy + radius, cx, cy + 40)]);
+}
+
+export function controlledSourceOutputSymbol(width: number, height: number, current: boolean) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = sourceShellPathRadius();
+  const diamond = ["M", cx, cy - radius, "L", cx + radius, cy, "L", cx, cy + radius, "L", cx - radius, cy, "Z"].join(" ");
+  const marks = current ? line(cx, cy - 11, cx, cy + 1)
+    : path([polarityMark("plus", cx, cy - 6, 6), polarityMark("minus", cx, cy + 6, 6)]);
+  return path([verticalLeads(cx, cy, radius), diamond, marks]);
+}
+
+export function controlledCurrentMarker(width: number, height: number) {
+  const cx = width / 2;
+  const cy = height / 2;
+  return ["M", cx, cy + 11, "L", cx - 6, cy - 3, "L", cx + 6, cy - 3, "Z"].join(" ");
+}
+
+export function voltageProbePolaritySymbol(width: number, height: number, pinDistance = 40) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const compact = pinDistance < 40;
+  return path([
+    polarityMark("plus", cx, cy - pinDistance + (compact ? 13 : 16)),
+    polarityMark("minus", cx, cy + pinDistance - (compact ? 8 : 10))
+  ]);
+}
+
+export function voltageProbeSymbol(width: number, height: number, horizontal = false) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = sourceShellPathRadius();
+  const letter = ["M", cx - 6, cy - 7, "L", cx, cy + 7, "L", cx + 6, cy - 7].join(" ");
+  const leads = horizontal
+    ? path([line(cx - 40, cy, cx - radius, cy), line(cx + radius, cy, cx + 40, cy)])
+    : verticalLeads(cx, cy, radius);
+  return path([leads, circlePath(cx, cy, radius), letter]);
+}
+
+export function currentProbeArrowLeads(width: number, height: number, differential = false) {
+  const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
+  return path((differential ? [cy - 20, cy + 20] : [cy]).flatMap(y => [
+    line(leftPin, y, cx, y), line(cx, y, rightPin, y)
+  ]));
+}
+
+export function currentProbeArrowMarker(width: number, height: number, differential = false) {
+  const { cx, cy } = twoTerminalGeometry(width, height);
+  const arrow = (y: number, direction: number) =>
+    ["M", cx + 8 * direction, y, "L", cx - 7 * direction, y - 6, "L", cx - 7 * direction, y + 6, "Z"].join(" ");
+  return differential ? path([arrow(cy - 20, 1), arrow(cy + 20, -1)]) : arrow(cy, 1);
 }
 
 function twoTerminalGeometry(width: number, height: number) {
@@ -244,15 +284,5 @@ function impedanceBoxGeometry(cx: number, cy: number, lineWidth: number) {
     right: cx + centerlineWidth / 2,
     top: cy - centerlineHeight / 2,
     bottom: cy + centerlineHeight / 2
-  };
-}
-function diffProbeGeometry(cx: number, cy: number, lineWidth: number) {
-  const halfWidth = 9 * lineWidth;
-  const halfHeight = 6 * lineWidth;
-  return {
-    left: cx - halfWidth,
-    right: cx + halfWidth,
-    top: cy - halfHeight,
-    bottom: cy + halfHeight
   };
 }

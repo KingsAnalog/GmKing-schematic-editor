@@ -6,9 +6,14 @@ import { applyNormalizedDocumentWires } from "../../../src/schematic/document/do
 import { restoreSchematicDocument } from "../../../src/schematic/document/documentModel";
 import {
   bindStandaloneNetLabelsAtPoint,
+  mirrorNetLabelOrientation,
   nearestWireAttachment,
+  netLabelLocalAnchor,
   netLabelPosition,
+  netLabelTransform,
+  netLabelVisualBounds,
   remapNetLabelsAfterWirePathChange,
+  rotateNetLabelOrientation,
   snapshotNetLabelWires,
   wireAttachmentAtPoint
 } from "../../../src/schematic/netLabelModel";
@@ -266,7 +271,8 @@ describe("schematic net label rendering", () => {
     const status = resolveSchematicNets(doc).labelStates.get(loser.id)?.status;
     const cell = makeNetLabelCell(loser, { status });
 
-    expect(netLabelPosition(loser)).toEqual({ x: 66, y: -18 });
+    const width = 24;
+    expect(netLabelPosition(loser)).toEqual({ x: 60 - width / 2, y: -18 });
     expect(cell.attr("label/fill")).toBe("#b00020");
     expect(cell.attr("label/textDecoration")).toBe("underline");
 
@@ -280,5 +286,74 @@ describe("schematic net label rendering", () => {
     }));
     expect(exported?.svg).toContain('fill="#b00020"');
     expect(exported?.svg).toContain('text-decoration="underline"');
+  });
+});
+
+describe("schematic net label anchor and transforms", () => {
+  it("anchors the lower center of the label on the wire", () => {
+    const attached = label("anchor", "OUT", "w", { x: 40, y: 0 });
+    const anchor = netLabelLocalAnchor("OUT");
+    const position = netLabelPosition(attached);
+    expect(position.x + anchor.x).toBe(40);
+    expect(position.y + anchor.y).toBe(0);
+    expect(anchor.y).toBe(18);
+
+    const cell = makeNetLabelCell(attached);
+    expect(cell.attr("label/transform")).toBe("matrix(1 0 0 1 0 0)");
+    expect(cell.attr("body/transform")).toBe("matrix(1 0 0 1 0 0)");
+  });
+
+  it("rotates and mirrors around the same local anchor", () => {
+    const rotated: NetLabel = { ...label("rotated", "B", "w", { x: 40, y: 0 }), rotation: 90 };
+    expect(netLabelVisualBounds(rotated)).toEqual({ x: 40, y: -12, width: 18, height: 24 });
+    expect(netLabelTransform(rotated)).toBe("matrix(0 1 -1 0 30 6)");
+
+    const mirrored: NetLabel = { ...label("mirrored", "B", "w", { x: 40, y: 0 }), mirrored: true };
+    expect(netLabelTransform(mirrored)).toBe("matrix(-1 0 0 1 24 0)");
+
+    const svg = buildSchematicSelectionSvg(fixtureDocument({
+      components: [],
+      wires: [],
+      junctionPoints: [],
+      netLabels: [rotated],
+      netLabelStatuses: {},
+      notes: []
+    }))?.svg ?? "";
+    expect(svg).toContain('transform="matrix(0 1 -1 0 40 -40)"');
+  });
+
+  it("applies rotation and both mirrors without changing the attachment", () => {
+    const target = label("orientation", "OUT", "w", { x: 40, y: 0 });
+    const attachment = structuredClone(target.attachment);
+    rotateNetLabelOrientation(target);
+    expect(target.rotation).toBe(90);
+    mirrorNetLabelOrientation(target, "x");
+    expect(target).toMatchObject({ rotation: 270, mirrored: true });
+    mirrorNetLabelOrientation(target, "y");
+    expect(target).toMatchObject({ rotation: 270 });
+    expect(target.mirrored).toBeUndefined();
+
+    const rotating = label("rotating", "OUT", "w", { x: 40, y: 0 });
+    for (let index = 0; index < 4; index += 1) rotateNetLabelOrientation(rotating);
+    expect(rotating.rotation).toBeUndefined();
+    expect(target.attachment).toEqual(attachment);
+  });
+
+  it("keeps the wire attachment and bus net when transforming a selected label", () => {
+    const attached = label("data", "DATA<3>", "w", { x: 40, y: 0 });
+    const doc = document([wire("w", [{ x: 0, y: 0 }, { x: 80, y: 0 }])], [attached]);
+    const before = resolveSchematicNets(doc).labelStates.get(attached.id);
+    const selection = projectSchematicSelection(doc, setMixedSelection([attached.id], []));
+
+    transformSelectionDocumentGeometry({ document: doc, selection, kind: "rotate" });
+    mirrorNetLabelOrientation(attached, "y");
+
+    expect(attached).toMatchObject({
+      name: "DATA<3>",
+      rotation: 90,
+      mirrored: true,
+      attachment: { wireId: "w", point: { x: 40, y: 0 } }
+    });
+    expect(resolveSchematicNets(doc).labelStates.get(attached.id)).toEqual(before);
   });
 });

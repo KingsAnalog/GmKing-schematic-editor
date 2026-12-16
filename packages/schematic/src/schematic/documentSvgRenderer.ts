@@ -68,9 +68,9 @@ export function renderSchematicDocumentSvg(
   const wireEndpoints = new Map(wires.map(wire => [wire.id, wireEndpointConnections(document, wire)]));
   const rendered = renderSchematicSvgScene(
     {
-      symbolTemplate: document.symbolTemplate,
       display: document.display,
       crossingJunctions: document.junctions,
+      connections: document.connections,
       components: document.components.filter(component => displayed(component.id)),
       inductorCouplings: (document.inductorCouplings ?? []).filter(coupling => displayed(coupling.id)),
       wires,

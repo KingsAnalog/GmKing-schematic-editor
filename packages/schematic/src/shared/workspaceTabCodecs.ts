@@ -59,6 +59,28 @@ export function sanitizeSchematicDocumentState(value: unknown): SchematicDocumen
       outputP: typeof selection.outputP === "string" ? selection.outputP : "",
       outputN: typeof selection.outputN === "string" ? selection.outputN : ""
     };
+    if (typeof selection.sourceId === "string") next.analysisSelection.sourceId = selection.sourceId;
+    if (typeof selection.currentOutput === "string") next.analysisSelection.currentOutput = selection.currentOutput;
+    if (selection.mode === "differential" || selection.mode === "loop") next.analysisSelection.mode = selection.mode;
+    if (typeof selection.loopProbeId === "string") next.analysisSelection.loopProbeId = selection.loopProbeId;
+    if (selection.loopExcitation === "common") next.analysisSelection.loopExcitation = selection.loopExcitation;
+    if (selection.differentialInput && typeof selection.differentialInput === "object") {
+      const pair = selection.differentialInput as Record<string, unknown>;
+      if (pair.kind === "voltageSource" || pair.kind === "currentSource") {
+        next.analysisSelection.differentialInput = {
+          kind: pair.kind,
+          positiveId: typeof pair.positiveId === "string" ? pair.positiveId : "",
+          negativeId: typeof pair.negativeId === "string" ? pair.negativeId : ""
+        };
+      }
+    }
+    if (selection.smallSignal && typeof selection.smallSignal === "object" && !Array.isArray(selection.smallSignal)) {
+      next.analysisSelection.smallSignal = Object.fromEntries(Object.entries(selection.smallSignal).flatMap(([id, parameters]) => {
+        if (!parameters || typeof parameters !== "object" || Array.isArray(parameters)) return [];
+        return [[id, Object.fromEntries(Object.entries(parameters).filter((entry): entry is [string, string] =>
+          typeof entry[1] === "string"))]];
+      }));
+    }
   }
   const zoom = finitePositive(record.zoom);
   if (zoom !== undefined) next.zoom = zoom;

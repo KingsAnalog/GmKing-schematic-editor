@@ -289,7 +289,7 @@ function resolveStorage(storage: WorkspaceStorage | null | undefined): Workspace
 }
 
 function cloneAnalysisSelection(selection: AnalysisPortSelection): AnalysisPortSelection {
-  return { ...selection };
+  return structuredClone(selection);
 }
 
 function clonePoint(point: Point): Point {

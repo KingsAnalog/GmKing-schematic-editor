@@ -88,7 +88,12 @@ describe("schematic workspace adapter", () => {
   it("writes and reads document snapshots only through the current envelope", () => {
     const storage = memoryStorage();
     const snapshot = createSchematicDocumentSnapshot(resistorDocument("R2"), {
-      analysisSelection: analysisSelection("vin"),
+      analysisSelection: {
+        ...analysisSelection("vin"),
+        sourceId: "source",
+        currentOutput: '["transistor","d"]',
+        smallSignal: { transistor: { gm: "1m", ro: "", Cgd: "2p" } }
+      },
       zoom: 1.25,
       viewTranslate: { x: 30, y: 50 },
       presentationMode: true

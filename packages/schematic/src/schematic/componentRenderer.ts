@@ -14,6 +14,7 @@ import { quadraticArcSymbol } from "./symbols/arcSymbols";
 import { polylineFrameSymbol } from "./symbols/polylineSymbols";
 import { circleAxisPoints } from "./circleComponentModel";
 import { isLibraryShapeType, isOpenLibraryShapeType, isVertexLibraryShapeType } from "./libraryShapeStyleModel";
+import { accentLineEndAttrs, lineEndAttrs } from "./lineDisplay";
 import { t } from "./schematicI18n";
 import { TRIANGLE_VERTICES } from "./triangleComponentModel";
 import { SCHEMATIC_FONT_STACK } from "./schematicFont";
@@ -62,6 +63,7 @@ export const SymbolElement = (dia.Element as any).define(
       switchBladeHit: { fill: "none", stroke: "transparent", strokeWidth: 8, strokeLinecap: "butt", vectorEffect: "non-scaling-stroke", "data-switch-blade": "true" },
       deleteCross: { fill: "none", stroke: "none", strokeWidth: 3, pointerEvents: "none" },
       label: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: 13, textAnchor: "middle", dominantBaseline: "alphabetic" },
+      busPinLabel: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: 7, textAnchor: "start", dominantBaseline: "middle", pointerEvents: "none" },
       refLabel: { fill: "#111111", fontFamily: SCHEMATIC_FONT_STACK, fontSize: REF_LABEL_FONT_SIZE, textAnchor: "middle" },
       refLabelSign: { fontWeight: 700, fontStyle: "normal" },
       refLabelPrefix: { fontWeight: 700, fontStyle: "normal" },
@@ -93,6 +95,7 @@ export const SymbolElement = (dia.Element as any).define(
       { tagName: "path", selector: "switchBladeHit" },
       { tagName: "path", selector: "deleteCross" },
       { tagName: "text", selector: "label" },
+      { tagName: "text", selector: "busPinLabel" },
       {
         tagName: "g",
         selector: "refLabel",
@@ -210,6 +213,9 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
   }));
   return {
     ...triangleHandleAttrs,
+    ...(isVertexLibraryShapeType(model.def.type) ? {
+      [model.def.type + "Handles"]: { display: model.resizeHandles ? "inline" : "none" }
+    } : {}),
     root: {
       "data-layer": isLibraryShapeType(model.def.type) ? "shape" : "component",
       ...(model.def.type === "sheetBlock" ? { "data-sheet-block": "true" } : {})
@@ -234,7 +240,8 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       stroke: model.isAnnotation ? "none" : model.color,
       strokeWidth: model.symbolStrokeWidth,
       strokeDasharray: model.symbolStrokeDasharray ?? "none",
-      ...(model.def.type === "polyline" || model.def.type === "polygon" ? { strokeLinejoin: "round" } : {}),
+      ...(isOpenLibraryShapeType(model.def.type) ? lineEndAttrs(model.lineEnds)
+        : model.def.type === "polygon" ? { strokeLinejoin: "round" } : {}),
       opacity: model.symbolOpacity,
       cursor: model.preview ? "default" : "move",
       pointerEvents: model.preview ? "none" : "auto"
@@ -244,7 +251,7 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       transform: symbolTransform,
       stroke: model.accentPath ? model.color : "none",
       strokeWidth: model.accentStrokeWidth,
-      strokeLinecap: model.def.type === "comparator" || model.def.type === "diffComparator" || model.def.type === "slicer" ? "round" : "butt",
+      ...accentLineEndAttrs(model.def.type, model.lineEnds),
       strokeDasharray: "none",
       opacity: model.accentPath ? model.symbolOpacity : 0,
       cursor: model.preview ? "default" : "move",
@@ -259,6 +266,10 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
     symbolTerminalLeads: { d: model.terminalLeadPath, transform: symbolTransform, fill: "none",
       stroke: model.terminalLeadPath ? model.color : "none", strokeWidth: SYMBOL_STROKE_WIDTH / model.artworkScale,
       opacity: model.symbolOpacity, pointerEvents: "none" },
+    ...Object.fromEntries([...model.wireLeads].map(([width, d], index) => ["wireMatchedLead" + index, {
+      d, transform: symbolTransform, fill: "none", stroke: model.color, strokeWidth: width / model.artworkScale,
+      opacity: model.symbolOpacity, pointerEvents: "none"
+    }])),
     symbolPinMarks: {
       d: model.pinMarksPath,
       transform: symbolTransform,
@@ -320,6 +331,17 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       opacity: model.showSymbolLabel ? model.labelOpacity : 0,
       pointerEvents: "none"
     },
+    busPinLabel: {
+      text: model.converterBusLabel ?? "",
+      x: (model.converterBusLabelPosition?.x ?? 0) + offset.x,
+      y: (model.converterBusLabelPosition?.y ?? 0) + offset.y,
+      textAnchor: model.converterBusLabelPosition?.textAnchor ?? "start",
+      fill: model.color,
+      fontSize: 7,
+      fontWeight: 400,
+      opacity: model.converterBusLabel ? model.labelOpacity : 0,
+      pointerEvents: "none"
+    },
     refLabel: {
       ...model.refLabelAttrs.refLabel,
       fill: model.color,
@@ -376,7 +398,7 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       dominantBaseline: model.refLabelAttrs.refLabel.dominantBaseline,
       fontStyle: "italic",
       fontWeight: 700,
-      fontSize: REF_LABEL_FONT_SIZE
+      fontSize: model.refLabelValueFontSize
     },
     refLabelValueTail: {
       ...model.refLabelAttrs.refLabelValueTail,
@@ -384,7 +406,7 @@ function componentCellAttrsFromModel(model: ReturnType<typeof resolveComponentVi
       dominantBaseline: model.refLabelAttrs.refLabel.dominantBaseline,
       fontStyle: "normal",
       fontWeight: 700,
-      fontSize: REF_LABEL_TAIL_FONT_SIZE
+      fontSize: model.refLabelTailFontSize
     },
     refLabelValue: {
       text: showOrdinaryRefLabel ? model.refLabelAttrs.refLabelValue.text : "",
@@ -506,6 +528,9 @@ export function makeComponentCell(
     ...RECTANGLE_RESIZE_HANDLE_SELECTORS,
     ...TRIANGLE_VERTICES.map(vertex => `triangleResize${vertex.toUpperCase()}`)
   ];
+  const wireLeadMarkup = [...model.wireLeads.keys()].map((_, index) => ({
+    tagName: "path", selector: "wireMatchedLead" + index
+  }));
   const cellAttrs = libraryShape
     ? Object.fromEntries(shapeSelectors.map(selector => [selector, attrs[selector]]))
     : attrs;
@@ -550,7 +575,7 @@ export function makeComponentCell(
       stroke: "transparent", strokeWidth: Math.max(12 / model.artworkScale, model.symbolStrokeWidth),
       pointerEvents: model.preview ? "none" : "stroke", cursor: "move"
     };
-    cellAttrs[handlesSelector] = { display: model.resizeHandles ? "inline" : "none" };
+    cellAttrs[handlesSelector] = attrs[handlesSelector];
   }
   const ElementClass = libraryShape ? LibraryShapeElement : SymbolElement;
   const element = new ElementClass({
@@ -558,10 +583,12 @@ export function makeComponentCell(
     position,
     size: { width: frame.width, height: frame.height },
     attrs: cellAttrs,
-    ...(instance.type === "sheetBlock" ? {
-      markup: [...SymbolElement.prototype.markup,
-        ...symbolContentMarkup(model.symbolContentLayout?.runs.length ?? 0).slice(
-          symbolContentMarkup(SYMBOL_CONTENT_RUN_SLOT_COUNT).length)]
+    ...(!libraryShape && (instance.type === "sheetBlock" || wireLeadMarkup.length) ? {
+      markup: [...SymbolElement.prototype.markup, ...wireLeadMarkup,
+        ...(instance.type === "sheetBlock"
+          ? symbolContentMarkup(model.symbolContentLayout?.runs.length ?? 0).slice(
+            symbolContentMarkup(SYMBOL_CONTENT_RUN_SLOT_COUNT).length)
+          : [])]
     } : {}),
     ...(vertexMarkup ? { markup: [
       { tagName: "rect", selector: "frame" },

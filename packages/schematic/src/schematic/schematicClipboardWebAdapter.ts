@@ -5,6 +5,13 @@ export interface SchematicClipboardTextReader {
   readText(): Promise<string>;
 }
 
+export async function writeSchematicClipboardText(
+  text: string, clipboard: Pick<Clipboard, "writeText"> | null | undefined
+) {
+  if (!clipboard?.writeText) throw new Error("Text clipboard is not available.");
+  await clipboard.writeText(text);
+}
+
 export async function readSchematicDocumentFromClipboard(
   clipboard: SchematicClipboardTextReader | null | undefined = systemClipboard()
 ): Promise<SchematicDocument> {

@@ -1,9 +1,13 @@
 import { defineConfig } from "vite";
-import { copyFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_CONNECTOR_FILE } from "../../packages/schematic/src/schematic/agent/agentPrompt";
 
 const require = createRequire(import.meta.url);
+const connectorSource = fileURLToPath(new URL("../../tools/schematic-agent/connector.mjs", import.meta.url));
 
 export default defineConfig({
   base: "./",
@@ -30,7 +34,15 @@ export default defineConfig({
     }
   },
   plugins: [{
-    name: "distribution-licenses",
+    name: "distribution-files",
+    configureServer(server) {
+      server.middlewares.use(`/agent/${AGENT_CONNECTOR_FILE}`, (request, response, next) => {
+        if (request.method !== "GET") return next();
+        response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+        response.setHeader("Cache-Control", "no-store");
+        createReadStream(connectorSource).pipe(response);
+      });
+    },
     async closeBundle() {
       for (const name of ["LICENSE", "THIRD_PARTY_LICENSES.txt"]) {
         await copyFile(
@@ -38,6 +50,9 @@ export default defineConfig({
           fileURLToPath(new URL(`./dist/${name}`, import.meta.url))
         );
       }
+      const agentDirectory = fileURLToPath(new URL("./dist/agent/", import.meta.url));
+      await mkdir(agentDirectory, { recursive: true });
+      await copyFile(connectorSource, resolve(agentDirectory, AGENT_CONNECTOR_FILE));
     }
   }]
 });

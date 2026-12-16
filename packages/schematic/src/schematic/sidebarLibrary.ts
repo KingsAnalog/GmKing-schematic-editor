@@ -9,12 +9,10 @@ import {
   type DeviceLibraryId
 } from "./deviceLibrary";
 import { t } from "./schematicI18n";
-import type { SymbolTemplateId } from "./symbolTemplateModel";
 
 export type SidebarTab = "library" | "properties" | "layers";
 
 interface SidebarLibraryEvents {
-  symbolTemplate: () => SymbolTemplateId | undefined;
   onPick: (item: InstancePaletteItem) => void;
   initialTab?: SidebarTab;
   onTabChange?: (tab: SidebarTab) => void;
@@ -184,7 +182,7 @@ export class SidebarLibrary {
     button.title = [deviceItemName(item), ...deviceItemAliases(item)].filter(Boolean).join(" 路 ");
     const preview = document.createElement("span");
     preview.className = "library-cell-preview";
-    preview.innerHTML = paletteItemPreview(item, { symbolTemplate: this.events.symbolTemplate() });
+    preview.innerHTML = paletteItemPreview(item);
     const copy = document.createElement("span");
     copy.className = "library-cell-copy";
     const name = document.createElement("span");

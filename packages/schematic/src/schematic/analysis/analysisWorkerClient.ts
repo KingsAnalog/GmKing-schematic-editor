@@ -1,15 +1,16 @@
-import type { AnalysisPortSelection, AnalysisResult, SchematicDocument } from "../types";
+import type { AnalysisPortSelection, AnalysisQuantity, AnalysisResult, ClosedLoopSelection, ProbeLoopSelection, SchematicDocument } from "../types";
+import type { FrequencySweepOptions, LoopSweepOptions } from "./loopSweepOptions";
 
 const SYMBOLIC_ANALYSIS_WORKER_FAILED_MESSAGE = "Symbolic analysis worker failed.";
 
-export interface SchematicAnalysisWorkerPayload {
-  document: SchematicDocument;
-  selection: AnalysisPortSelection;
-}
+export type SchematicAnalysisWorkerPayload = { document: SchematicDocument } & (
+  { selection: AnalysisPortSelection; quantity?: AnalysisQuantity; frequencyHz?: number; sweep?: FrequencySweepOptions }
+  | { differential: AnalysisPortSelection; sweep?: FrequencySweepOptions }
+  | { closedLoop: ClosedLoopSelection; sweep?: LoopSweepOptions }
+  | { probeLoop: ProbeLoopSelection; sweep?: LoopSweepOptions }
+);
 
-export interface SchematicAnalysisWorkerRequest extends SchematicAnalysisWorkerPayload {
-  id: number;
-}
+export type SchematicAnalysisWorkerRequest = SchematicAnalysisWorkerPayload & { id: number };
 
 export interface SchematicAnalysisWorkerResponse {
   id: number;
@@ -38,13 +39,17 @@ export class SchematicAnalysisWorkerClient {
     cleanup(): void;
   }>();
 
-  constructor(private readonly createWorker: SchematicAnalysisWorkerFactory = createDefaultSchematicAnalysisWorker) {}
+  constructor(
+    private readonly createWorker: SchematicAnalysisWorkerFactory = createDefaultSchematicAnalysisWorker,
+    private readonly timeoutMs = 12000
+  ) {}
 
-  async run(runId: number, payload: SchematicAnalysisWorkerPayload): Promise<AnalysisResult> {
+  async run(runId: number, payload: SchematicAnalysisWorkerPayload): Promise<SchematicAnalysisWorkerResponse["result"]> {
     const worker = this.ensureWorker();
     return new Promise<AnalysisResult>((resolve, reject) => {
       let pending!: { reject(error: Error): void; cleanup(): void };
       const cleanup = () => {
+        clearTimeout(timeout);
         worker.removeEventListener("message", handleMessage);
         worker.removeEventListener("error", handleError);
         this.pending.delete(pending);
@@ -59,6 +64,9 @@ export class SchematicAnalysisWorkerClient {
       const handleError = (event: ErrorEvent) => {
         this.discardWorker(worker, new Error(event.message || SYMBOLIC_ANALYSIS_WORKER_FAILED_MESSAGE));
       };
+      const timeout = setTimeout(() => {
+        this.discardWorker(worker, new Error("Symbolic analysis timed out. Try assigning numeric component values."));
+      }, this.timeoutMs);
 
       pending = { reject, cleanup };
       this.pending.add(pending);

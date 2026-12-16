@@ -56,24 +56,22 @@ export const SCHEMATIC_TEMPLATES: Record<SchematicTemplateId, SchematicTemplateD
     id: "flipped_amp_diff",
     components: [
       { type: "diffAmp", x: 120, y: 0 },
-      { type: "capacitor", x: 120, y: -120 },
-      { type: "capacitor", x: 120, y: 120 },
-      { type: "switch", x: 120, y: -180 },
-      { type: "switch", x: 120, y: 180 }
+      { type: "capacitor", x: 100, y: -100 },
+      { type: "capacitor", x: 100, y: 100 },
+      { type: "switch", x: 100, y: -160 },
+      { type: "switch", x: 100, y: 160 }
     ],
     wires: [
-      { points: [{ x: 40, y: -40 }, { x: 40, y: -120 }] },
-      { points: [{ x: 40, y: -120 }, { x: 80, y: -120 }] },
-      { points: [{ x: 160, y: -120 }, { x: 180, y: -120 }] },
-      { points: [{ x: 180, y: -120 }, { x: 180, y: -40 }] },
-      { points: [{ x: 80, y: -180 }, { x: 80, y: -120 }] },
-      { points: [{ x: 160, y: -180 }, { x: 160, y: -120 }] },
-      { points: [{ x: 40, y: 40 }, { x: 40, y: 120 }] },
-      { points: [{ x: 40, y: 120 }, { x: 80, y: 120 }] },
-      { points: [{ x: 160, y: 120 }, { x: 180, y: 120 }] },
-      { points: [{ x: 180, y: 120 }, { x: 180, y: 40 }] },
-      { points: [{ x: 80, y: 180 }, { x: 80, y: 120 }] },
-      { points: [{ x: 160, y: 180 }, { x: 160, y: 120 }] }
+      { points: [{ x: 40, y: -20 }, { x: 40, y: -100 }] },
+      { points: [{ x: 40, y: -100 }, { x: 60, y: -100 }] },
+      { points: [{ x: 140, y: -100 }, { x: 140, y: -20 }] },
+      { points: [{ x: 60, y: -160 }, { x: 60, y: -100 }] },
+      { points: [{ x: 140, y: -160 }, { x: 140, y: -100 }] },
+      { points: [{ x: 40, y: 20 }, { x: 40, y: 100 }] },
+      { points: [{ x: 40, y: 100 }, { x: 60, y: 100 }] },
+      { points: [{ x: 140, y: 100 }, { x: 140, y: 20 }] },
+      { points: [{ x: 60, y: 160 }, { x: 60, y: 100 }] },
+      { points: [{ x: 140, y: 160 }, { x: 140, y: 100 }] }
     ]
   }
 };

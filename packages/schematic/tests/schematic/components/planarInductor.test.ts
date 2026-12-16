@@ -44,12 +44,12 @@ describe("planar inductor view", () => {
     expect(resolveComponentVisualModel(component).path).toBe("M 80 220 L 80 240 M 160 220 L 160 240");
     const svg = renderComponentSvg(component);
     expect(svg).toMatch(/data-selector="symbolAccent"[^>]*stroke-width="12"/);
-    for (const tap of ["top", "bottom", "none"] as const) {
+    for (const tap of ["top", "none"] as const) {
       setInductorTap(component, tap);
       expect(resolveComponentDef(component).pins.map(p => p.id)).toEqual(tap === "none" ? ["p", "n"] : ["p", "n", "ct"]);
       if (tap !== "none") {
-        expect(componentPinPoint(component, "ct")).toEqual({ x: 200, y: tap === "top" ? 220 : 320 });
-        expect(resolveComponentVisualModel(component).path).toContain(`M 120 170 L 120 ${tap === "top" ? 140 : 240}`);
+        expect(componentPinPoint(component, "ct")).toEqual({ x: 200, y: 220 });
+        expect(resolveComponentVisualModel(component).path).toContain("M 120 170 L 120 140");
       }
     }
   });
@@ -66,8 +66,8 @@ describe("planar inductor view", () => {
     expect(resolveComponentDef(component).pins).toEqual(pins);
     expect(componentVisualBounds(component)).toEqual(bounds);
     expect(makeComponentCell(component).attr("symbolAccent/strokeWidth")).toBe(12);
-    setInductorTap(component, "bottom");
-    expect(resolveComponentVisualModel(component).path).toContain("M 120 46 L 120 240");
+    setInductorTap(component, "none");
+    expect(resolveComponentVisualModel(component).path).not.toContain("M 120 46 L 120 140");
   });
 
   it.each(["single", "double"] as const)("preserves %s layout pins, exports and saved settings across rotations", layout => {

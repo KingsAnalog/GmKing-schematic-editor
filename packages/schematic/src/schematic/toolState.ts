@@ -1,4 +1,4 @@
-import type { WireVariant } from "./types";
+import type { Point, WireVariant } from "./types";
 
 export const TOOL_MODES = ["select", "place", "wire", "label", "delete", "temp-delete", "move", "copy", "rotate"] as const;
 
@@ -28,6 +28,7 @@ export type SchematicKeyboardShortcutIntent =
   | (SchematicKeyboardShortcutIntentBase & { kind: "delete-selected-or-begin-tool"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "temporary-delete-selected-or-begin-tool"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "open-instance-palette"; preventDefault: true; stopPropagation: false })
+  | (SchematicKeyboardShortcutIntentBase & { kind: "open-component-properties"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & {
       kind: "begin-wire";
       preventDefault: true;
@@ -45,6 +46,7 @@ export type SchematicKeyboardShortcutIntent =
     })
   | (SchematicKeyboardShortcutIntentBase & { kind: "rotate"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "mirror"; preventDefault: true; axis: "x" | "y" })
+  | (SchematicKeyboardShortcutIntentBase & { kind: "pan"; direction: Point; preventDefault: true; stopPropagation: true })
   | (SchematicKeyboardShortcutIntentBase & { kind: "fit"; preventDefault: true; stopPropagation: false })
   | (SchematicKeyboardShortcutIntentBase & { kind: "toggle-log"; preventDefault: true; stopPropagation: true });
 
@@ -192,8 +194,8 @@ const DELETE_TOOL_ENTRY_STATUS: Record<DeleteToolMode, string> = {
   "temp-delete": "Temporary Delete mode: click a component or wire to toggle it, drag a box to toggle enclosed components and wires, Esc cancels."
 };
 const WIRE_TOOL_ENTRY_STATUS: Record<WireToolVariant, string> = {
-  signal: "Wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish.",
-  wide: "Wide wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish."
+  signal: "Wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter.",
+  wide: "Wide wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter."
 };
 const MOVE_BEHAVIOR_TOOL_ENTRY_STATUS: Record<MoveBehaviorToolEntryBehavior, string> = {
   stretch: "Stretch move: click an object or drag a box to move with connections. Esc cancels.",
@@ -213,12 +215,22 @@ export function isDeleteToolMode(mode: ToolMode): mode is DeleteToolMode {
   return mode === "delete" || mode === "temp-delete";
 }
 
+const PAN_KEY_DIRECTIONS = new Map<string, Point>([
+  ["arrowleft", { x: -1, y: 0 }],
+  ["arrowup", { x: 0, y: -1 }],
+  ["arrowright", { x: 1, y: 0 }],
+  ["arrowdown", { x: 0, y: 1 }]
+]);
+
 export function projectSchematicKeyboardShortcut(
   snapshot: SchematicKeyboardShortcutSnapshot,
   mode: ToolMode
 ): SchematicKeyboardShortcutIntent {
   const key = snapshot.key.toLowerCase();
   const modifierKey = !!snapshot.ctrlKey || !!snapshot.metaKey;
+
+  const direction = !modifierKey && !snapshot.shiftKey && !snapshot.altKey && PAN_KEY_DIRECTIONS.get(key);
+  if (direction) return { kind: "pan", direction, preventDefault: true, stopPropagation: true };
 
   if (modifierKey && snapshot.shiftKey && key === "l") {
     return { kind: "toggle-log", preventDefault: true, stopPropagation: true };
@@ -246,6 +258,10 @@ export function projectSchematicKeyboardShortcut(
 
   if (key === "i") {
     return { kind: "open-instance-palette", preventDefault: true, stopPropagation: false };
+  }
+
+  if (key === "q" && mode === "select" && !modifierKey && !snapshot.shiftKey && !snapshot.altKey) {
+    return { kind: "open-component-properties", preventDefault: true, stopPropagation: false };
   }
 
   if (key === "w") {

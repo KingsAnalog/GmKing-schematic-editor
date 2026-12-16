@@ -1,5 +1,4 @@
 import { getComponentDef, isValidComponentVariant, resolveComponentDef } from "../catalog";
-import { DEFAULT_SYMBOL_TEMPLATE, resolveSymbolTemplate } from "../symbolTemplateModel";
 import { isProcessId } from "../netlist/profiles";
 import { applyNormalizedDocumentWires } from "./documentWires";
 import { cloneConnections, emptyConnections, connectGeometry } from "../connectionGraph";
@@ -25,6 +24,7 @@ import {
   normalizeInductorCouplings,
   normalizeInductorValues
 } from "../inductorCouplingModel";
+import { netLabelMirrored, netLabelRotation } from "../netLabelModel";
 import type {
   NetLabel,
   SchematicContent,
@@ -34,7 +34,6 @@ import type {
 
 export function createEmptySchematicDocument(): SchematicDocument {
   return {
-    symbolTemplate: DEFAULT_SYMBOL_TEMPLATE,
     components: [],
     wires: [],
     junctions: [],
@@ -53,7 +52,6 @@ export function createEmptySchematicContent(): SchematicContent {
 /** Author a new circuit from geometry. Loading saved content never calls this. */
 export function createSchematicDocument(input: Partial<Omit<SchematicDocument, "connections" | "junctions">> = {}): SchematicDocument {
   const document = { ...createEmptySchematicDocument(), ...structuredClone(input) };
-  document.symbolTemplate = resolveSymbolTemplate(document.symbolTemplate).id;
   document.components.forEach(component => Object.assign(component, snapPoint(component)));
   document.wires.forEach(wire => { wire.points = wire.points.map(point => snapPoint(point)); });
   connectGeometry(document, {
@@ -83,7 +81,6 @@ export function contentFromDocument(document: SchematicDocument): SchematicConte
   const couplings = snapshot.inductorCouplings ?? [];
   const layerObjectStates = normalizeLayerObjectStates(snapshot.layerObjectStates);
   return {
-    symbolTemplate: resolveSymbolTemplate(snapshot.symbolTemplate).id,
     ...(snapshot.display ? { display: snapshot.display } : {}),
     ...(snapshot.netlistProcess && isProcessId(snapshot.netlistProcess) ? { netlistProcess: snapshot.netlistProcess } : {}),
     components: snapshot.components,
@@ -123,7 +120,6 @@ export function documentFromContent(content: SchematicContent): SchematicDocumen
 
 export function restoreSchematicDocument(document: SchematicDocument): SchematicDocument {
   const restored = cloneSchematicDocument(document);
-  restored.symbolTemplate = resolveSymbolTemplate(restored.symbolTemplate).id;
   restored.junctionAppearances = normalizeJunctionAppearances(restored.junctionAppearances);
   restored.netLabels = restored.netLabels.map(normalizeNetLabel);
   restored.notes = restored.notes.map(normalizeSchematicNote);
@@ -138,7 +134,6 @@ export function restoreSchematicDocument(document: SchematicDocument): Schematic
 }
 
 export function assignRestoredSchematicDocument(target: SchematicDocument, source: SchematicDocument) {
-  target.symbolTemplate = resolveSymbolTemplate(source.symbolTemplate).id;
   target.display = source.display && { ...source.display };
   target.netlistProcess = source.netlistProcess;
   target.components = source.components;
@@ -160,10 +155,14 @@ export function assignRestoredSchematicDocument(target: SchematicDocument, sourc
 }
 
 function normalizeNetLabel(label: NetLabel): NetLabel {
+  const rotation = netLabelRotation(label);
+  const mirrored = netLabelMirrored(label);
   return {
     id: String(label.id),
     ...(label.layerId === undefined ? {} : { layerId: label.layerId }),
     ...(label.fontFamily === undefined ? {} : { fontFamily: label.fontFamily }),
+    ...(rotation === 0 ? {} : { rotation }),
+    ...(mirrored ? { mirrored: true } : {}),
     name: String(label.name),
     attachment: {
       wireId: String(label.attachment.wireId),
@@ -204,20 +203,6 @@ function normalizeComponentValues(document: SchematicDocument) {
     normalizeInductorValues(component);
     if (component.type === "rectangle") {
       Object.assign(component.values, rectangleSettingsValues(rectangleSettings(component)));
-    }
-    if (component.type === "rectangle" || component.type === "triangle") {
-      // Pure outlines never retain legacy electrical-pin or invisible-label state.
-      Object.keys(component.values).forEach(key => {
-        if (key === "labelVisible"
-          || key === "valueVisible"
-          || key.startsWith("rectanglePinCount:")
-          || key.startsWith("trianglePinCount:")
-          || key.startsWith("pinVisible:")
-          || key.startsWith("pinSymbolVisible:")
-          || key.startsWith("pinMode:")) {
-          delete component.values[key];
-        }
-      });
     }
     if (
       !isTransistorComponentType(component.type)

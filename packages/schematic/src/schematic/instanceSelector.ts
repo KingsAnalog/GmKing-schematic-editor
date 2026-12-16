@@ -1,3 +1,4 @@
+import { componentSymbolBounds } from "./view-geometry";
 import { domUi } from "./schematicUiElements";
 import { createSchematicSvgElement } from "./schematicSvgDom";
 import { getComponentDef, PALETTE_ORDER } from "./catalog";
@@ -6,7 +7,7 @@ import { resolveComponentVisualModel } from "./componentVisualModel";
 import { isLibraryShapeType } from "./libraryShapeStyleModel";
 import { RECTANGLE_WIDTH_VALUE_KEY } from "./rectangleComponentModel";
 import { renderComponentSvg } from "./componentSvgRenderer";
-import type { SymbolTemplateId, SymbolTemplateContext } from "./symbolTemplateModel";
+import { voltageProbeSymbol } from "./symbols/sourceSymbols";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
 import { renderSymbolContentSvg } from "./symbolContentView";
 import { clamp, escapeAttribute, escapeHtml } from "./uiUtils";
@@ -16,7 +17,6 @@ import type { ComponentType } from "./types";
 export type InstancePaletteItem = ComponentType | SchematicTemplateId;
 
 type InstanceSelectorEvents = {
-  symbolTemplate?: () => SymbolTemplateId | undefined;
   currentItem: () => InstancePaletteItem;
   activeItem: () => InstancePaletteItem | null;
   isPlacementMode: () => boolean;
@@ -37,7 +37,7 @@ let nextInstanceSelectorId = 1;
 
 export class InstanceSelector {
   private readonly idNamespace = `schematic-instance-${nextInstanceSelectorId++}`;
-  private readonly previewIcons = new Map<string, SVGSVGElement>();
+  private readonly previewIcons = new Map<InstancePaletteItem, SVGSVGElement>();
   private query = "";
   private panel: PanelMode = "closed";
   private activeIndex = 0;
@@ -654,12 +654,10 @@ export class InstanceSelector {
   }
 
   private previewIcon(item: InstancePaletteItem): SVGSVGElement {
-    const symbolTemplate = this.events.symbolTemplate?.();
-    const key = `${symbolTemplate ?? ""}:${item}`;
-    let icon = this.previewIcons.get(key);
+    let icon = this.previewIcons.get(item);
     if (!icon) {
-      icon = createSchematicSvgElement(this.ownerDocument, paletteItemPreview(item, { symbolTemplate }));
-      this.previewIcons.set(key, icon);
+      icon = createSchematicSvgElement(this.ownerDocument, paletteItemPreview(item));
+      this.previewIcons.set(item, icon);
     }
     return this.ownerDocument.importNode(icon, true);
   }
@@ -740,11 +738,11 @@ function paletteItemId(value: string | undefined): InstancePaletteItem | null {
   return null;
 }
 
-export function paletteItemPreview(item: InstancePaletteItem, context: SymbolTemplateContext = {}) {
-  return isSchematicTemplateId(item) ? paletteTemplatePreview(item, context) : paletteSymbolPreview(item, context);
+export function paletteItemPreview(item: InstancePaletteItem) {
+  return isSchematicTemplateId(item) ? paletteTemplatePreview(item) : paletteSymbolPreview(item);
 }
 
-export function paletteSymbolPreview(type: ComponentType, context: SymbolTemplateContext = {}) {
+export function paletteSymbolPreview(type: ComponentType) {
   const base = getComponentDef(type);
   const values = { ...base.defaultValues };
   if (type === "rectangle") values[RECTANGLE_WIDTH_VALUE_KEY] = "3";
@@ -758,16 +756,24 @@ export function paletteSymbolPreview(type: ComponentType, context: SymbolTemplat
     rotation: 0,
     mirrored: false,
     values
-  }, { ...context, preview: true });
+  }, { preview: true });
   const def = model.def;
   const symbolContent = renderSymbolContentSvg(model.symbolContentLayout);
-  const previewPadding = isLibraryShapeType(type)
-    ? Math.max(4, model.symbolStrokeWidth)
-    : 0;
-  const viewBox = `${-previewPadding} ${-previewPadding} ${def.size.width + 2 * previewPadding} ${def.size.height + 2 * previewPadding}`;
+  const previewPadding = isLibraryShapeType(type) ? Math.max(4, model.symbolStrokeWidth) : 0;
+  const differential = type === "diffAmp" || type === "diffOta" || type === "diffComparator";
+  const bounds = differential || type === "gm" || type === "analogBuffer" || type === "amp" ? componentSymbolBounds(def) : null;
+  const left = Math.min(-previewPadding, bounds?.x ?? 0);
+  const top = Math.min(-previewPadding, bounds?.y ?? 0);
+  const right = Math.max(def.size.width + previewPadding, bounds ? bounds.x + bounds.width : 0);
+  const bottom = Math.max(def.size.height + previewPadding, bounds ? bounds.y + bounds.height : 0);
+  const horizontalProbe = type === "voltageProbe";
+  const viewBox = horizontalProbe ? `0 0 ${def.size.height} ${def.size.width}`
+    : differential && bounds ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`
+    : `${left} ${top} ${right - left} ${bottom - top}`;
+  const body = horizontalProbe ? voltageProbeSymbol(def.size.height, def.size.width, true) : model.path;
   return `
     <svg class="palette-symbol-preview" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-      ${model.path ? `<path d="${escapeAttribute(model.path)}" fill="none" stroke="currentColor" stroke-width="${model.symbolStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
+      ${body ? `<path d="${escapeAttribute(body)}" fill="none" stroke="currentColor" stroke-width="${model.symbolStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
       ${model.accentPath ? `<path d="${escapeAttribute(model.accentPath)}" fill="none" stroke="currentColor" stroke-width="${model.accentStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"></path>` : ""}
       ${model.pinMarksPath ? `<path d="${escapeAttribute(model.pinMarksPath)}" fill="none" stroke="currentColor" stroke-width="${SYMBOL_STROKE_WIDTH}" stroke-linecap="square" stroke-linejoin="miter"></path>` : ""}
       ${model.markerPath ? `<path d="${escapeAttribute(model.markerPath)}" fill="currentColor" stroke="none"></path>` : ""}
@@ -777,7 +783,7 @@ export function paletteSymbolPreview(type: ComponentType, context: SymbolTemplat
   `;
 }
 
-function paletteTemplatePreview(id: SchematicTemplateId, context: SymbolTemplateContext) {
+function paletteTemplatePreview(id: SchematicTemplateId) {
   const template = getSchematicTemplateDef(id);
   const bounds = schematicTemplateBounds(template);
   const padding = 12;
@@ -790,7 +796,7 @@ function paletteTemplatePreview(id: SchematicTemplateId, context: SymbolTemplate
     .join("");
   const components = template.components
     .map((component) => {
-      return renderComponentSvg({ id: "preview", type: component.type, variantId: component.variantId, ref: "", x: component.x, y: component.y, rotation: component.rotation ?? 0, mirrored: component.mirrored ?? false, values: {} }, { ...context, preview: true });
+      return renderComponentSvg({ id: "preview", type: component.type, variantId: component.variantId, ref: "", x: component.x, y: component.y, rotation: component.rotation ?? 0, mirrored: component.mirrored ?? false, values: {} }, { preview: true });
     })
     .join("");
   return `

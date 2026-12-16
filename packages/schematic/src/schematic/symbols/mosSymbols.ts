@@ -1,14 +1,12 @@
 import {
   parseMosViewVariantId,
+  mosViewForPins,
   MOS_THICK_GATE_SYMBOL_SUFFIX,
   type MosComponentType,
   type MosViewSettings
 } from "../mosViewModel";
 import { circlePath, line, path, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
-import {
-  appendTransistorCircle,
-  splitTransistorCircleSymbol
-} from "./transistorSymbols";
+import { splitTransistorCircleSymbol } from "./transistorSymbols";
 
 export interface MosSymbolView {
   kind: MosComponentType;
@@ -24,7 +22,7 @@ export function parseMosSymbol(symbol: string): MosSymbolView | null {
   const match = /^(nmos|pmos)-(.+)$/.exec(baseSymbol);
   if (!match) return null;
   const settings = parseMosViewVariantId(match[2]);
-  return settings ? { kind: match[1] as MosComponentType, settings, circle: parsed.circle, thickGate } : null;
+  return settings ? { kind: match[1] as MosComponentType, settings: mosViewForPins(settings), circle: parsed.circle, thickGate } : null;
 }
 
 export function mosfetBodySymbol(
@@ -39,13 +37,15 @@ export function mosfetBodySymbol(
     ? geometry.gateCircleCx - geometry.gateCircleRadius
     : geometry.gateInnerX;
   const hasBulkConnection = view.settings.pins === "4pin" || view.settings.arrow === "bulk";
-  return appendTransistorCircle(path([
+  const enclosure = mosfetCircleGeometry(width, height, lineWidth);
+  return path([
     line(geometry.gatePinX, geometry.cy, gateLeadEndX, geometry.cy),
-    `M ${geometry.channelX} ${geometry.upperRightY} L ${geometry.rightInnerX} ${geometry.upperRightY} L ${geometry.rightInnerX} ${geometry.drainPinY}`,
-    `M ${geometry.channelX} ${geometry.lowerRightY} L ${geometry.rightInnerX} ${geometry.lowerRightY} L ${geometry.rightInnerX} ${geometry.sourcePinY}`,
-    hasBulkConnection ? line(geometry.rightInnerX, geometry.cy, geometry.channelX, geometry.cy) : "",
-    hasGateCircle ? circlePath(geometry.gateCircleCx, geometry.cy, geometry.gateCircleRadius) : ""
-  ]), width, height, view.circle, lineWidth);
+    `M ${geometry.channelX} ${geometry.upperRightY} L ${geometry.rightPinX} ${geometry.upperRightY} L ${geometry.rightPinX} ${geometry.drainPinY}`,
+    `M ${geometry.channelX} ${geometry.lowerRightY} L ${geometry.rightPinX} ${geometry.lowerRightY} L ${geometry.rightPinX} ${geometry.sourcePinY}`,
+    hasBulkConnection ? line(geometry.rightPinX, geometry.cy, geometry.channelX, geometry.cy) : "",
+    hasGateCircle ? circlePath(geometry.gateCircleCx, geometry.cy, geometry.gateCircleRadius) : "",
+    view.circle ? circlePath(enclosure.x, enclosure.y, enclosure.radius) : ""
+  ]);
 }
 
 export function mosfetGateSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH, thickGate = false) {
@@ -76,10 +76,10 @@ export function mosfetMarkerSymbol(
   if (view.settings.arrow === "bulk") {
     return path([gate, view.kind === "nmos"
       ? mosfetArrowTriangle(geometry.channelX, geometry.cy, "left", lineWidth)
-      : mosfetArrowTriangle(geometry.rightInnerX, geometry.cy, "right", lineWidth)]);
+      : mosfetArrowTriangle(geometry.rightPinX, geometry.cy, "right", lineWidth)]);
   }
   return path([gate, view.kind === "nmos"
-    ? mosfetArrowTriangle(geometry.rightInnerX, geometry.lowerRightY, "right", lineWidth)
+    ? mosfetArrowTriangle(geometry.rightPinX, geometry.lowerRightY, "right", lineWidth)
     : mosfetArrowTriangle(geometry.channelX, geometry.upperRightY, "left", lineWidth)]);
 }
 
@@ -87,30 +87,37 @@ function shouldDrawPmosGateCircle(view: MosSymbolView) {
   return view.kind === "pmos" && view.settings.gateStyle;
 }
 
+const MOS_PIN_OFFSET = 40;
+
+export function mosfetCircleGeometry(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH, scale = 1) {
+  const radius = 11.5 * lineWidth * scale;
+  // The left tangent is at the existing gate terminal. The right edge extends past the leads.
+  return { x: width / 2 - MOS_PIN_OFFSET * scale + radius, y: height / 2, radius };
+}
+
 function mosfetGeometry(width: number, height: number, lineWidth: number) {
   const cx = width / 2;
   const cy = height / 2;
-  const gatePinX = cx - 40;
-  const rightInnerX = cx;
-  const channelX = rightInnerX - 11 * lineWidth;
-  const gateInnerX = channelX - 4 * lineWidth;
+  const centerX = cx - 10 * lineWidth;
+  const channelX = centerX - lineWidth;
+  const gateInnerX = centerX - 5 * lineWidth;
   const gateCircleRadius = 1.5 * lineWidth;
   const gateCircleCx = gateInnerX - gateCircleRadius - 0.5 * lineWidth;
-  const rightHorizontalCenterHalfSpacing = (10 * lineWidth + lineWidth) / 2;
+  const rightHorizontalCenterHalfSpacing = 5.5 * lineWidth;
   const upperRightY = cy - rightHorizontalCenterHalfSpacing;
   const lowerRightY = cy + rightHorizontalCenterHalfSpacing;
   return {
     cy,
-    gatePinX,
+    gatePinX: cx - MOS_PIN_OFFSET,
     gateInnerX,
     gateCircleCx,
     gateCircleRadius,
     channelX,
-    rightInnerX,
+    rightPinX: cx,
     upperRightY,
     lowerRightY,
-    drainPinY: cy - 40,
-    sourcePinY: cy + 40,
+    drainPinY: cy - MOS_PIN_OFFSET,
+    sourcePinY: cy + MOS_PIN_OFFSET,
     shortGateHalfLength: 7 * lineWidth,
     longGateHalfLength: 9 * lineWidth
   };

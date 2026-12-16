@@ -2,6 +2,7 @@ import {
   netLabelAttachmentPointFromPosition,
   wireAttachmentAtPoint
 } from "./netLabelModel";
+import { mirrorComponentOrientation, snapPoint } from "./geometry";
 import { validateNetLabelName } from "./netResolution";
 import type { NetLabel, NetLabelAttachment, Point, SchematicDocument } from "./types";
 
@@ -23,7 +24,10 @@ export type NetLabelToolArmResult =
 
 export interface NetLabelPreviewProjection {
   name: string;
-  attachment: NetLabelAttachment;
+  attachment: NetLabelAttachment | null;
+  anchor: Point;
+  rotation: number;
+  mirrored: boolean;
 }
 
 export type NetLabelPlacementResult =
@@ -47,6 +51,8 @@ export class SchematicNetLabelToolController {
   private armedName: string | null = null;
   private error = "";
   private drag: NetLabelToolDragSnapshot | null = null;
+  private previewRotation = 0;
+  private previewMirrored = false;
 
   snapshot(): NetLabelToolSnapshot {
     return {
@@ -60,6 +66,8 @@ export class SchematicNetLabelToolController {
   begin() {
     this.armedName = null;
     this.error = "";
+    this.previewRotation = 0;
+    this.previewMirrored = false;
     return this.snapshot();
   }
 
@@ -67,6 +75,8 @@ export class SchematicNetLabelToolController {
     this.armedName = null;
     this.error = "";
     this.drag = null;
+    this.previewRotation = 0;
+    this.previewMirrored = false;
     return this.snapshot();
   }
 
@@ -90,12 +100,41 @@ export class SchematicNetLabelToolController {
     return { kind: "armed", name: validation.name, snapshot: this.snapshot() };
   }
 
-  buildPreview(document: SchematicDocument, point: Point | null, preferredWireId?: string): NetLabelPreviewProjection | null {
+  previewOrientation() {
+    return { rotation: this.previewRotation, mirrored: this.previewMirrored };
+  }
+
+  rotatePreview() {
+    this.previewRotation = (this.previewRotation + 90) % 360;
+    return this.previewOrientation();
+  }
+
+  mirrorPreview(axis: "x" | "y") {
+    const orientation = this.previewOrientation();
+    mirrorComponentOrientation(orientation, axis);
+    this.previewRotation = orientation.rotation;
+    this.previewMirrored = orientation.mirrored;
+    return this.previewOrientation();
+  }
+
+  buildPreview(
+    document: SchematicDocument,
+    point: Point | null,
+    preferredWireId?: string,
+    attachmentOverride?: NetLabelAttachment | null
+  ): NetLabelPreviewProjection | null {
     if (!this.armedName || !point) return null;
-    const attachment = wireAttachmentAtPoint(document, point, preferredWireId);
-    return attachment
-      ? { name: this.armedName, attachment: cloneAttachment(attachment) }
-      : null;
+    const attachment = attachmentOverride === undefined
+      ? wireAttachmentAtPoint(document, point, preferredWireId)
+      : attachmentOverride;
+    const anchor = attachment?.point ?? snapPoint(point);
+    return {
+      name: this.armedName,
+      attachment: attachment ? cloneAttachment(attachment) : null,
+      anchor: { ...anchor },
+      rotation: this.previewRotation,
+      mirrored: this.previewMirrored
+    };
   }
 
   preparePlacement(
@@ -112,7 +151,9 @@ export class SchematicNetLabelToolController {
       label: {
         id: createId(),
         name: this.armedName,
-        attachment: cloneAttachment(attachment)
+        attachment: cloneAttachment(attachment),
+        ...(this.previewRotation ? { rotation: this.previewRotation } : {}),
+        ...(this.previewMirrored ? { mirrored: true } : {})
       }
     };
   }
@@ -131,7 +172,7 @@ export class SchematicNetLabelToolController {
     this.drag = null;
     if (!label || !drag) return { kind: "ignored" };
 
-    const point = netLabelAttachmentPointFromPosition(cellPosition);
+    const point = netLabelAttachmentPointFromPosition(cellPosition, label.name);
     const attachment = wireAttachmentAtPoint(document, point);
     if (!attachment) {
       return {

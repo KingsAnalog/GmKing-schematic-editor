@@ -1,13 +1,19 @@
 import type { ComponentInstance, ComponentType } from "../types";
 
+export const BRANCH_CURRENT_MODELS = ["resistor", "capacitor", "inductor", "impedance", "admittance", "voltageSource", "currentSource",
+  "currentProbe", "vcvs", "vccs", "cccs", "ccvs"];
+
 export type AnalysisModel =
   | "ground"
   | "resistor"
   | "capacitor"
   | "inductor"
   | "impedance"
+  | "admittance"
   | "voltageSource"
   | "currentSource"
+  | "currentProbe"
+  | "differentialCurrentProbe"
   | "vcvs"
   | "vccs"
   | "cccs"
@@ -16,9 +22,15 @@ export type AnalysisModel =
   | "ota"
   | "diffAmp"
   | "diffOta"
-  | "idealGm"
   | "mosfet"
   | "bjt"
+  | "diode"
+  | "fixedSwitch"
+  | "singleInputAmplifier"
+  | "sum"
+  | "multiply"
+  | "delay"
+  | "functionBlock"
   | "blackBox"
   | "annotation";
 
@@ -33,15 +45,17 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   resistor: { model: "resistor" },
   capacitor: { model: "capacitor" },
   inductor: { model: "inductor" },
-  diode: { model: "blackBox" },
+  diode: { model: "diode" },
   impedance: { model: "impedance" },
+  admittance: { model: "admittance" },
   voltageSource: { model: "voltageSource" },
   currentSource: { model: "currentSource" },
   battery: { model: "voltageSource" },
-  iprobe: { model: "annotation" },
-  diffProbe: { model: "annotation" },
-  plus: { model: "annotation" },
-  multiply: { model: "annotation" },
+  iprobe: { model: "currentProbe" },
+  diffIProbe: { model: "differentialCurrentProbe" },
+  voltageProbe: { model: "annotation" },
+  plus: { model: "sum" },
+  multiply: { model: "multiply" },
   adc: { model: "annotation" },
   dac: { model: "annotation" },
   vcvs: { model: "vcvs" },
@@ -55,7 +69,6 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   diffAmp: { model: "diffAmp" },
   diffOta: { model: "diffOta" },
   diffComparator: { model: "annotation" },
-  idealGm: { model: "idealGm" },
   inverter: { model: "annotation" },
   digitalBuffer: { model: "annotation" },
   and: { model: "annotation" },
@@ -65,15 +78,15 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   xor: { model: "annotation" },
   xnor: { model: "annotation" },
   dff: { model: "annotation" },
-  analogBuffer: { model: "annotation" },
-  amp: { model: "annotation" },
-  gm: { model: "annotation" },
+  analogBuffer: { model: "singleInputAmplifier" },
+  amp: { model: "singleInputAmplifier" },
+  gm: { model: "singleInputAmplifier" },
   nmos: { model: "mosfet" },
   pmos: { model: "mosfet" },
   npn: { model: "bjt" },
   pnp: { model: "bjt" },
-  switch: { model: "annotation" },
-  spntSwitch: { model: "annotation" },
+  switch: { model: "fixedSwitch" },
+  spntSwitch: { model: "fixedSwitch" },
   transmissionGate: { model: "blackBox" },
   rectangle: { model: "blackBox" },
   triangle: { model: "blackBox" },
@@ -81,10 +94,10 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   arc: { model: "blackBox" },
   circle: { model: "blackBox" },
   polygon: { model: "blackBox" },
-  integrator: { model: "blackBox" },
-  differentiator: { model: "blackBox" },
-  delay: { model: "blackBox" },
-  filter: { model: "blackBox" },
+  integrator: { model: "functionBlock" },
+  differentiator: { model: "functionBlock" },
+  delay: { model: "delay" },
+  filter: { model: "functionBlock" },
   annotation: { model: "annotation" },
   sheetPort: { model: "annotation" },
   sheetBlock: { model: "blackBox" }

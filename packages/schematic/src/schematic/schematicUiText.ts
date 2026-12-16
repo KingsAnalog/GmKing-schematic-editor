@@ -13,8 +13,8 @@ const STATUS_ZH: Readonly<Record<string, string>> = {
   "Note deleted.": "已删除注释。",
   "Delete mode: click an object to delete it, drag a box to delete enclosed objects, Esc cancels.": "删除模式：点击对象删除，拖动框选删除框内对象，Esc 取消。",
   "Temporary Delete mode: click a component or wire to toggle it, drag a box to toggle enclosed components and wires, Esc cancels.": "临时删除模式：点击元件或导线切换删除状态，拖动框选切换框内对象，Esc 取消。",
-  "Wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish.": "导线模式：点击引脚、导线或网格点开始。双击或按 Enter 完成。",
-  "Wide wire mode: click a pin, wire, or grid point to start. Double-click or press Enter to finish.": "宽导线模式：点击引脚、导线或网格点开始。双击或按 Enter 完成。",
+  "Wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter.": "导线模式：点击引脚、导线或网格点开始。单击引脚或导线完成，也可双击或按 Enter。",
+  "Wide wire mode: click a pin, wire, or grid point to start. Click a pin or wire to finish, or use double-click or Enter.": "宽导线模式：点击引脚、导线或网格点开始。单击引脚或导线完成，也可双击或按 Enter。",
   "Stretch move: click an object or drag a box to move with connections. Esc cancels.": "拉伸移动：点选或框选对象，移动时保持连接。按 Esc 取消。",
   "Move only: click an object or drag a box to move without pulling attached wires. Esc cancels.": "仅移动：点选或框选对象，保留未选中导线的原位置。按 Esc 取消。",
   "Click to place the moved objects. Esc cancels.": "点击放下移动的对象。按 Esc 取消。",
@@ -97,8 +97,11 @@ const STATUS_ZH: Readonly<Record<string, string>> = {
   "The selected objects do not all support this property.": "部分所选对象不支持此属性。",
   "Property edit cancelled.": "已取消属性编辑。",
   "Voltage source setting updated.": "已更新电压源设置。",
+  "Inductor symbol updated.": "已更新电感符号。",
+  "Short pins updated.": "已更新短引脚。",
+  "The short pin change would alter existing connections.": "调整短引脚会改变现有连接，已取消。",
   "Component size updated.": "已更新器件尺寸。",
-  "Wire started from pin. Click to add bends. Double-click or press Enter to finish.": "已从引脚起线。单击添加拐点，双击或按 Enter 完成。",
+  "Wire started from a connection. Click a pin or wire to finish, or double-click on the grid.": "已从连接点起线。单击引脚或导线完成，悬空端点双击完成。",
   "Wire needs at least two distinct points.": "导线至少需要两个不同的点。",
   "Click a start point before finishing a wire.": "请先点击导线起点。",
   "No wire committed.": "没有完成的导线。",
@@ -166,8 +169,14 @@ const STATUS_ZH: Readonly<Record<string, string>> = {
   "The label is not attached to an active wire.": "标签尚未附着到有效导线。",
   "The supporting wire is temporarily deleted.": "标签所附着的导线已临时删除。",
   "No reference ground. Add a ground symbol or a net label named 0.": "没有参考地。请添加接地符号或名为 0 的网络标签。",
-  "MOSFET small-signal s-domain analysis is reserved for a later version.": "MOSFET 小信号 s 域分析暂未支持。",
-  "BJT small-signal s-domain analysis is not yet supported.": "暂不支持 BJT 小信号 s 域分析。",
+  "Symbolic analysis canceled.": "已停止符号分析。",
+  "Symbolic analysis timed out. Try assigning numeric component values.": "符号分析超时。可给部分参数填入数值后重试。",
+  "The symbolic expression exceeded the analysis budget. Try assigning numeric component values.": "符号表达式超出计算预算。可给部分参数填入数值后重试。",
+  "Symbolic MNA matrix is singular.": "节点方程没有唯一解，请检查浮置网络和重复的理想电压约束。",
+  "Passive RC admittance matrix is singular.": "RC 网络方程没有唯一解，请检查浮置网络。",
+  "The test voltage input is shorted by a wire or ideal voltage branch.": "测试电压的输入正负端被导线或理想电压支路短接。",
+  "Select a valid independent voltage or current source.": "请选择有效的独立电压源或电流源。",
+  "Select a valid output current branch.": "请选择有效的输出电流支路。",
   "Center-tapped inductor symbolic s-domain analysis is not yet supported.": "暂不支持中心抽头电感的符号 s 域分析。",
   "Coupled-inductor symbolic s-domain analysis is not yet supported.": "暂不支持耦合电感的符号 s 域分析。",
   "Symbolic analysis failed.": "符号分析失败。",
@@ -179,6 +188,7 @@ const STATUS_ZH: Readonly<Record<string, string>> = {
 };
 
 const STATUS_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^The short pin change conflicts with another net at (.+)\.$/, "短引脚在 $1 与其他网络冲突，已取消。"],
   [/^Switched to (.+)\. Move over the canvas and click to place the copied objects\.$/, "已切换到 $1。将指针移到画布上，点击放置复制的对象。"],
   [/^Moved (\d+) object\(s\) to (.+)\.$/, "已将 $1 个对象移到「$2」。"],
   [/^(\d+) shapes? updated\.$/, "已更新 $1 个图形。"],
@@ -232,7 +242,6 @@ const STATUS_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Could not copy selected schematic JSON: (.+)$/, "无法复制选区 JSON：$1"],
   [/^Could not export selected schematic PNG: (.+)$/, "无法导出选区 PNG：$1"],
   [/^Switched to (.+)\.$/, "已切换到 $1。"],
-  [/^Symbol template: (.+)\.$/, "符号模板：$1。"],
   [/^Selected (.+)\. M\/stretch move pulls attached wires; Shift-click adds; Ctrl-click deselects\.$/,
     "已选择 $1。M 拉伸移动会带动相连导线，Shift 点击加选，Ctrl 点击取消选择。"],
   [/^Selected (.+)\. Shift\+M\/move-only leaves attached wires in place; Shift-click adds; Ctrl-click deselects\.$/,
@@ -273,7 +282,72 @@ export function localizeSchematicStatus(text: string) {
   return parameterLabel(text);
 }
 
-export function localizeAnalysisDiagnostic(text: string) {
+export function localizeAnalysisDiagnostic(text: string): string {
+  if (schematicLanguage() === "zh") {
+    const modeMessages: Record<string, string> = {
+      "Choose two distinct non-ground nets for each differential port.": "请为每个差分端口选择两个不同的非接地网络。",
+      "Choose two distinct independent sources of the selected type.": "请选择两个不同且类型相同的独立激励源。",
+      "Each differential input source must connect two distinct nets.": "每个差分激励源须连接到两个不同的网络。",
+      "Connect the voltage sources' n terminals to the same reference and their p terminals to distinct inputs.": "请将两个电压源的 n 端接到同一个参考网，p 端接到不同的输入网。",
+      "Connect the current sources' p terminals to the same reference and their n terminals to distinct inputs.": "请将两个电流源的 p 端接到同一个参考网，n 端接到不同的输入网。",
+      "Differential symmetry was not verified for the selected ports.": "未能确认所选端口之间的差分对称性。",
+      "An ideal voltage branch conflicts with the two reference-grounded inputs.": "有理想电压支路与对地输入激励冲突。",
+      "An ideal voltage branch shorts a differential current input.": "有理想电压支路短接了差分电流输入。",
+      "Select a current probe for loop analysis.": "请选择环路中的电流探针。",
+      "The probe terminals must be on distinct, non-ground nets. Check for wires bypassing the probe.": "探针端子须连接到不同的非接地网络。请检查是否有导线旁路探针。",
+      "Every probe terminal must connect to the loop circuit.": "请将探针的每个端子接入环路。",
+      "The loop circuit contains redundant ideal voltage branches.": "环路中存在重复的理想电压支路。",
+      "An ideal voltage branch bypasses the loop cut or fixes a probe terminal voltage.": "有理想电压支路旁路截面或钳位了探针端子。",
+      "The loop return-ratio denominator is zero.": "环路回返比的分母为零。",
+      "The loop has differential/common-mode coupling. This result is a modal projection.": "该环路存在差模与共模耦合，当前结果为所选模式的投影。",
+      "Choose a valid positive loop sweep range.": "请输入有效的扫频范围，终止频率须大于起始频率，且起始频率须大于零。",
+      "Enter a loop sweep point count between 2 and 8192.": "请输入 2 至 8192 之间的整数采样点数。",
+      "Choose a valid positive frequency sweep range.": "请输入有效的频率扫描范围，终止频率须大于起始频率，且起始频率须大于零。",
+      "Enter a frequency sweep point count between 2 and 8192.": "请输入 2 至 8192 之间的整数采样点数。",
+      "A loop sweep requires a rational transfer polynomial.": "扫频需要能以有理多项式表示的环路回返比。",
+      "A loop coefficient is not finite.": "环路系数含有非有限数值。",
+      "Some frequencies have zero or undefined loop magnitude.": "部分频率的环路幅值为零或未定义。",
+      "No 0 dB crossing found in the sweep range.": "扫频范围内未找到 0 dB 交越。",
+      "No negative-real-axis phase crossing found in the sweep range.": "扫频范围内未找到负实轴相位交越。",
+      "Multiple loop crossings found.": "在扫频范围内找到了多次环路交越。",
+      "Zero transfer function in the sweep range.": "扫频范围内传递函数为零。",
+      "Some frequencies have zero or undefined gain.": "部分频率的幅值为零或未定义。",
+      "A transfer function is required for frequency sweep.": "频率扫描需要可用的传递函数。",
+      "A frequency sweep requires a transfer function.": "频率扫描需要可用的传递函数。",
+      "A differential sweep requires modal transfer functions.": "差分扫描需要差模与共模传递函数。",
+      "The exact delay phase branch could not be determined reliably; use a denser sweep or a rational approximation.": "无法可靠确定精确延时的相位分支；请使用更密集的扫频或选择有理近似。",
+      "Enter a positive frequency in Hz.": "请输入大于零的频率（Hz）。",
+      "The transfer function has zero magnitude at this frequency.": "该频率下传递函数的幅值为零。",
+      "The transfer function has a non-finite value at this frequency.": "该频率下传递函数的数值不是有限值。",
+      "The transfer function is undefined at this frequency.": "该频率下传递函数未定义。"
+    };
+    if (Object.hasOwn(modeMessages, text)) return modeMessages[text];
+    const sweepParameter = /^Supply numeric values for (.+)\.$/.exec(text);
+    if (sweepParameter) return "请为以下参数填写数值：" + sweepParameter[1] + "。";
+    const invalidAssignment = /^Invalid loop sweep parameter: (.+)\. Use NAME=value in SI units\.$/.exec(text);
+    if (invalidAssignment) return "无效的扫频参数：" + invalidAssignment[1] + "。请输入 NAME=value，数值使用 SI 单位。";
+    const duplicateAssignment = /^Duplicate loop sweep parameter: (.+)\.$/.exec(text);
+    if (duplicateAssignment) return "扫频参数重复：" + duplicateAssignment[1] + "。";
+    const invalidFrequencyAssignment = /^Invalid frequency sweep parameter: (.+)\. Use NAME=value in SI units\.$/.exec(text);
+    if (invalidFrequencyAssignment) return "无效的频率扫描参数：" + invalidFrequencyAssignment[1] + "。请输入 NAME=value，数值使用 SI 单位。";
+    const duplicateFrequencyAssignment = /^Duplicate frequency sweep parameter: (.+)\.$/.exec(text);
+    if (duplicateFrequencyAssignment) return "频率扫描参数重复：" + duplicateFrequencyAssignment[1] + "。";
+    const reserved = /^(.+): "(.+)" is reserved in symbolic analysis\. Use a different parameter name\.$/.exec(text);
+    if (reserved) return reserved[1] + "：符号分析保留名称“" + reserved[2] + "”，请更换参数名。";
+    const paired = /^(Matched unspecified small-signal parameters|Differential parameter mismatch): (.+)$/.exec(text);
+    if (paired) return (paired[1].startsWith("Matched") ? "已按匹配处理未指定的小信号参数：" : "差分器件参数失配：") + paired[2];
+    const impedance = /^(Zin|Zout) · (.+)$/.exec(text);
+    if (impedance) return impedance[1] + " · " + localizeAnalysisDiagnostic(impedance[2]);
+    const device = /^(.*): (shorted or redundant ideal voltage branch|small-signal terminal is floating|use a valid small-signal value or symbol)\.$/.exec(text);
+    if (device) {
+      const messages: Record<string, string> = {
+        "shorted or redundant ideal voltage branch": "理想电压支路被短接或存在重复约束。",
+        "small-signal terminal is floating": "小信号端子悬空。",
+        "use a valid small-signal value or symbol": "请输入有效的小信号数值或参数符号。"
+      };
+      return device[1] + " · " + messages[device[2]];
+    }
+  }
   const port = /^Missing or invalid (inputP|inputN|outputP|outputN) net selection\.$/.exec(text);
   if (port && schematicLanguage() === "zh") {
     const names = { inputP: "输入 +", inputN: "输入 −", outputP: "输出 +", outputN: "输出 −" };
@@ -296,7 +370,9 @@ const NETLIST_DIAGNOSTIC_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(.+) must start with (.+) for (.+)\.$/, "$1 属于 $3，其编号须以 $2 开头。"],
   [/^(.+) is not connected; using (.+)\.$/, "$1 未连接，已使用 $2。"],
   [/^Net "(.*)" on (.+) is not a valid SPICE identifier\.$/, "$2 上的网络名称“$1”不是有效的 SPICE 标识符。"],
-  [/^(.+) has no bulk pin; bulk follows source (.+)\.$/, "$1 无体端引脚，体端已连接到源端网络 $2。"],
+  [/^(.+) has no bulk pin; bulk connects to (.+)\.$/, "$1 无体端引脚，体端接至 $2。"],
+  [/^(.+) needs a VDD network for its implicit control connection\.$/, "$1 的隐式控制端连接需要 VDD 网络。"],
+  [/^(.+) needs a VDD network for its implicit bulk connection\.$/, "$1 的隐式体端连接需要 VDD 网络。"],
   [/^(.+) bulk is floating; using (.+)\.$/, "$1 的体端悬空，已使用 $2。"],
   [/^(.+) (M|NF) must be a positive integer; using 1\.$/, "$1 的 $2 须为正整数，已使用 1。"],
   [/^(.+) uses an unsupported source type "(.*)"\.$/, "$1 的源类型“$2”暂不受支持。"],
