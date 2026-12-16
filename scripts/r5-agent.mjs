@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { clickSelector, evaluate, launchBrowser, navigate, openPage, serveDist, waitFor } from "./browser-smoke.mjs";
 
 const endpoint = "http://127.0.0.1:43765/agent";
-const connectorFile = "connector-1.1.0.mjs";
+const connectorFile = "connector-1.1.1.mjs";
 const connectorSha256 = "23e199a4c62dc51c04deac91b8b0d2322bea4ad162d29218c1ed5c01c9d37403";
 const server = await serveDist(fileURLToPath(new URL("../apps/web/dist", import.meta.url)));
 let browser, page, token, connector, downloadDirectory;

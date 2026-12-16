@@ -182,7 +182,7 @@ button, input, select, textarea { font: inherit; }
   background: var(--accent-soft);
   color: var(--accent);
 }
-:root[data-effective-theme="light"] #app .schematic-shell:not(.is-layout-narrow) .schematic-toolbar {
+#app .schematic-shell:not(.is-layout-narrow) .schematic-toolbar {
   justify-content: center;
 }
 
