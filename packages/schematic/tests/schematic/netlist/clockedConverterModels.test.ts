@@ -59,16 +59,16 @@ describe("clocked converter netlists", () => {
     expect(design.diagnostics.filter(item => item.severity === "error")).toEqual([]);
     const adc = design.instances.find(instance => instance.componentId === "ADC1")!;
     const dac = design.instances.find(instance => instance.componentId === "DAC1")!;
-    expect(adc.master).toBe(`gmking_adc_8_clocked_${edge}`);
-    expect(dac.master).toBe(`gmking_dac_8_clocked_${edge}`);
-    expect(adc.nodes).toEqual(["VIN", "D_7", "D_6", "D_5", "D_4", "D_3", "D_2", "D_1", "D_0", "CLK", "VDD"]);
-    expect(dac.nodes).toEqual(["D_7", "D_6", "D_5", "D_4", "D_3", "D_2", "D_1", "D_0", "VOUT", "CLK", "VDD"]);
-    expect(adc.params).toEqual({ refl: "0", refh: "0", refh_vdd: "1" });
-    expect(dac.params).toEqual({ refl: "0", refh: "0", refh_vdd: "1" });
+    expect(adc.master).toBe(`gmking_adc_8_clocked_${edge}_ideal0`);
+    expect(dac.master).toBe(`gmking_dac_8_clocked_${edge}_ideal0`);
+    expect(adc.nodes).toEqual(["VIN", "D_7", "D_6", "D_5", "D_4", "D_3", "D_2", "D_1", "D_0", "CLK", "VDD", "0"]);
+    expect(dac.nodes).toEqual(["D_7", "D_6", "D_5", "D_4", "D_3", "D_2", "D_1", "D_0", "VOUT", "CLK", "VDD", "0"]);
+    expect(adc.params).toEqual({ refl: "0", refh: "0", refh_vdd: "1", td: "0", trise: "0", tfall: "0" });
+    expect(dac.params).toEqual({ refl: "0", refh: "0", refh_vdd: "1", td: "0", trise: "0", tfall: "0" });
     for (const format of ["spice", "spectre"] as const) {
       const text = printNetlist(design, format);
-      expect(text).toContain(`gmking_adc_8_clocked_${edge}`);
-      expect(text).toContain(`gmking_dac_8_clocked_${edge}`);
+      expect(text).toContain(`gmking_adc_8_clocked_${edge}_ideal0`);
+      expect(text).toContain(`gmking_dac_8_clocked_${edge}_ideal0`);
       expect(text).toContain("T_pw");
       expect(text).toContain("T_value");
       expect(text).toContain("B_sample");
@@ -88,11 +88,14 @@ describe("clocked converter netlists", () => {
     expect(spice).toContain("T_adc_update_d n_adc_update_buf 0 n_adc_update_d 0 Z0=50 TD={15p}");
     expect(spice).toContain("B_adc_update");
     expect(spice).toContain("B_lat7");
-    expect(spice).toContain("B_d7 d7 0 v=(v(n_bit_7)>(v(vdd)/2))?v(vdd):0");
-    expect(spice).toContain("B_sample 0 n_state i=(v(n_samp)>(v(vdd)/2))?((v(n_value_d)-v(n_state))*2000):0");
+    expect(spice).toContain("B_adc_update n_adc_update_pulse 0 v=(v(n_adc_update)>((v(vdd)+v(vss))/2))?((v(n_adc_update_d)<((v(vdd)+v(vss))/2))?v(vdd):v(vss)):v(vss)");
+    expect(spice).toContain("B_tgt_b7 b7_n_tgt 0 v=(v(n_bit_7)>((v(vdd)+v(vss))/2))?v(vdd):v(vss)");
+    expect(spice).toContain("E_out_b7 d7 0 b7_n_tgt 0 1");
+    expect(spice).toContain("B_sample 0 n_state i=(v(n_samp)>((v(vdd)+v(vss))/2))?((v(n_value_d)-v(n_state))*2000):0");
     expect(spice).toContain("R_state n_state 0 1T");
     expect(spice).toContain("T_value n_value 0 n_value_d 0 Z0=50 TD={11p}");
-    expect(spice).toContain("B_out out 0 v=v(n_state)");
+    expect(spice).toContain("B_tgt n_tgt 0 v=v(n_state)");
+    expect(spice).toContain("B_out out 0 v=v(n_tgt)");
     expect(spice).toContain("B_span n_span 0 v=v(n_refh)-v(n_refl)");
     expect(spice).toContain("B_u n_u 0 v=((v(n_span)>1e-12)?max(0,min(1,(v(n_state)-v(n_refl))/max(v(n_span),1e-12))):0)");
   });
@@ -103,6 +106,41 @@ describe("clocked converter netlists", () => {
       expect(text).toMatch(edge === "rising"
         ? /B_clkact n_clkact 0 v=v\(clk\)/
         : /B_clkact n_clkact 0 v=\(v\(vdd\)\+v\(vss\)-v\(clk\)\)|B_clkact n_clkact 0 v=\(v\(vdd\)-v\(clk\)\)/);
+    }
+  });
+
+  it("keeps clocked converter sampler and ADC code pulses idle at vss", () => {
+    const design = buildStructuralNetlist(clockedLoop("falling"));
+    for (const format of ["spice", "spectre"] as const) {
+      const text = printNetlist(design, format);
+      expect(text).toContain("?v(vdd):v(vss)):v(vss)");
+      expect(text).toContain("B_adc_update");
+      expect(text).toContain("v(n_adc_update)>((v(vdd)+v(vss))/2)");
+      expect(text).toContain("v(n_adc_update_d)<((v(vdd)+v(vss))/2)");
+      expect(text).toContain("v(n_samp)>((v(vdd)+v(vss))/2)");
+      expect(text).not.toContain("?v(vdd):0):0");
+    }
+  });
+
+  it("applies converter output timing after clocked sampling", () => {
+    const document = clockedLoop("rising");
+    for (const id of ["ADC1", "DAC1"]) {
+      Object.assign(document.components.find(component => component.id === id)!.values, {
+        td: "10n", trise: "2n", tfall: "4n"
+      });
+    }
+    const design = buildStructuralNetlist(document);
+    expect(design.instances.find(instance => instance.componentId === "ADC1")?.master)
+      .toBe("gmking_adc_8_clocked_rising_stretch_low_delay");
+    expect(design.instances.find(instance => instance.componentId === "DAC1")?.master)
+      .toBe("gmking_dac_8_clocked_rising_stretch_low_delay");
+    for (const format of ["spice", "spectre"] as const) {
+      const text = printNetlist(design, format);
+      expect(text).toContain("B_tgt_b7");
+      expect(text).toContain("E_out_b7");
+      expect(text).toContain("B_slew");
+      expect(text).toContain("T_adc_update");
+      expect(text).toContain("B_adc_update");
     }
   });
 });

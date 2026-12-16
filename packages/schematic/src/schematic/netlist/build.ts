@@ -903,6 +903,18 @@ export function buildStructuralNetlist(
             instance.id);
           continue;
         }
+        const td = readTime("td");
+        const trise = readTime("trise");
+        const tfall = readTime("tfall");
+        if (td === null || trise === null || tfall === null) continue;
+        const supplies = digitalSupplyPinIds(instance);
+        const vdd = supplies.vdd ? pinNet("vdd") : "VDD";
+        const vss = supplies.vss ? pinNet("vss") : "0";
+        const timingSuffix = dffTimingSuffix(
+          parseEngineeringValue(td, { baseUnit: "s" }),
+          parseEngineeringValue(trise, { baseUnit: "s" }),
+          parseEngineeringValue(tfall, { baseUnit: "s" })
+        );
         const busPinId = digital === "adc" ? "out" : "in";
         const members = netMembersForPin(resolution, instance.id, busPinId);
         const busNets = Array.from({ length: bits.bits }, (_, index) => {
@@ -920,16 +932,18 @@ export function buildStructuralNetlist(
           return canonical(internal);
         });
         const nodes = digital === "adc"
-          ? [pinNet("in"), ...busNets, ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"]
-          : [...busNets, pinNet("out"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"];
+          ? [pinNet("in"), ...busNets, ...(clock === "none" ? [] : [pinNet("clk")]), vdd, vss]
+          : [...busNets, pinNet("out"), ...(clock === "none" ? [] : [pinNet("clk")]), vdd, vss];
+        const base = `${digital === "adc" ? "gmking_adc" : "gmking_dac"}_${bits.bits}${clock === "none" ? "" : `_clocked_${clock}`}`;
         instances.push({
           componentId: instance.id, ref,
-          master: `${digital === "adc" ? "gmking_adc" : "gmking_dac"}_${bits.bits}${clock === "none" ? "" : `_clocked_${clock}`}`,
+          master: base + timingSuffix,
           type: instance.type, kind: "digital", nodes,
           params: {
             refl: low.expression,
             refh: high.kind === "vdd" ? "0" : high.expression,
-            refh_vdd: high.kind === "vdd" ? "1" : "0"
+            refh_vdd: high.kind === "vdd" ? "1" : "0",
+            td, trise, tfall
           }
         });
         continue;

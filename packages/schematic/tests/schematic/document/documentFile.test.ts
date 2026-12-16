@@ -453,6 +453,46 @@ describe("single schematic document file codec", () => {
     }
   });
 
+  it("round trips converter timing fields and supply visibility settings", () => {
+    const document = documentFixture();
+    document.components.push(component("adc-1", "ADC1", {
+      type: "adc",
+      x: 320,
+      values: {
+        td: "2n", trise: "1n", tfall: "3n",
+        "pinVisible:vdd": "true", "pinVisible:vss": "true"
+      }
+    }));
+    document.components.push(component("dac-1", "DAC1", {
+      type: "dac",
+      x: 420,
+      values: { clock: "falling", td: "5n", trise: "2n", tfall: "4n" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "adc-1")?.values).toEqual({
+      td: "2n", trise: "1n", tfall: "3n",
+      "pinVisible:vdd": "true", "pinVisible:vss": "true"
+    });
+    expect(restored.components.find(candidate => candidate.id === "dac-1")?.values).toEqual({
+      clock: "falling", td: "5n", trise: "2n", tfall: "4n"
+    });
+
+    for (const type of ["adc", "dac"] as const) {
+      for (const key of ["td", "trise", "tfall"] as const) {
+        for (const value of ["-1n", "bad value"]) {
+          const file = emptyFile();
+          file.schematic.components.push(component(`bad-${type}-${key}`, "X1", {
+            type,
+            values: { [key]: value }
+          }));
+          expectFileError(() => parseValue(file), "invalid-schema");
+        }
+      }
+    }
+  });
+
   it("round trips amplifier pole modes and keeps linear numeric or symbolic gain values unchanged", () => {
     const document = documentFixture();
     document.components.push(component("opamp-1", "U1", {

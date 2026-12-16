@@ -568,9 +568,10 @@ function buildComponentInput(
   }
 
   if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff"
-    || component.type === "comparator" || component.type === "diffComparator")) {
+    || component.type === "comparator" || component.type === "diffComparator"
+    || component.type === "adc" || component.type === "dac")) {
     const dff = components.every(component => component.type === "dff");
-    input.sourceFields = dff
+    const timingFields = dff
       ? DFF_TIMING_KEYS.map(key => ({
           key,
           label: DFF_TIMING_LABELS[key],
@@ -583,6 +584,7 @@ function buildComponentInput(
           unit: "s",
           value: aggregateValues(components.map(component => digitalTimingValue(component, key)))
         }));
+    input.sourceFields = [...(input.sourceFields ?? []), ...timingFields];
   }
 
   if (components.every(component => component.type === "transmissionGate")) {

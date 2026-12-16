@@ -26,6 +26,7 @@ import {
 import { buildStructuralNetlist } from "../../../src/schematic/netlist/build";
 import { printNetlist } from "../../../src/schematic/netlist/print";
 import { buildProjectNetlist } from "../../../src/schematic/netlist/project";
+import { buildSchematicPropertyPanelInput } from "../../../src/schematic/propertyPanelProjection";
 import {
   blockFields,
   refreshProjectSymbols,
@@ -163,17 +164,17 @@ describe("converter bit width and bus ports", () => {
       const adc = design.instances.find(instance => instance.componentId === "ADC1")!;
       const dac = design.instances.find(instance => instance.componentId === "DAC1")!;
       const expected = Array.from({ length: bits }, (_, index) => `D_${bits - 1 - index}`);
-      expect(adc.master).toBe(`gmking_adc_${bits}`);
-      expect(dac.master).toBe(`gmking_dac_${bits}`);
-      expect(adc.nodes).toEqual(["VIN", ...expected, "VDD"]);
-      expect(dac.nodes).toEqual([...expected, "VOUT", "VDD"]);
+      expect(adc.master).toBe(`gmking_adc_${bits}_ideal0`);
+      expect(dac.master).toBe(`gmking_dac_${bits}_ideal0`);
+      expect(adc.nodes).toEqual(["VIN", ...expected, "VDD", "0"]);
+      expect(dac.nodes).toEqual([...expected, "VOUT", "VDD", "0"]);
       expect(design.ports).toEqual(["VIN", ...expected, "VOUT", "VDD"]);
       const spice = printNetlist(design, "spice");
       const spectre = printNetlist(design, "spectre");
-      expect(spice).toContain(`.subckt gmking_adc_${bits} in ${expected.map(name => name.replace("D_", "d")).join(" ")} vdd`);
-      expect(spice).toContain(`.subckt gmking_dac_${bits} ${expected.map(name => name.replace("D_", "d")).join(" ")} out vdd`);
-      expect(spectre).toContain(`subckt gmking_adc_${bits} (in ${expected.map(name => name.replace("D_", "d")).join(" ")} vdd)`);
-      expect(spectre).toContain(`subckt gmking_dac_${bits} (${expected.map(name => name.replace("D_", "d")).join(" ")} out vdd)`);
+      expect(spice).toContain(`.subckt gmking_adc_${bits}_ideal0 in ${expected.map(name => name.replace("D_", "d")).join(" ")} vdd vss`);
+      expect(spice).toContain(`.subckt gmking_dac_${bits}_ideal0 ${expected.map(name => name.replace("D_", "d")).join(" ")} out vdd vss`);
+      expect(spectre).toContain(`subckt gmking_adc_${bits}_ideal0 (in ${expected.map(name => name.replace("D_", "d")).join(" ")} vdd vss)`);
+      expect(spectre).toContain(`subckt gmking_dac_${bits}_ideal0 (${expected.map(name => name.replace("D_", "d")).join(" ")} out vdd vss)`);
     }
   });
 
@@ -181,9 +182,9 @@ describe("converter bit width and bus ports", () => {
     const descending = buildStructuralNetlist(converterLoopDocument(4, "DATA<3:0>"));
     const ascending = buildStructuralNetlist(converterLoopDocument(4, "DATA<0:3>"));
     expect(descending.instances.find(instance => instance.componentId === "ADC1")?.nodes)
-      .toEqual(["VIN", "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VDD"]);
+      .toEqual(["VIN", "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VDD", "0"]);
     expect(ascending.instances.find(instance => instance.componentId === "ADC1")?.nodes)
-      .toEqual(["VIN", "DATA_0", "DATA_1", "DATA_2", "DATA_3", "VDD"]);
+      .toEqual(["VIN", "DATA_0", "DATA_1", "DATA_2", "DATA_3", "VDD", "0"]);
     const ascendingDocument = converterLoopDocument(4, "DATA<0:3>");
     const resolution = resolveSchematicNets(ascendingDocument);
     expect(netMembersForPin(resolution, "ADC1", "out"))
@@ -251,7 +252,7 @@ describe("converter bit width and bus ports", () => {
       && !(item.code === "FLOATING_PIN" && item.componentId === "ADC1" && item.pinId === "in"))).toEqual([]);
     const spice = printNetlist(design, "spice");
     expect(spice).toContain(".subckt converter_child D_7 D_6 D_5 D_4 D_3 D_2 D_1 D_0");
-    expect(spice).toMatch(/XADC1 \S+ D_7 D_6 D_5 D_4 D_3 D_2 D_1 D_0 VDD gmking_adc_8/);
+    expect(spice).toMatch(/XADC1 \S+ D_7 D_6 D_5 D_4 D_3 D_2 D_1 D_0 VDD 0 gmking_adc_8_ideal0/);
     expect(spice).toContain("X1 DATA_7 DATA_6 DATA_5 DATA_4 DATA_3 DATA_2 DATA_1 DATA_0 converter_child");
   });
 
@@ -263,7 +264,7 @@ describe("converter bit width and bus ports", () => {
     }));
     const directAdc = directDesign.instances.find(instance => instance.componentId === "ADC1")!;
     const directDac = directDesign.instances.find(instance => instance.componentId === "DAC1")!;
-    expect(directDac.nodes).toHaveLength(6);
+    expect(directDac.nodes).toHaveLength(7);
     expect(directDac.nodes.slice(0, 4)).not.toContain("DATA_3");
     expect(directDac.nodes.slice(0, 4).some(node => node.startsWith("DATA_"))).toBe(false);
     expect(new Set(directDac.nodes.slice(0, 4).filter(node => directAdc.nodes.includes(node))).size).toBe(0);
@@ -277,7 +278,7 @@ describe("converter bit width and bus ports", () => {
     const sameLabelAdc = sameLabelDesign.instances.find(instance => instance.componentId === "ADC1")!;
     const sameLabelDac = sameLabelDesign.instances.find(instance => instance.componentId === "DAC1")!;
     expect(sameLabelAdc.nodes).toEqual(["VIN", "DATA_7", "DATA_6", "DATA_5", "DATA_4",
-      "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VDD"]);
+      "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VDD", "0"]);
     expect(sameLabelDac.nodes.slice(0, 4).some(node => node.startsWith("DATA_"))).toBe(false);
     expect(new Set(sameLabelDac.nodes.slice(0, 4).filter(node => sameLabelAdc.nodes.includes(node))).size).toBe(0);
 
@@ -291,7 +292,7 @@ describe("converter bit width and bus ports", () => {
     const explicitDesign = buildStructuralNetlist(explicit);
     expect(explicitDesign.diagnostics.filter(item => item.code === "BUS_WIDTH_MISMATCH")).toEqual([]);
     expect(explicitDesign.instances.find(instance => instance.componentId === "DAC1")?.nodes)
-      .toEqual(["DATA_3", "DATA_2", "DATA_1", "DATA_0", "VOUT", "VDD"]);
+      .toEqual(["DATA_3", "DATA_2", "DATA_1", "DATA_0", "VOUT", "VDD", "0"]);
     for (const format of ["spice", "spectre"] as const) {
       const text = printNetlist(explicitDesign, format);
       expect(text).toContain("gmking_dac_4");
@@ -312,7 +313,7 @@ describe("converter bit width and bus ports", () => {
     expect(editedAdc.nodes.slice(1, 5).some(node => node.startsWith("DATA_"))).toBe(false);
     expect(editedDesign.instances.find(instance => instance.componentId === "DAC1")?.nodes)
       .toEqual(["DATA_7", "DATA_6", "DATA_5", "DATA_4",
-        "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VOUT", "VDD"]);
+        "DATA_3", "DATA_2", "DATA_1", "DATA_0", "VOUT", "VDD", "0"]);
   });
 
   it("reports invalid bit widths and reference ranges explicitly", () => {
@@ -367,8 +368,8 @@ describe("ADC and DAC behavioral netlists", () => {
     for (const format of ["spice", "spectre"] as const) {
       const design = buildStructuralNetlist(converterLoopDocument(8, "D<7:0>"));
       const text = printNetlist(design, format);
-      expect(text).toContain("gmking_adc_8");
-      expect(text).toContain("gmking_dac_8");
+      expect(text).toContain("gmking_adc_8_ideal0");
+      expect(text).toContain("gmking_dac_8_ideal0");
       expect(text).toContain("refl=0 refh=0 refh_vdd=1");
       expect(text).toContain("B_refl");
       expect(text).toContain("B_refh");
@@ -395,11 +396,11 @@ describe("ADC and DAC behavioral netlists", () => {
     }
     const custom = buildStructuralNetlist(customDocument);
     expect(custom.instances.find(instance => instance.componentId === "ADC1")?.params)
-      .toEqual({ refl: "0.2", refh: "2.8", refh_vdd: "0" });
+      .toEqual({ refl: "0.2", refh: "2.8", refh_vdd: "0", td: "0", trise: "0", tfall: "0" });
     expect(custom.instances.find(instance => instance.componentId === "DAC1")?.params)
-      .toEqual({ refl: "0.2", refh: "2.8", refh_vdd: "0" });
-    expect(printNetlist(custom, "spice")).toContain("gmking_adc_8 refl=0.2 refh=2.8 refh_vdd=0");
-    expect(printNetlist(custom, "spectre")).toContain("gmking_dac_8 refl=0.2 refh=2.8 refh_vdd=0");
+      .toEqual({ refl: "0.2", refh: "2.8", refh_vdd: "0", td: "0", trise: "0", tfall: "0" });
+    expect(printNetlist(custom, "spice")).toContain("gmking_adc_8_ideal0 refl=0.2 refh=2.8 refh_vdd=0 td=0 trise=0 tfall=0");
+    expect(printNetlist(custom, "spectre")).toContain("gmking_dac_8_ideal0 refl=0.2 refh=2.8 refh_vdd=0 td=0 trise=0 tfall=0");
 
     const namedDocument = converterLoopDocument(8, "D<7:0>");
     for (const id of ["ADC1", "DAC1"]) {
@@ -409,10 +410,97 @@ describe("ADC and DAC behavioral netlists", () => {
     }
     const named = buildStructuralNetlist(namedDocument);
     expect(named.instances.find(instance => instance.componentId === "ADC1")?.params)
-      .toEqual({ refl: "REF_LOW", refh: "REF_HIGH", refh_vdd: "0" });
+      .toEqual({ refl: "REF_LOW", refh: "REF_HIGH", refh_vdd: "0", td: "0", trise: "0", tfall: "0" });
     expect(named.parameters).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "REF_LOW", value: "0" }),
       expect.objectContaining({ name: "REF_HIGH", value: "1" })
     ]));
+  });
+});
+
+describe("converter timing fields and supply pins", () => {
+  it("projects timing fields and supply pin settings for all clock modes", () => {
+    for (const type of ["adc", "dac"] as const) {
+      for (const clock of [undefined, "rising", "falling"] as const) {
+        const part = component(type, "X1", clock ? { clock } : {});
+        const document = createSchematicDocument({ components: [part] });
+        const input = buildSchematicPropertyPanelInput({
+          document,
+          targets: { components: [part], wires: [], junctionPoints: [], netLabels: [], notes: [] },
+          hasSelection: true
+        });
+        expect(input.component?.sourceFields?.map(field => field.key))
+          .toEqual(["vrefLow", "vrefHigh", "td", "trise", "tfall"]);
+        expect(input.component?.sourceFields?.slice(-3).map(field => field.unit)).toEqual(["s", "s", "s"]);
+        expect(input.component?.pinSettings?.map(pin => pin.id))
+          .toEqual(type === "adc" ? ["out", "vdd", "vss"] : ["in", "vdd", "vss"]);
+        expect(input.component?.pinSettings?.filter(pin => pin.id === "vdd" || pin.id === "vss")
+          .every(pin => pin.visible.state === "uniform" && !pin.visible.value)).toBe(true);
+      }
+      for (const clock of [undefined, "rising", "falling"] as const) {
+        const part = component(type, "X1", {
+          ...(clock ? { clock } : {}), td: "2n", trise: "1n", tfall: "3n"
+        });
+        expect(componentValueIssue(part)).toBeNull();
+      }
+    }
+  });
+
+  it("connects visible converter supplies and diagnoses floating ones", () => {
+    const visible = { "pinVisible:vdd": "true", "pinVisible:vss": "true" };
+    const document = connectedDocument([
+      { part: { ...component("adc", "ADC1", visible), x: 200, y: 180 },
+        nets: { in: "VIN", out: "D<7:0>", vdd: "VDD_A", vss: "VSS_A" } },
+      { part: { ...component("dac", "DAC1", visible), x: 520, y: 180 },
+        nets: { in: "D<7:0>", out: "VOUT", vdd: "VDD_B", vss: "VSS_B" } }
+    ]);
+    const design = buildStructuralNetlist(document);
+    expect(design.diagnostics.filter(item => item.code === "FLOATING_PIN")).toEqual([]);
+    expect(design.instances.find(instance => instance.componentId === "ADC1")?.nodes.slice(-2))
+      .toEqual(["VDD_A", "VSS_A"]);
+    expect(design.instances.find(instance => instance.componentId === "DAC1")?.nodes.slice(-2))
+      .toEqual(["VDD_B", "VSS_B"]);
+
+    const floating = connectedDocument([{
+      part: { ...component("adc", "ADC2", visible), x: 200, y: 180 },
+      nets: { in: "VIN2", out: "D<7:0>" }
+    }]);
+    const diagnostics = buildStructuralNetlist(floating).diagnostics;
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "FLOATING_PIN", componentId: "ADC2", pinId: "vdd" }),
+      expect.objectContaining({ code: "FLOATING_PIN", componentId: "ADC2", pinId: "vss" })
+    ]));
+  });
+
+  it("applies per-bit ADC timing and analog DAC timing after conversion", () => {
+    const document = converterLoopDocument(8, "D<7:0>");
+    for (const id of ["ADC1", "DAC1"]) {
+      Object.assign(document.components.find(component => component.id === id)!.values, {
+        td: "10n", trise: "2n", tfall: "4n"
+      });
+    }
+    const design = buildStructuralNetlist(document);
+    const adc = design.instances.find(instance => instance.componentId === "ADC1")!;
+    const dac = design.instances.find(instance => instance.componentId === "DAC1")!;
+    expect(adc.master).toBe("gmking_adc_8_stretch_low_delay");
+    expect(dac.master).toBe("gmking_dac_8_stretch_low_delay");
+    expect(adc.params).toEqual({
+      refl: "0", refh: "0", refh_vdd: "1", td: "1e-8", trise: "2e-9", tfall: "4e-9"
+    });
+    expect(dac.params).toEqual(adc.params);
+
+    for (const format of ["spice", "spectre"] as const) {
+      const text = printNetlist(design, format);
+      expect(text).toContain("B_tgt_b7");
+      expect(text).toContain("E_out_b7");
+      expect(text).toContain("B_slew");
+      expect(text).toContain("B_out");
+    }
+    expect(printNetlist(design, "spice")).toContain("E_out_b7 d7 0 b7_n_cap 0 1");
+    expect(printNetlist(design, "spice")).toContain("T_rise n_tgt 0 n_tr 0");
+    expect(printNetlist(design, "spice")).toContain("B_slew 0 n_cap i=");
+    expect(printNetlist(design, "spice")).toContain("B_out out 0 v=v(n_cap)");
+    expect(printNetlist(design, "spice")).toContain("R_slew n_cap n_tgt 1G");
+    expect(printNetlist(design, "spectre")).toContain("R_slew (n_cap n_tgt) resistor r=1G");
   });
 });

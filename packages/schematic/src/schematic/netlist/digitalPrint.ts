@@ -627,20 +627,134 @@ function clockedSamplerLines(
   return lines;
 }
 
+function converterAnalogOutputStage(instance: NetlistInstance, spice: boolean, outputNode: string) {
+  const lines: string[] = [];
+  const b = (ref: string, nodes: string, kind: "v" | "i", expression: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${kind}=${expression}` : `  ${ref} (${nodes}) bsource ${kind}=${expression}`);
+  };
+  const tline = (ref: string, nodes: string, delay: string) => {
+    lines.push(spice
+      ? `  ${ref} ${nodes} Z0=50 TD={${delay}}`
+      : `  ${ref} (${nodes}) tline z0=50 td=${delay}`);
+  };
+  const resistor = (ref: string, nodes: string, value: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${value}` : `  ${ref} (${nodes}) resistor r=${value}`);
+  };
+  const capacitor = (ref: string, nodes: string, value: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${value}` : `  ${ref} (${nodes}) capacitor c=${value}`);
+  };
+  if (instance.master.endsWith("_ideal0")) {
+    b("B_out", `${outputNode} 0`, "v", "v(n_tgt)");
+    return lines;
+  }
+  if (instance.master.endsWith("_ideal")) {
+    tline("T_delay", "n_tgt 0 n_del 0", "max(td,0)");
+    resistor("R_term", "n_del 0", "50");
+    b("B_out", `${outputNode} 0`, "v", "v(n_del)");
+    return lines;
+  }
+  const log9 = "2.1972245773362196";
+  const midpointFactor = "0.3154648767857287";
+  const preRise = `max(0,td-${midpointFactor}*trise)`;
+  const preFall = `max(0,td-${midpointFactor}*tfall)`;
+  tline("T_rise", "n_tgt 0 n_tr 0", preRise);
+  tline("T_fall", "n_tgt 0 n_tf 0", preFall);
+  resistor("R_tr", "n_tr 0", "50");
+  resistor("R_tf", "n_tf 0", "50");
+  b("B_sel", "n_del 0", "v", "(v(n_tgt)>v(n_cap))?v(n_tr):v(n_tf)");
+  b("B_slew", "0 n_cap", "i",
+    `((v(n_del)-v(n_cap))*1n*${log9}/((v(n_del)>v(n_cap))?max(trise,1e-12):max(tfall,1e-12)))`);
+  capacitor("C_slew", "n_cap 0", "1n");
+  resistor("R_slew", "n_cap n_tgt", "1G");
+  b("B_out", `${outputNode} 0`, "v", "v(n_cap)");
+  return lines;
+}
+
+function converterDigitalOutputStage(
+  instance: NetlistInstance,
+  spice: boolean,
+  outputNode: string,
+  threshold: string,
+  prefix: string,
+  deviceSuffix: string
+) {
+  if (instance.master.endsWith("_ideal0") || instance.master.endsWith("_ideal")
+    || instance.master.endsWith("_parametric")) {
+    return timingOutputStage(instance, spice, "td", outputNode, threshold, prefix, deviceSuffix);
+  }
+  const lines: string[] = [];
+  const p = (name: string) => prefix + name;
+  const d = (name: string) => name + deviceSuffix;
+  const tline = (ref: string, nodes: string, delay: string) => {
+    lines.push(spice
+      ? `  ${ref} ${nodes} Z0=50 TD={${delay}}`
+      : `  ${ref} (${nodes}) tline z0=50 td=${delay}`);
+  };
+  const resistor = (ref: string, nodes: string, value: string) => {
+    lines.push(spice ? `  ${ref} ${nodes} ${value}` : `  ${ref} (${nodes}) resistor r=${value}`);
+  };
+  const target = p("n_tgt");
+  const tr = p("n_tr");
+  const tf = p("n_tf");
+  const direct = instance.master.endsWith("_direct");
+  const riseDirect = direct || instance.master.endsWith("_stretch_high");
+  const fallDirect = direct || instance.master.endsWith("_stretch_low");
+  const del = direct ? target : p("n_del");
+  const cap = p("n_cap");
+  const step = "(v(vdd)-v(vss))";
+  const riseCurrent = `0.8*${step}*1n/max(trise,1e-12)`;
+  const fallCurrent = `0.8*${step}*1n/max(tfall,1e-12)`;
+  const slew = `min(max((v(${del})-v(${cap}))*1000,-(${fallCurrent})),(${riseCurrent}))`;
+  if (!riseDirect) {
+    tline(d("T_rise"), `${target} 0 ${tr} 0`, "max(0,td-0.625*trise)");
+    resistor(d("R_tr"), `${tr} 0`, "50");
+  }
+  if (!fallDirect) {
+    tline(d("T_fall"), `${target} 0 ${tf} 0`, "max(0,td-0.625*tfall)");
+    resistor(d("R_tf"), `${tf} 0`, "50");
+  }
+  if (!direct) {
+    const riseSource = riseDirect ? `v(${target})` : `v(${tr})`;
+    const fallSource = fallDirect ? `v(${target})` : `v(${tf})`;
+    lines.push(spice
+      ? `  ${d("B_sel")} ${del} 0 v=(v(${target})>${threshold})?${riseSource}:${fallSource}`
+      : `  ${d("B_sel")} (${del} 0) bsource v=(v(${target})>${threshold})?${riseSource}:${fallSource}`);
+  }
+  lines.push(spice
+    ? `  ${d("C_slew")} ${cap} 0 1n`
+    : `  ${d("C_slew")} (${cap} 0) capacitor c=1n`);
+  lines.push(spice
+    ? `  ${d("R_slew")} ${cap} 0 1G`
+    : `  ${d("R_slew")} (${cap} 0) resistor r=1G`);
+  lines.push(spice
+    ? `  ${d("B_slew")} 0 ${cap} i=${slew}`
+    : `  ${d("B_slew")} (0 ${cap}) bsource i=${slew}`);
+  lines.push(spice
+    ? `  ${d("E_out")} ${outputNode} 0 ${cap} 0 1`
+    : `  ${d("E_out")} (${outputNode} 0 ${cap} 0) vcvs gain=1`);
+  return lines;
+}
+
 function converterDefinition(instance: NetlistInstance, name: string, spice: boolean) {
-  const match = /^gmking_(adc|dac)_(\d+)(?:_clocked_(rising|falling))?$/.exec(instance.master);
+  const timingSuffix = /_(?:ideal0|ideal|parametric|direct|delay|stretch_high|stretch_low|stretch_high_delay|stretch_low_delay)$/
+    .exec(instance.master)?.[0] ?? "";
+  const baseMaster = instance.master.slice(0, instance.master.length - timingSuffix.length);
+  const match = /^gmking_(adc|dac)_(\d+)(?:_clocked_(rising|falling))?$/.exec(baseMaster);
   const kind = match?.[1] ?? "adc";
   const bits = Math.max(1, Number(match?.[2] ?? "8"));
   const clocked = !!match?.[3];
-  const threshold = "(v(vdd)/2)";
+  const threshold = "((v(vdd)+v(vss))/2)";
   const outputs = Array.from({ length: bits }, (_, index) => bits - 1 - index);
   const ports = kind === "adc"
-    ? ["in", ...outputs.map(bit => `d${bit}`), ...(clocked ? ["clk"] : []), "vdd"]
-    : [...outputs.map(bit => `d${bit}`), "out", ...(clocked ? ["clk"] : []), "vdd"];
-  const params = ["refl", "refh", "refh_vdd"];
+    ? ["in", ...outputs.map(bit => `d${bit}`), ...(clocked ? ["clk"] : []), "vdd", "vss"]
+    : [...outputs.map(bit => `d${bit}`), "out", ...(clocked ? ["clk"] : []), "vdd", "vss"];
+  const params = ["refl", "refh", "refh_vdd", "td", "trise", "tfall"];
+  const defaults: Record<string, string> = {
+    refl: "0", refh: "0", refh_vdd: "1", td: "0", trise: "0", tfall: "0"
+  };
   const header = spice
-    ? `.subckt ${name} ${ports.join(" ")} ${params.map(key => key + "=" + (key === "refh_vdd" ? "1" : "0")).join(" ")}`
-    : [`subckt ${name} (${ports.join(" ")})`, `  parameters ${params.map(key => key + "=" + (key === "refh_vdd" ? "1" : "0")).join(" ")}`];
+    ? `.subckt ${name} ${ports.join(" ")} ${params.map(key => key + "=" + defaults[key]).join(" ")}`
+    : [`subckt ${name} (${ports.join(" ")})`, `  parameters ${params.map(key => key + "=" + defaults[key]).join(" ")}`];
   const lines: string[] = Array.isArray(header) ? [...header] : [header];
   const b = (ref: string, nodes: string, kind: "v" | "i", expression: string) => {
     lines.push(spice ? `  ${ref} ${nodes} ${kind}=${expression}` : `  ${ref} (${nodes}) bsource ${kind}=${expression}`);
@@ -666,14 +780,15 @@ function converterDefinition(instance: NetlistInstance, name: string, spice: boo
     const code = "(v(n_u)*" + maxCode + "+" + rounding.toPrecision(17) + ")";
     const divisor = 2 ** bitIndex;
     const nextDivisor = 2 ** (bitIndex + 1);
-    return `((floor(${code}/${divisor})-2*floor(${code}/${nextDivisor}))>0.5)?v(vdd):0`;
+    return `((floor(${code}/${divisor})-2*floor(${code}/${nextDivisor}))>0.5)?v(vdd):v(vss)`;
   };
   if (kind === "adc") {
     let input = "v(in)";
     if (clocked) {
       lines.push(...clockedSamplerLines(
         instance, spice, "v(in)", threshold, CONVERTER_SAMPLE_DELAY,
-        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE
+        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE,
+        "(v(vdd)+v(vss)-v(clk))", "v(vss)"
       ));
       tline("T_adc_update", "n_clkact 0 n_adc_update 0", CONVERTER_CODE_DELAY);
       resistor("R_adc_update", "n_adc_update 0", "50");
@@ -681,23 +796,26 @@ function converterDefinition(instance: NetlistInstance, name: string, spice: boo
       tline("T_adc_update_d", "n_adc_update_buf 0 n_adc_update_d 0", CONVERTER_CODE_PULSE_WIDTH);
       resistor("R_adc_update_d", "n_adc_update_d 0", "50");
       b("B_adc_update", "n_adc_update_pulse 0", "v",
-        `(v(n_adc_update)>${threshold})?((v(n_adc_update_d)<${threshold})?v(vdd):0):0`);
+        `(v(n_adc_update)>${threshold})?((v(n_adc_update_d)<${threshold})?v(vdd):v(vss)):v(vss)`);
       input = "v(n_state)";
     }
     const normalized = `((v(n_span)>1e-12)?max(0,min(1,(${input}-v(n_refl))/max(v(n_span),1e-12))):0)`;
     b("B_u", "n_u 0", "v", normalized);
     for (const bitIndex of outputs) {
       const expression = quantizedBit(bitIndex);
+      let bitTarget = expression;
       if (clocked) {
         b(`B_lat${bitIndex}`, `0 n_bit_${bitIndex}`, "i",
           `(v(n_adc_update_pulse)>${threshold})?(((${expression})-v(n_bit_${bitIndex}))*${SAMPLE_GAIN}):0`);
         capacitor(`C_bit_${bitIndex}`, `n_bit_${bitIndex} 0`, "1n");
         resistor(`R_bit_${bitIndex}`, `n_bit_${bitIndex} 0`, "1G");
-        b(`B_d${bitIndex}`, `d${bitIndex} 0`, "v",
-          `(v(n_bit_${bitIndex})>${threshold})?v(vdd):0`);
-      } else {
-        b(`B_d${bitIndex}`, `d${bitIndex} 0`, "v", expression);
+        bitTarget = `(v(n_bit_${bitIndex})>${threshold})?v(vdd):v(vss)`;
       }
+      const prefix = `b${bitIndex}_`;
+      b(`B_tgt_b${bitIndex}`, `${prefix}n_tgt 0`, "v", bitTarget);
+      lines.push(...converterDigitalOutputStage(
+        instance, spice, `d${bitIndex}`, threshold, prefix, `_b${bitIndex}`
+      ));
     }
   } else {
     const terms = outputs.map(bitIndex => `(${bit(`d${bitIndex}`)}*${2 ** bitIndex})`);
@@ -706,12 +824,14 @@ function converterDefinition(instance: NetlistInstance, name: string, spice: boo
     if (clocked) {
       lines.push(...clockedSamplerLines(
         instance, spice, target, threshold, CONVERTER_SAMPLE_DELAY,
-        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE
+        CONVERTER_SAMPLE_GAIN, CONVERTER_SAMPLE_RESISTANCE,
+        "(v(vdd)+v(vss)-v(clk))", "v(vss)"
       ));
-      b("B_out", "out 0", "v", "v(n_state)");
+      b("B_tgt", "n_tgt 0", "v", "v(n_state)");
     } else {
-      b("B_out", "out 0", "v", target);
+      b("B_tgt", "n_tgt 0", "v", target);
     }
+    lines.push(...converterAnalogOutputStage(instance, spice, "out"));
   }
   lines.push(spice ? `.ends ${name}` : `ends ${name}`);
   return lines;

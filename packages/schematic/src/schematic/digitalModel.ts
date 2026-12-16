@@ -38,7 +38,8 @@ export function isDigitalTimingKey(key: string): key is DigitalTimingKey {
 
 export function supportsDigitalTiming(type: ComponentType, key: DigitalTimingKey): boolean {
   return isDigitalLogicType(type)
-    || ((type === "comparator" || type === "diffComparator") && DIGITAL_TIMING_KEYS.includes(key))
+    || ((type === "comparator" || type === "diffComparator" || type === "adc" || type === "dac")
+      && DIGITAL_TIMING_KEYS.includes(key))
     || (type === "transmissionGate" && key === "td");
 }
 

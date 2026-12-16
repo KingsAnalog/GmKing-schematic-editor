@@ -169,9 +169,12 @@ const INVERTER_SUPPLY_PINS: PinDef[] = [
   ...INVERTER_PINS,
   ...logicSupplyPins(0, 3 * GRID_SIZE)
 ];
+const CONVERTER_SUPPLY_PINS = amplifierSupplyPins(-2 * GRID_SIZE);
+const CONVERTER_PINS: PinDef[] = [...INVERTER_PINS, ...CONVERTER_SUPPLY_PINS];
 const CONVERTER_CLOCKED_PINS: PinDef[] = [
   ...INVERTER_PINS,
-  { id: "clk", label: "clk", role: "clk", x: 0, y: 2 * SYMBOL_GRID_SIZE }
+  { id: "clk", label: "clk", role: "clk", x: 0, y: 2 * SYMBOL_GRID_SIZE },
+  ...CONVERTER_SUPPLY_PINS
 ];
 const SLICER_PINS = boxedHorizontalPins(SLICER_SIZE);
 const SLICER_CLOCKED_PINS: PinDef[] = [
@@ -683,12 +686,13 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     terminalClass: "twoTerminal",
     valuePrefix: "ADC",
     ...CONVERTER_BITS_VALUE,
-    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+    ...amplifierSupplyOptions,
+    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS, ...amplifierSupplyOptions.defaultValues },
     defaultLabelVisible: false,
     editablePinVisibility: true,
-    editablePinVisibilityIds: ["out"],
+    editablePinVisibilityIds: ["out", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: INVERTER_PINS,
+    pins: CONVERTER_PINS,
     symbol: "adc",
     defaultVariantId: "plain",
     variants: [
@@ -697,7 +701,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Plain",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: INVERTER_PINS,
+        pins: CONVERTER_PINS,
         symbol: "adc"
       },
       {
@@ -705,7 +709,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Quantizer",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: INVERTER_PINS,
+        pins: CONVERTER_PINS,
         symbol: "adc-quantizer"
       }
     ]
@@ -717,12 +721,13 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     terminalClass: "twoTerminal",
     valuePrefix: "DAC",
     ...CONVERTER_BITS_VALUE,
-    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+    ...amplifierSupplyOptions,
+    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS, ...amplifierSupplyOptions.defaultValues },
     defaultLabelVisible: false,
     editablePinVisibility: true,
-    editablePinVisibilityIds: ["in"],
+    editablePinVisibilityIds: ["in", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: INVERTER_PINS,
+    pins: CONVERTER_PINS,
     symbol: "dac"
   }),
   integrator: functionBlock(
