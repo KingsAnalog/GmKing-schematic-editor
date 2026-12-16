@@ -486,8 +486,8 @@ describe("schematic property panel projection", () => {
         valueVisible: uniform(false),
         value: {
           label: "Bits",
-          value: uniform("k1"),
-          placeholder: "k1",
+          value: uniform("8"),
+          placeholder: "8",
           unit: "b"
         }
       });

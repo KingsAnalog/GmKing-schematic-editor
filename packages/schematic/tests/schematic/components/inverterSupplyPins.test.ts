@@ -31,7 +31,6 @@ describe("inverter optional supply pins", () => {
     expect(Object.keys(extractNetlist(document).components[0].pins)).toEqual(["in", "out"]);
     expect(resolveComponentVisualModel(component).pinMarksPath).toBe("");
     expect(getComponentDef("digitalBuffer").pins.map(pin => pin.id)).toEqual(["in", "out", "vdd", "gnd"]);
-    expect(getComponentDef("adc").pins.some(pin => pin.id === "vdd" || pin.id === "gnd")).toBe(false);
     expect(setComponentPinVisibility(component, "in", false).kind).toBe("noop");
   });
 

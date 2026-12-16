@@ -1,7 +1,7 @@
 import nerdamer from "nerdamer/all";
 import type { AnalysisPolynomial, AnalysisTransferSummary } from "../types";
 import { cancelVerifiedTransferFactors, expandPolynomial } from "./rationalPolynomial";
-import { reservedAnalysisSymbol } from "./analysisSymbols";
+import { reservedAnalysisSymbol } from "../../shared/analysisSymbols";
 
 const MAX_SUMMARY_EXPRESSION = 6000;
 const MAX_NUMERIC_DEGREE = 12;

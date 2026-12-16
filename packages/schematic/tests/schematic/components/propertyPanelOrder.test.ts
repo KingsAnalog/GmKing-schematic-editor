@@ -46,7 +46,10 @@ it("orders basic, electrical and symbol rows through selection changes", () => {
   ]);
   expect(rows("symbol")).toEqual(["Short pin"]);
   select("adc");
-  expect(rows("parameters")).toEqual(["Mode", "Bits", "Clock"]);
+  expect(rows("parameters")).toEqual([
+    "Mode", "Bits", "Reference low (V)", "Reference high (V)",
+    "Propagation delay (s)", "Rise time (s)", "Fall time (s)", "Clock"
+  ]);
   select("sheetBlock");
   expect(rows("parameters")).toEqual([]);
   expect(rows("symbol")).toEqual(["Short pin"]);

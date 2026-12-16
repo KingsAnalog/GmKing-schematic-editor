@@ -1,4 +1,5 @@
 import { fixtureDocument } from "../support/fixtureDocument";
+import { fixtureComponent } from "../support/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   resolveComponentAnalysisModel,
@@ -17,7 +18,13 @@ import {
 import { COMPONENT_CLOCK_VALUE_KEY } from "../../../src/schematic/clockModel";
 import { renderComponentSvg } from "../../../src/schematic/componentSvgRenderer";
 import { makeComponentCell } from "../../../src/schematic/renderer";
-import { polarityMark, SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
+import { componentPinVisible } from "../../../src/schematic/componentPropertyModel";
+import { setComponentPinVisibility } from "../../../src/schematic/pinConfigurationModel";
+import { SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
+import {
+  CONVERTER_CLOCK_BUBBLE_RADIUS,
+  converterClockBubbleSymbol
+} from "../../../src/schematic/symbols/converterSymbols";
 import {
   CONVERTER_LABEL_FONT_SIZE,
   CONVERTER_QUANTIZER_LABEL_FONT_SIZE,
@@ -307,9 +314,16 @@ describe("schematic catalog contracts", () => {
     configuredPins.values["pinMode:top"] = "negative";
     configuredPins.values["pinSymbolVisible:bottom"] = "false";
     const configuredCell = makeComponentCell(configuredPins);
-    expect(configuredCell.attr("symbolPinMarks/d")).toBe(
-      polarityMark("minus", cx - 8 * a, (cy - circleRadius) / 2, 3 * a)
-    );
+    expect(configuredCell.attr("symbolPinMarks/d")).toBe(plusPinRoleSymbols(
+      plus.size.width,
+      plus.size.height,
+      new Map([
+        ["left", { mode: "output", symbolVisible: true, visible: true }],
+        ["top", { mode: "negative", symbolVisible: true, visible: true }],
+        ["right", { mode: "positive", symbolVisible: true, visible: true }],
+        ["bottom", { mode: "negative", symbolVisible: false, visible: true }]
+      ])
+    ));
 
     const netlist = extractNetlist(fixtureDocument({
 
@@ -319,7 +333,7 @@ describe("schematic catalog contracts", () => {
     expect(netlist.pins.map(({ pinId, pinRole }) => ({ pinId, pinRole }))).toEqual([
       { pinId: "left", pinRole: "out" },
       { pinId: "top", pinRole: "n" },
-      { pinId: "right", pinRole: "out" },
+      { pinId: "right", pinRole: "p" },
       { pinId: "bottom", pinRole: "n" }
     ]);
 
@@ -414,25 +428,64 @@ describe("schematic catalog contracts", () => {
     const expectedDacLeads = `M ${cx - 40} ${cy} L ${leftX} ${cy} M ${rightApexX} ${cy} L ${cx + 40} ${cy}`;
     const expectedDacPentagon = `M ${leftX} ${topY} L ${rightShoulderX} ${topY} L ${rightApexX} ${cy} L ${rightShoulderX} ${bottomY} L ${leftX} ${bottomY} Z`;
 
-    [adc, dac].forEach((def) => {
+    [
+      { def: adc, supplyX: 0 },
+      { def: dac, supplyX: 0 }
+    ].forEach(({ def, supplyX }) => {
       expect(def).toMatchObject({
         terminalClass: "twoTerminal",
         valueKey: CONVERTER_BITS_VALUE_KEY,
         valueLabel: "Bits",
         valuePlaceholder: DEFAULT_CONVERTER_BITS,
         valueUnit: "b",
-        defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+        defaultValues: {
+          [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS,
+          "pinVisible:vdd": "false",
+          "pinVisible:vss": "false"
+        },
         defaultLabelVisible: false,
         size: { width: 100, height: 80 }
       });
       expect(def.pins.map(({ id, role, x, y }) => ({ id, role, x, y }))).toEqual([
         { id: "in", role: "in", x: -40, y: 0 },
-        { id: "out", role: "out", x: 40, y: 0 }
+        { id: "out", role: "out", x: 40, y: 0 },
+        { id: "vdd", role: "p", x: supplyX, y: -40 },
+        { id: "vss", role: "n", x: supplyX, y: 40 }
       ]);
       expect(symbolStrokeWidth(def.symbol)).toBe(a);
       expect(symbolAccentStrokeWidth(def.symbol)).toBe(2 * a);
       expect(analysisModel(def.type, def.defaultVariantId)).toBe("annotation");
     });
+
+    for (const { instance, signalPin } of [
+      { instance: fixtureComponent("adc", "ADC1", 40, 40), signalPin: "out" },
+      { instance: fixtureComponent("dac", "DAC1", 40, 40), signalPin: "in" }
+    ]) {
+      expect(resolveComponentDef(instance).pins.map(pin => pin.id)).toEqual(["in", "out"]);
+      expect(componentPinVisible(instance, signalPin)).toBe(true);
+      expect(componentPinVisible(instance, "vdd")).toBe(false);
+      expect(componentPinVisible(instance, "vss")).toBe(false);
+      expect(makeComponentCell(instance).getPort("vdd")).toBeUndefined();
+      expect(setComponentPinVisibility(instance, "vdd", true).kind).toBe("changed");
+      expect(componentPinVisible(instance, "vdd")).toBe(true);
+      expect(componentPinVisible(instance, "vss")).toBe(false);
+      expect(resolveComponentDef(instance).pins.map(pin => pin.id)).toEqual(["in", "out", "vdd"]);
+      expect(makeComponentCell(instance).getPort("vdd")).toBeTruthy();
+    }
+
+    for (const { type, supplyX } of [
+      { type: "adc" as const, supplyX: 0 },
+      { type: "dac" as const, supplyX: 0 }
+    ]) {
+      const supplied = component(type, type.toUpperCase() + "SUP", 100, 120);
+      supplied.values["pinVisible:vdd"] = "true";
+      supplied.values["pinVisible:vss"] = "true";
+      const body = makeComponentCell(supplied).attr("symbolBody/d") as string;
+      const pinX = cx + supplyX;
+      const bodyX = pinX;
+      expect(body, type).toContain(`M ${pinX} ${cy - 40} L ${bodyX} ${topY}`);
+      expect(body, type).toContain(`M ${pinX} ${cy + 40} L ${bodyX} ${bottomY}`);
+    }
 
     expect(adcSymbol(adc.size.width, adc.size.height)).toBe(expectedAdcLeads);
     expect(adcQuantizerSymbol(adc.size.width, adc.size.height)).toBe(
@@ -488,7 +541,8 @@ describe("schematic catalog contracts", () => {
     expect(adcCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
     expect(dacCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
 
-    const clockLead = converterClockLeadSymbol(adc.size.width, adc.size.height);
+    const adcClockLead = converterClockLeadSymbol(adc.size.width, adc.size.height, "rising", "adc");
+    const dacClockLead = converterClockLeadSymbol(adc.size.width, adc.size.height, "rising", "dac");
     const clockedAdc = component("adc", "ADCclk", 100, 120);
     clockedAdc.values[COMPONENT_CLOCK_VALUE_KEY] = "rising";
     const clockedDac = component("dac", "DACclk", 100, 120);
@@ -496,18 +550,34 @@ describe("schematic catalog contracts", () => {
     const clockedQuantizer = component("adc", "ADCQclk", 100, 120);
     clockedQuantizer.variantId = "quantizer";
     clockedQuantizer.values[COMPONENT_CLOCK_VALUE_KEY] = "rising";
-    [clockedAdc, clockedDac, clockedQuantizer].forEach((instance) => {
+    [
+      { instance: clockedAdc, clockX: 10, clockLead: adcClockLead },
+      { instance: clockedDac, clockX: -10, clockLead: dacClockLead },
+      { instance: clockedQuantizer, clockX: 10, clockLead: adcClockLead }
+    ].forEach(({ instance, clockX, clockLead }) => {
       const resolved = resolveComponentDef(instance);
       expect(resolved.terminalClass).toBe("threeTerminal");
       expect(resolved.pins.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
         { id: "in", x: -40, y: 0 },
         { id: "out", x: 40, y: 0 },
-        { id: "clk", x: 0, y: 40 }
+        { id: "clk", x: clockX, y: 40 }
       ]);
       expect(makeComponentCell(instance).attr("symbolBody/d")).toContain(clockLead);
     });
     expect(resolveComponentDef(clockedAdc).symbol).toBe("adc");
     expect(resolveComponentDef(clockedDac).symbol).toBe("dac");
+
+    const fallingAdc = component("adc", "ADCfall", 100, 120);
+    fallingAdc.values[COMPONENT_CLOCK_VALUE_KEY] = "falling";
+    const fallingDac = component("dac", "DACfall", 100, 120);
+    fallingDac.values[COMPONENT_CLOCK_VALUE_KEY] = "falling";
+    expect(CONVERTER_CLOCK_BUBBLE_RADIUS).toBe(4);
+    expect(converterClockBubbleSymbol(adc.size.width, adc.size.height, "falling", "adc"))
+      .toContain("A 4 4");
+    expect(converterClockBubbleSymbol(adc.size.width, adc.size.height, "falling", "dac"))
+      .toContain("A 4 4");
+    expect(makeComponentCell(fallingAdc).attr("symbolClockBubble/d")).toContain("A 4 4");
+    expect(makeComponentCell(fallingDac).attr("symbolClockBubble/d")).toContain("A 4 4");
 
     const valuedAdc = component("adc", "ADCV", 100, 120);
     const valuedDac = component("dac", "DACV", 100, 120);
@@ -630,7 +700,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Aop",
         size: { width: 116, height: 92 },
         symbol: "opAmp",
-        pinIds: ["inp", "inn", "out"]
+        pinIds: ["inp", "inn", "out", "vdd", "vss"]
       },
       {
         type: "ota",
@@ -639,7 +709,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Gm",
         size: { width: 116, height: 92 },
         symbol: "ota",
-        pinIds: ["inp", "inn", "out"]
+        pinIds: ["inp", "inn", "out", "vdd", "vss"]
       },
       {
         type: "diffAmp",
@@ -648,7 +718,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Ad",
         size: { width: 240, height: 176 },
         symbol: "differentialAmp",
-        pinIds: ["inp", "inn", "outp", "outn"]
+        pinIds: ["inp", "inn", "outp", "outn", "vdd", "vss"]
       },
       {
         type: "diffOta",
@@ -657,7 +727,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Gm",
         size: { width: 240, height: 176 },
         symbol: "differentialOta",
-        pinIds: ["inp", "inn", "outp", "outn"]
+        pinIds: ["inp", "inn", "outp", "outn", "vdd", "vss"]
       }
     ];
 
@@ -725,6 +795,16 @@ describe("schematic catalog contracts", () => {
       terminalClass: "fourTerminal"
     });
     expect(resolveComponentDef(clocked).pins.map((pin) => pin.id)).toEqual(["inp", "inn", "out", "clk"]);
+
+    for (const [type, expected] of [
+      ["comparator", "M 38 -4 L 38 16 M 38 96 L 38 76"],
+      ["diffComparator", "M 80 38 L 80 58 M 80 138 L 80 118"]
+    ] as const) {
+      const supplied = component(type, type === "comparator" ? "CMPS1" : "DCMPS1", 0, 0);
+      supplied.values["pinVisible:vdd"] = "true";
+      supplied.values["pinVisible:vss"] = "true";
+      expect(makeComponentCell(supplied).attr("symbolPinMarks/d"), type).toBe(expected);
+    }
   });
 
   it("declares a 2-by-2-grid square slicer with optional clocking", () => {

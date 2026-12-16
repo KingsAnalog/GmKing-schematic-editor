@@ -71,7 +71,13 @@ import {
   dffSettings
 } from "./dffModel";
 import {
+  ADC_CLOCK_PIN_X,
+  ADC_SUPPLY_PIN_X,
   CONVERTER_BITS_VALUE_KEY,
+  CONVERTER_CLOCK_PIN_Y,
+  CONVERTER_SUPPLY_PIN_Y,
+  DAC_CLOCK_PIN_X,
+  DAC_SUPPLY_PIN_X,
   converterBitCount,
   converterBitsValue,
   converterBusName,
@@ -169,12 +175,25 @@ const INVERTER_SUPPLY_PINS: PinDef[] = [
   ...INVERTER_PINS,
   ...logicSupplyPins(0, 3 * GRID_SIZE)
 ];
-const CONVERTER_SUPPLY_PINS = amplifierSupplyPins(-2 * GRID_SIZE);
-const CONVERTER_PINS: PinDef[] = [...INVERTER_PINS, ...CONVERTER_SUPPLY_PINS];
-const CONVERTER_CLOCKED_PINS: PinDef[] = [
+function converterSupplyPins(x: number): PinDef[] {
+  return [
+    { id: "vdd", label: "VDD", role: "p", x, y: -CONVERTER_SUPPLY_PIN_Y },
+    { id: "vss", label: "VSS", role: "n", x, y: CONVERTER_SUPPLY_PIN_Y }
+  ];
+}
+const ADC_SUPPLY_PINS = converterSupplyPins(ADC_SUPPLY_PIN_X);
+const DAC_SUPPLY_PINS = converterSupplyPins(DAC_SUPPLY_PIN_X);
+const ADC_PINS: PinDef[] = [...INVERTER_PINS, ...ADC_SUPPLY_PINS];
+const DAC_PINS: PinDef[] = [...INVERTER_PINS, ...DAC_SUPPLY_PINS];
+const ADC_CLOCKED_PINS: PinDef[] = [
   ...INVERTER_PINS,
-  { id: "clk", label: "clk", role: "clk", x: 0, y: 2 * SYMBOL_GRID_SIZE },
-  ...CONVERTER_SUPPLY_PINS
+  { id: "clk", label: "clk", role: "clk", x: ADC_CLOCK_PIN_X, y: CONVERTER_CLOCK_PIN_Y },
+  ...ADC_SUPPLY_PINS
+];
+const DAC_CLOCKED_PINS: PinDef[] = [
+  ...INVERTER_PINS,
+  { id: "clk", label: "clk", role: "clk", x: DAC_CLOCK_PIN_X, y: CONVERTER_CLOCK_PIN_Y },
+  ...DAC_SUPPLY_PINS
 ];
 const SLICER_PINS = boxedHorizontalPins(SLICER_SIZE);
 const SLICER_CLOCKED_PINS: PinDef[] = [
@@ -692,7 +711,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     editablePinVisibility: true,
     editablePinVisibilityIds: ["out", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: CONVERTER_PINS,
+    pins: ADC_PINS,
     symbol: "adc",
     defaultVariantId: "plain",
     variants: [
@@ -701,7 +720,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Plain",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: CONVERTER_PINS,
+        pins: ADC_PINS,
         symbol: "adc"
       },
       {
@@ -709,7 +728,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Quantizer",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: CONVERTER_PINS,
+        pins: ADC_PINS,
         symbol: "adc-quantizer"
       }
     ]
@@ -727,7 +746,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     editablePinVisibility: true,
     editablePinVisibilityIds: ["in", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: CONVERTER_PINS,
+    pins: DAC_PINS,
     symbol: "dac"
   }),
   integrator: functionBlock(
@@ -1324,11 +1343,18 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
 }
 
 function resolveClockedDefinition(definition: ComponentDef): ComponentDef {
-  if (definition.type === "adc" || definition.type === "dac") {
+  if (definition.type === "adc") {
     return {
       ...definition,
       terminalClass: "threeTerminal",
-      pins: clonePins(CONVERTER_CLOCKED_PINS)
+      pins: clonePins(ADC_CLOCKED_PINS)
+    };
+  }
+  if (definition.type === "dac") {
+    return {
+      ...definition,
+      terminalClass: "threeTerminal",
+      pins: clonePins(DAC_CLOCKED_PINS)
     };
   }
   if (definition.type === "comparator") {

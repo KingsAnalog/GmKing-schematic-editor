@@ -10,7 +10,7 @@ import {
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
 import { multiplyBiasRaw, multiplyPlan } from "../multiplyModel";
 import type { AnalysisPortSelection, ComponentInstance, NetlistComponent } from "../types";
-import { reservedAnalysisSymbol } from "./analysisSymbols";
+import { reservedAnalysisSymbol } from "../../shared/analysisSymbols";
 
 export const MOS_SMALL_SIGNAL = { gm: "S", ro: "Ω", gmb: "S", Cgs: "F", Cgd: "F", Cgb: "F", Cdb: "F", Csb: "F" };
 export const BJT_SMALL_SIGNAL = { gm: "S", rpi: "Ω", ro: "Ω", Cpi: "F", Cmu: "F" };

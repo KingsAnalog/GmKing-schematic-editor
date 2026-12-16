@@ -18,6 +18,7 @@ import {
 import {
   comparatorAccentSymbol,
   comparatorClockBubbleSymbol,
+  comparatorSupplyLeadSymbol,
   differentialAmpLeadSymbol,
   differentialComparatorAccentSymbol,
   differentialComparatorClockBubbleSymbol,
@@ -134,6 +135,8 @@ export function componentSymbolPaths(instance: ComponentInstance, def: Component
       : symbolPath(def.symbol, def.size.width, def.size.height);
   const pinMarksPath = freeLibraryShape ? "" : isBehavioralAmplifier(def.type)
     ? amplifierSupplyLeadSymbol(def.type, def)
+    : def.type === "comparator" || def.type === "diffComparator"
+    ? comparatorSupplyLeadSymbol(def.type, def)
     : def.type === "inverter" || def.type === "digitalBuffer"
     ? inverterSupplyLeadSymbol(def.size.width, def.size.height, def.pins)
     : isLogicGateType(def.type)
@@ -186,7 +189,7 @@ export function componentSymbolPaths(instance: ComponentInstance, def: Component
 
 function clockBubblePathForInstance(def: ComponentDef, clock: ComponentClock) {
   if (def.type === "adc" || def.type === "dac") {
-    return converterClockBubbleSymbol(def.size.width, def.size.height, clock);
+    return converterClockBubbleSymbol(def.size.width, def.size.height, clock, def.type);
   }
   if (def.type === "comparator") {
     return comparatorClockBubbleSymbol(def.size.width, def.size.height, clock);

@@ -1,6 +1,14 @@
 import { line, path, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
 import { quantizerTransferStaircaseSymbol } from "./quantizerSymbols";
-import { converterBitsLabel } from "../converterModel";
+import {
+  ADC_CLOCK_PIN_X,
+  ADC_SUPPLY_PIN_X,
+  CONVERTER_CLOCK_PIN_Y,
+  CONVERTER_SUPPLY_PIN_Y,
+  DAC_CLOCK_PIN_X,
+  DAC_SUPPLY_PIN_X,
+  converterBitsLabel
+} from "../converterModel";
 import { SYMBOL_GRID_SIZE } from "../types";
 import type { ComponentClock } from "../clockModel";
 import {
@@ -11,6 +19,7 @@ import {
 export const CONVERTER_LABEL_FONT_SIZE = 13;
 export const CONVERTER_VALUE_LABEL_FONT_SIZE = CONVERTER_LABEL_FONT_SIZE;
 export const CONVERTER_QUANTIZER_LABEL_FONT_SIZE = 9;
+export const CONVERTER_CLOCK_BUBBLE_RADIUS = 2 * SYMBOL_STROKE_WIDTH;
 
 export function adcSymbol(
   width: number,
@@ -23,7 +32,8 @@ export function adcSymbol(
   return path([
     visiblePinIds.has("in") ? line(inputPinX, cy, leftApexX, cy) : "",
     visiblePinIds.has("out") ? line(rightX, cy, outputPinX, cy) : "",
-    converterClockLeadSymbol(width, height, clock)
+    converterClockLeadSymbol(width, height, clock, "adc"),
+    converterSupplyLeadSymbol("adc", width, height, visiblePinIds, lineWidth)
   ]);
 }
 
@@ -58,28 +68,68 @@ export function dacSymbol(
   return path([
     visiblePinIds.has("in") ? line(inputPinX, cy, leftX, cy) : "",
     visiblePinIds.has("out") ? line(rightApexX, cy, outputPinX, cy) : "",
-    converterClockLeadSymbol(width, height, clock)
+    converterClockLeadSymbol(width, height, clock, "dac"),
+    converterSupplyLeadSymbol("dac", width, height, visiblePinIds, lineWidth)
+  ]);
+}
+
+export function converterSupplyLeadSymbol(
+  symbol: "adc" | "adc-quantizer" | "dac",
+  width: number,
+  height: number,
+  visiblePinIds: ReadonlySet<string>,
+  lineWidth = SYMBOL_STROKE_WIDTH
+) {
+  const geometry = converterGeometry(width, height, lineWidth);
+  const adc = symbol === "adc" || symbol === "adc-quantizer";
+  const pinX = width / 2 + (adc ? ADC_SUPPLY_PIN_X : DAC_SUPPLY_PIN_X);
+  const bodyLeft = adc ? geometry.leftShoulderX : geometry.leftX;
+  const bodyRight = adc ? geometry.rightX : geometry.rightShoulderX;
+  const bodyX = Math.min(Math.max(pinX, bodyLeft), bodyRight);
+  return path([
+    visiblePinIds.has("vdd")
+      ? line(pinX, geometry.cy - CONVERTER_SUPPLY_PIN_Y, bodyX, geometry.topY)
+      : "",
+    visiblePinIds.has("vss")
+      ? line(pinX, geometry.cy + CONVERTER_SUPPLY_PIN_Y, bodyX, geometry.bottomY)
+      : ""
   ]);
 }
 
 export function converterClockLeadSymbol(
   width: number,
   height: number,
-  clock: ComponentClock = "rising"
+  clock: ComponentClock = "rising",
+  symbol: "adc" | "dac" = "adc"
 ) {
-  const cx = width / 2;
+  const cx = width / 2 + (symbol === "dac" ? DAC_CLOCK_PIN_X : ADC_CLOCK_PIN_X);
   const cy = height / 2;
-  return clockInputLeadSymbol(cx, cy + SYMBOL_GRID_SIZE, cx, cy + 2 * SYMBOL_GRID_SIZE, clock);
+  return clockInputLeadSymbol(
+    cx,
+    cy + SYMBOL_GRID_SIZE,
+    cx,
+    cy + CONVERTER_CLOCK_PIN_Y,
+    clock,
+    CONVERTER_CLOCK_BUBBLE_RADIUS
+  );
 }
 
 export function converterClockBubbleSymbol(
   width: number,
   height: number,
-  clock: ComponentClock
+  clock: ComponentClock,
+  symbol: "adc" | "dac" = "adc"
 ) {
-  const cx = width / 2;
+  const cx = width / 2 + (symbol === "dac" ? DAC_CLOCK_PIN_X : ADC_CLOCK_PIN_X);
   const cy = height / 2;
-  return clockInputBubbleSymbol(cx, cy + SYMBOL_GRID_SIZE, cx, cy + 2 * SYMBOL_GRID_SIZE, clock);
+  return clockInputBubbleSymbol(
+    cx,
+    cy + SYMBOL_GRID_SIZE,
+    cx,
+    cy + CONVERTER_CLOCK_PIN_Y,
+    clock,
+    CONVERTER_CLOCK_BUBBLE_RADIUS
+  );
 }
 
 export function dacPentagonSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {

@@ -17,6 +17,7 @@ import {
 } from "../../../src/schematic/selection/selectionExport";
 import { SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
 import { analogBufferLabelPosition } from "../../../src/schematic/symbols/symbolBuilders";
+import { amplifierReferenceBox } from "../../../src/schematic/symbols/amplifierSymbols";
 import { component } from "../support/testHelpers";
 
 describe("schematic selection SVG export", () => {
@@ -488,11 +489,17 @@ describe("schematic selection SVG export", () => {
     ];
 
     cases.forEach(({ type, ref, head, tail }) => {
-      const def = getComponentDef(type);
+      const instance = component(type, ref, 100, 120);
+      const def = resolveComponentDef(instance);
       const frame = componentFrameBox(def);
-      const cell = makeComponentCell(component(type, ref, 100, 120));
+      const cell = makeComponentCell(instance);
       const offsetX = { opAmp: -12, ota: -14, diffAmp: -28, diffOta: -36, amp: 0, gm: 0 }[type];
-      const expectedX = type === "amp" ? analogBufferLabelPosition(def.size.width, def.size.height).x - frame.x : def.size.width / 2 + offsetX - frame.x;
+      const referenceBox = amplifierReferenceBox(def.symbol, def.size.width, def.size.height, def.geometryScale ?? 1);
+      const expectedX = type === "amp"
+        ? analogBufferLabelPosition(def.size.width, def.size.height).x - frame.x
+        : referenceBox
+          ? referenceBox.x - frame.x
+          : def.size.width / 2 + offsetX - frame.x;
       const expectedCenterY = def.size.height / 2 - frame.y;
       expect(cell.attr("centeredRefLabel/x"), type).toBe(expectedX);
       expect(cell.attr("centeredRefLabel/y"), type).toBe(expectedCenterY + ANALOG_BUFFER_LABEL_FONT_SIZE * 0.35);

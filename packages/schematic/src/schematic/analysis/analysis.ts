@@ -31,7 +31,7 @@ import { inductorTap } from "../inductorModel";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
 import { exactNumber, smallSignalParameters, smallSignalSetting, smallSignalTerms, smallSignalValue, type SmallSignalTerm } from "./smallSignalModel";
 import { formatAnalysisTex as toTeX } from "./analysisTex";
-import { reservedAnalysisSymbol } from "./analysisSymbols";
+import { reservedAnalysisSymbol } from "../../shared/analysisSymbols";
 import { simplifyRational, summarizeTransfer } from "./transferSummary";
 import { transferFrequencyResponse } from "./frequencyResponse";
 import { clearPolynomialDenominators, dividePolynomial, exactRationalPolynomial, expandPolynomial } from "./rationalPolynomial";

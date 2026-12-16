@@ -1,3 +1,4 @@
+import { GRID_SIZE, SYMBOL_GRID_SIZE } from "./types";
 import type { ComponentInstance } from "./types";
 
 export const CONVERTER_BITS_VALUE_KEY = "bits";
@@ -9,6 +10,12 @@ export const DEFAULT_CONVERTER_REF_HIGH = "VDD";
 export const MAX_CONVERTER_BITS = 32;
 export const DEFAULT_QUANTIZER_LEVELS = 4;
 export const MAX_EXPLICIT_QUANTIZER_BITS = 5;
+export const CONVERTER_CLOCK_PIN_Y = 2 * SYMBOL_GRID_SIZE;
+export const CONVERTER_SUPPLY_PIN_Y = 4 * GRID_SIZE;
+export const ADC_CLOCK_PIN_X = GRID_SIZE;
+export const DAC_CLOCK_PIN_X = -GRID_SIZE;
+export const ADC_SUPPLY_PIN_X = 0;
+export const DAC_SUPPLY_PIN_X = 0;
 
 export function converterBitsValue(instance: Pick<ComponentInstance, "values">) {
   const raw = (instance.values[CONVERTER_BITS_VALUE_KEY] ?? "").trim();

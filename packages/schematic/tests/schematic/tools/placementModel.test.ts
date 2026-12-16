@@ -114,7 +114,7 @@ describe("schematic placement model", () => {
       ref: "MUL1",
       rotation: 0,
       mirrored: false
-    }).values).toEqual({ "pinVisible:top": "false" });
+    }).values).toEqual({ main: "1", "pinVisible:top": "false" });
 
   });
 
@@ -130,12 +130,20 @@ describe("schematic placement model", () => {
       mirrored: false
     });
 
-    expect(placed.values).toEqual({ levels: "1" });
+    expect(placed.values).toEqual({
+      levels: "1",
+      "pinVisible:vdd": "false",
+      "pinVisible:vss": "false"
+    });
     expect(preview.components[0]).toMatchObject({
       id: PREVIEW_COMPONENT_ID,
       type: "diffComparator",
       ref: "diffcomparator",
-      values: { levels: "1" }
+      values: {
+        levels: "1",
+        "pinVisible:vdd": "false",
+        "pinVisible:vss": "false"
+      }
     });
   });
 

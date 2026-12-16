@@ -349,3 +349,7 @@ export function amplifierSupplyLeadSymbol(type: BehavioralAmplifier, def: Compon
     return line(width / 2 + pin.x, height / 2 + pin.y, width / 2 + pin.x, height / 2 + Math.sign(pin.y) * offset);
   }));
 }
+
+export function comparatorSupplyLeadSymbol(type: "comparator" | "diffComparator", def: ComponentDef) {
+  return amplifierSupplyLeadSymbol(type === "diffComparator" ? "diffAmp" : "opAmp", def);
+}

@@ -392,14 +392,21 @@ describe("schematic component property model", () => {
       previousValue: "1",
       nextValue: "5"
     });
-    expect(instance.values).toEqual({ levels: "5" });
+    expect(instance.values).toEqual({
+      levels: "5",
+      "pinVisible:vdd": "false",
+      "pinVisible:vss": "false"
+    });
 
     expect(setComponentValue(instance, " ")).toEqual({
       kind: "changed",
       previousValue: "5",
       nextValue: ""
     });
-    expect(instance.values).toEqual({});
+    expect(instance.values).toEqual({
+      "pinVisible:vdd": "false",
+      "pinVisible:vss": "false"
+    });
   });
 
   it("ignores unchanged values and rejects hidden values even with a legacy main value", () => {

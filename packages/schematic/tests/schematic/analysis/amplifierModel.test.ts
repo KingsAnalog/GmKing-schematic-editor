@@ -436,26 +436,28 @@ describe("amplifier macro-model", () => {
     expect(half.pins.filter(pin => pin.id === "vdd" || pin.id === "vss").map(pin => pin.y)).toEqual([-30, 30]);
   });
 
-  it("keeps wires and labels on supplies connected from their former positions", () => {
+  it("round-trips current-format amplifier supply wires, label attachments, and netlist nodes", () => {
     const { document } = circuit("opAmp", {}, { supplies: true });
-    const envelope = JSON.parse(serializeSchematicDocumentFile(document));
-    const old = envelope.schematic as typeof document;
-    for (const [pin, dy] of [["vdd", -10], ["vss", 10]] as const) {
-      const wireId = "U1-" + pin;
-      const wire = old.wires.find(item => item.id === wireId)!;
-      wire.points = wire.points.map(point => ({ x: point.x - 10, y: point.y + dy }));
-      const label = old.netLabels.find(item => item.attachment.wireId === wireId)!;
-      label.attachment.point = wire.points.at(-1)!;
-    }
-    for (const restored of [parseSchematicDocumentFile(JSON.stringify(envelope)), restoreSchematicDocument(old)]) {
-      expect(restored.wires.length).toBeGreaterThanOrEqual(old.wires.length + 2);
-      const labels = (doc: typeof document) => doc.netLabels.map(label => [label.id, label.name, label.attachment.point]);
-      expect(labels(restored)).toEqual(labels(old));
-      expect(buildStructuralNetlist(restored).instances.find(part => part.ref === "XU1")?.nodes.slice(-2))
+    const serialized = serializeSchematicDocumentFile(document);
+    const restored = parseSchematicDocumentFile(serialized);
+    const wiring = (doc: typeof document) => doc.wires.map(wire => ({ id: wire.id, points: wire.points }));
+    const labels = (doc: typeof document) => doc.netLabels.map(label =>
+      [label.id, label.name, label.attachment.wireId, label.attachment.point]);
+    for (const candidate of [restored, restoreSchematicDocument(document)]) {
+      expect(wiring(candidate)).toEqual(wiring(document));
+      expect(labels(candidate)).toEqual(labels(document));
+      const design = buildStructuralNetlist(candidate);
+      expect(design.instances.find(part => part.ref === "XU1")?.nodes.slice(-2))
         .toEqual(["SUPPLY", "0"]);
-      expect(parseSchematicDocumentFile(serializeSchematicDocumentFile(restored)).wires).toEqual(restored.wires);
+      for (const format of ["spice", "spectre"] as const) {
+        expect(printNetlist(design, format)).toContain("SUPPLY 0");
+      }
+      expect(parseSchematicDocumentFile(serializeSchematicDocumentFile(candidate)).wires).toEqual(candidate.wires);
     }
-    old.wires.find(item => item.id === "U1-vdd")!.points[0].y -= 10;
+
+    const envelope = JSON.parse(serialized);
+    const current = envelope.schematic as typeof document;
+    current.wires.find(item => item.id === "U1-vdd")!.points[0].y -= 10;
     expect(() => parseSchematicDocumentFile(JSON.stringify(envelope))).toThrow(/same grid position/);
   });
 

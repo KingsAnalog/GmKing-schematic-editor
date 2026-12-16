@@ -1,5 +1,5 @@
 import { parseEngineeringValue } from "../shared/engineeringUnits";
-import { reservedAnalysisSymbol } from "./analysis/analysisSymbols";
+import { reservedAnalysisSymbol } from "../shared/analysisSymbols";
 import { delayValue, functionBlockTimeDomainForInstance } from "./functionBlockModel";
 import type { ComponentInstance } from "./types";
 

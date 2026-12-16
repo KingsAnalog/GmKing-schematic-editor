@@ -1,5 +1,5 @@
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
-import { reservedAnalysisSymbol } from "./analysisSymbols";
+import { reservedAnalysisSymbol } from "../../shared/analysisSymbols";
 
 export interface FrequencySweepOptions {
   startHz: number;
