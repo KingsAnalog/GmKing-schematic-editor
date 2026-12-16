@@ -126,6 +126,23 @@ describe("renderSchematicTabShell", () => {
     expect(shell).toContain("data-analysis-zout");
   });
 
+  it("places the shared frequency sweep before all mode-specific analysis rows", () => {
+    const shell = renderSchematicTabShell();
+    const modeButtonsEnd = shell.indexOf('data-analysis-set-mode="loop"');
+    const sweep = shell.indexOf("data-analysis-sweep-controls");
+    const loopProbe = shell.indexOf('data-analysis-choice="loopProbeId"');
+    const loopExcitation = shell.indexOf("data-analysis-loop-excitation");
+    const source = shell.indexOf('data-analysis-choice="sourceId"');
+
+    expect(modeButtonsEnd).toBeGreaterThan(0);
+    expect(sweep).toBeGreaterThan(modeButtonsEnd);
+    expect(loopProbe).toBeGreaterThan(sweep);
+    expect(loopExcitation).toBeGreaterThan(loopProbe);
+    expect(source).toBeGreaterThan(loopExcitation);
+    expect(shell).toContain('data-analysis-sweep-enabled');
+    expect(shell).toContain("data-analysis-sweep-field");
+  });
+
   it("keeps property panel hooks and note swatches", () => {
     const shell = renderSchematicTabShell();
 

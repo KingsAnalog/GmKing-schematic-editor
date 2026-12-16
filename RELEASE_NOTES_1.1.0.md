@@ -1,6 +1,6 @@
 # GmKing Schematic Editor 1.1.0
 
-**Official release — 2026-12-16**
+**Official release.**
 
 1.1.0 is the stable release after the `1.0.0-beta` tag (`3f83781`). The repository has no final `1.0.0` tag, so the cumulative comparison uses the verified `1.0.0-beta` tag. This release includes the intermediate 1.0.1-beta work and all changes through the 1.1.0 candidate.
 
@@ -18,15 +18,15 @@
 - Generic built-in models and SPICE/Spectre export for switches, amplifiers, signal-processing blocks, logic gates, DFF, comparators, ADCs/DACs, and related devices.
 - Voltage-source waveform configuration, controlled sources driven by voltage/current probes, diode W/L/M models, and process candidate lists for SKY130, GF180MCU, IHP SG13G2, and Custom.
 - Explicit per-device model selection. Generic default names export self-contained generic definitions for 5 V examples; foundry or custom model names are exported by name only and must be supplied by the testbench or PDK.
-- Parallel-bus ADC/DAC devices with clock, timing, and optional visible supply pins; configurable comparator/slicer levels and output timing.
+- Parallel-bus ADC/DAC devices with clock, timing, and optional visible supply pins; comparator and differential comparator timing (`td`, `trise`, `tfall`) with clock-edge sampling; SLC with configurable Levels thresholds and clock sampling.
 - Netlist diagnostics for floating pins, duplicate references, model/parameter problems, bus width mismatches, hierarchy errors, and unsupported configurations.
 
 ### Symbolic analysis
 
 - Normal, differential, and loop analysis modes: `H(s)`, input/output impedance, differential/common gain, CMRR, and loop return ratio `T(s)` with series or differential current probes.
 - Small-signal MOS/BJT models with editable parameters and matching assumptions; DC gain, poles/zeros, expanded expressions, high-frequency behavior, and exact-delay/Padé behavior.
-- Frequency sweeps with parameter assignments, magnitude/phase Bode curves, loop crossing/margin tables, diagnostics, cancellation, and timeout handling.
-- Amplifier dB gain entry/display, dominant/second-pole options, and validation for supplies, output swing, and model parameters.
+- Frequency sweeps with parameter assignments, magnitude/phase Bode curves, loop crossing/margin tables, diagnostics, cancellation, and timeout handling. The shared **Frequency sweep** section is placed directly below the mode buttons in Normal, Differential, and Loop modes, before each mode's own inputs.
+- dB gain entry/display for op-amp and differential amplifier devices (`opAmp` and `diffAmp`), dominant/second-pole options, and validation for supplies, output swing, and model parameters.
 
 ### Options, local AI, and documentation
 

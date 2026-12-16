@@ -356,18 +356,6 @@ function buildTabShell<T extends object>(ui: UiBuilder<T>) {
           el("button", { type: "button", "data-analysis-set-mode": "differential", "aria-pressed": "false" }, message("analysis.differential", "Differential")),
           el("button", { type: "button", "data-analysis-set-mode": "loop", "aria-pressed": "false" }, message("analysis.loop", "Loop"))
         ),
-        el("div", { class: "net-pick-row", "data-analysis-only": "loop" },
-          el("label", { for: `${namespace}-loop-probe` }, message("analysis.loopProbe", "Current probe")),
-          el("select", { id: `${namespace}-loop-probe`, "data-analysis-choice": "loopProbeId" }),
-          el("button", { type: "button", "data-pick-net": "loopProbeId" }, message("ui.pick", "Pick"))
-        ),
-        el("div", { class: "net-pick-row", "data-analysis-only": "loop", "data-analysis-loop-excitation-row": true, hidden: true },
-          el("label", { for: `${namespace}-loop-excitation` }, message("analysis.loopExcitation", "Loop excitation")),
-          el("select", { id: `${namespace}-loop-excitation`, "data-analysis-loop-excitation": true },
-            el("option", { value: "differential" }, message("analysis.differentialGain", "Differential mode")),
-            el("option", { value: "common" }, message("analysis.commonGain", "Common mode"))
-          )
-        ),
         el("details", { class: "analysis-sweep-controls", "data-analysis-sweep-controls": true },
           el("summary", {}, message("analysis.sweep", "Frequency sweep")),
           el("label", { "data-analysis-only": "loop" },
@@ -389,6 +377,18 @@ function buildTabShell<T extends object>(ui: UiBuilder<T>) {
           el("label", { for: namespace + "-sweep-parameters" }, message("analysis.sweepParameters", "Parameter values (SI)")),
           el("textarea", { id: namespace + "-sweep-parameters", placeholder: "RL=10k\nCL=1n", "data-analysis-sweep-field": "parameters" }),
           el("p", {}, message("analysis.sweepParameterHint", "Enter one NAME=value assignment per line, using the parameter names in the circuit."))
+        ),
+        el("div", { class: "net-pick-row", "data-analysis-only": "loop" },
+          el("label", { for: `${namespace}-loop-probe` }, message("analysis.loopProbe", "Current probe")),
+          el("select", { id: `${namespace}-loop-probe`, "data-analysis-choice": "loopProbeId" }),
+          el("button", { type: "button", "data-pick-net": "loopProbeId" }, message("ui.pick", "Pick"))
+        ),
+        el("div", { class: "net-pick-row", "data-analysis-only": "loop", "data-analysis-loop-excitation-row": true, hidden: true },
+          el("label", { for: `${namespace}-loop-excitation` }, message("analysis.loopExcitation", "Loop excitation")),
+          el("select", { id: `${namespace}-loop-excitation`, "data-analysis-loop-excitation": true },
+            el("option", { value: "differential" }, message("analysis.differentialGain", "Differential mode")),
+            el("option", { value: "common" }, message("analysis.commonGain", "Common mode"))
+          )
         ),
         el("div", { class: "net-pick-row", "data-analysis-only": "normal" },
           el("label", { for: `${namespace}-analysis-source` }, message("analysis.excitation", "Excitation")),

@@ -30,15 +30,15 @@ The bilingual manual is [apps/web/manual.html](apps/web/manual.html); the same m
 
 - Generic built-in simulation models for switches, amplifiers, signal-processing blocks, logic gates, DFF, comparators, ADCs/DACs, and related devices; SPICE and Spectre export with behavioral subcircuits.
 - Voltage-source waveform configuration, controlled sources driven by voltage/current probes, diode W/L/M models, process candidate lists (SKY130, GF180MCU, IHP SG13G2, Custom), and explicit per-device model selection.
-- Parallel-bus ADCs/DACs with clock, timing, and visible/hidden supply pins; configurable comparator/slicer levels and output timing; hierarchical sheets, ports, buses, and project packages.
+- Parallel-bus ADCs/DACs with clock, timing, and visible/hidden supply pins; comparator and differential comparator timing (`td`, `trise`, `tfall`) and clock-edge sampling; SLC with configurable Levels thresholds and clock sampling; hierarchical sheets, ports, buses, and project packages.
 - Default generic model names export self-contained generic definitions for 5 V examples. Foundry or custom model names are exported by name only and must be supplied by the testbench or PDK.
 
 ### Symbolic analysis
 
 - Normal, differential, and loop analyses; `H(s)`, `Zin(s)`, `Zout(s)`, differential/common gain, CMRR, and loop return ratio `T(s)` with series or differential current probes.
 - Small-signal MOS/BJT models with editable parameters and matching assumptions; DC gain, poles/zeros, expanded expressions, high-frequency asymptotes, and exact-delay / Padé options.
-- Frequency sweeps with parameter assignments, magnitude/phase Bode curves, loop crossings and margins, diagnostics, cancellation, and measured-timeout handling.
-- Amplifier numeric gain in dB, dominant/second-pole modes, output-impedance/load options, and explicit model/parameter validation.
+- Frequency sweeps with parameter assignments, magnitude/phase Bode curves, loop crossings and margins, diagnostics, cancellation, and measured-timeout handling. In all three modes, the shared **Frequency sweep** section sits directly below the mode buttons and before mode-specific inputs.
+- dB gain entry/display for op-amp and differential amplifier devices (`opAmp` and `diffAmp`), dominant/second-pole modes, output-impedance/load options, and explicit model/parameter validation.
 
 ### Options, local AI, and documentation
 
