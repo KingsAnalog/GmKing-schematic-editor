@@ -31,6 +31,8 @@ export const PARAMETER_LABELS_ZH: Readonly<Record<string, string>> = {
   "Output capacitance": "\u8f93\u51fa\u7535\u5bb9", "Output common-mode voltage": "\u8f93\u51fa\u5171\u6a21\u7535\u538b",
   "Common-mode control resistance": "\u5171\u6a21\u63a7\u5236\u7535\u963b", "Slew rate": "\u538b\u6446\u7387",
   "Output swing headroom": "\u8f93\u51fa\u6446\u5e45\u4f59\u91cf",
+  "Frequency": "\u9891\u7387", "GBW": "GBW", "R/C": "R/C",
+  "Gain (inverting)": "\u589e\u76ca\uff08\u53cd\u76f8\uff09", "Gain (symbol)": "\u589e\u76ca\uff08\u7b26\u53f7\uff09",
   "Mode": "模式", "State": "状态",
   "Ink color": "线条颜色",
   "No common editable properties.": "所选对象没有共同的可编辑属性。",

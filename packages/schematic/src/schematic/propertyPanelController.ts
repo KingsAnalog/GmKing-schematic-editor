@@ -881,7 +881,10 @@ export class SchematicPropertyPanelController {
           value === "auto" ? parameterLabel("Auto")
             : value === "on" ? parameterLabel("On")
               : value === "off" ? parameterLabel("Off")
-                : value || "Default"
+                : value === "gbw" ? parameterLabel("GBW")
+                  : value === "fp1" || value === "fp2" ? parameterLabel("Frequency")
+                    : value === "rc" ? parameterLabel("R/C")
+                      : value || "Default"
         )));
         this.syncSelectAggregate(select, field.value);
       } else {

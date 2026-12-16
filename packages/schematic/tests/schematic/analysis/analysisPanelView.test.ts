@@ -4,11 +4,12 @@ import {
   renderAnalysisDiagnostics,
   renderAnalysisPortOptions,
   renderAnalysisResultOutput,
+  renderSmallSignalSettings,
   setActiveAnalysisPortPick,
   setAnalysisBusy,
   trySetAnalysisPortValue
 } from "../../../src/schematic/analysis/analysisPanelView";
-import type { AnalysisPortSelection, AnalysisResult } from "../../../src/schematic/types";
+import type { AnalysisPortSelection, AnalysisResult, SchematicDocument } from "../../../src/schematic/types";
 
 const COMPUTE_BUTTON_TEXT = "Compute H(s), ZIN(s), Zout(s)";
 const PROGRESS_TEXT = "Solving symbolic MNA...";
@@ -61,6 +62,8 @@ class FakeElement {
   readonly classList = new FakeClassList();
   readonly dataset: Record<string, string> = {};
   disabled = false;
+  checked = false;
+  open = false;
   hidden = false;
   parent: FakeElement | null = null;
   value = "";
@@ -138,6 +141,25 @@ function createDocument() {
 
 function createRoot() {
   return createDocument().createElement("section");
+}
+
+function createSmallSignalRoot() {
+  const root = createRoot();
+  const details = root.ownerDocument.createElement("details");
+  details.dataset.analysisModel = "";
+  details.open = false;
+  details.hidden = true;
+  const select = root.ownerDocument.createElement("select");
+  select.dataset.analysisModelDevice = "";
+  const panel = root.ownerDocument.createElement("div");
+  panel.dataset.analysisModelParameters = "";
+  details.append(select, panel);
+  root.append(details);
+  return { root: asHTMLElement(root), details, panel };
+}
+
+function smallSignalFieldNames(panel: FakeElement) {
+  return panel.children.map(row => row.children[0].dataset.analysisParameterToggle);
 }
 
 function asHTMLElement(element: FakeElement) {
@@ -737,5 +759,42 @@ describe("analysis port selector DOM helpers", () => {
     const select = selectByField(root, "inputP");
     expect(optionLabels(select)).toEqual(["Select net", net]);
     expect(serializeChildren(select)).toBe(`<option value="">Select net</option><option value="v&lt;in&gt;&amp;&quot;&#39;&gt;">v&lt;in&gt;&amp;&quot;&#39;&gt;</option>`);
+  });
+});
+
+describe("small-signal model selector DOM helper", () => {
+  it("renders only the explicitly selected pole groups and preserves implicit override choices", () => {
+    const component = {
+      id: "u1", ref: "U1", type: "opAmp",
+      values: {
+        "amp:primaryPole": "gbw", "amp:gbw": "1M", "amp:fp1": "10",
+        "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p", "amp:fp2": "10M"
+      }
+    } as unknown as SchematicDocument["components"][number];
+    const schematic = { components: [component] } as unknown as SchematicDocument;
+    const selection: AnalysisPortSelection = {
+      inputP: "", inputN: "", outputP: "", outputN: "",
+      smallSignal: { u1: { gbw: "2M", r2: "2k", fp1: "10k", fp2: "20M" } }
+    };
+    const { root, details, panel } = createSmallSignalRoot();
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(details.hidden).toBe(false);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "gbw", "r2", "c2", "cout"]);
+    const values = Object.fromEntries(panel.children.map(row => [
+      row.children[0].dataset.analysisParameterToggle,
+      { checked: row.children[0].checked, value: row.children[2].value }
+    ]));
+    expect(values.gbw).toEqual({ checked: true, value: "2M" });
+    expect(values.r2).toEqual({ checked: true, value: "2k" });
+
+    component.values["amp:primaryPole"] = "off";
+    component.values["amp:secondaryPole"] = "off";
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "cout"]);
+
+    delete component.values["amp:primaryPole"];
+    delete component.values["amp:secondaryPole"];
+    renderSmallSignalSettings(root, schematic, selection);
+    expect(smallSignalFieldNames(panel)).toEqual(["rin", "ro", "gbw", "fp1", "fp2", "r2", "c2", "cout"]);
   });
 });

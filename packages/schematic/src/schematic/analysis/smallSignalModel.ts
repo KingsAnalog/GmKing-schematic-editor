@@ -1,4 +1,12 @@
-import { amplifierFields, amplifierValueKey, isBehavioralAmplifier } from "../amplifierModel";
+import {
+  AMPLIFIER_PRIMARY_POLE_KEY,
+  AMPLIFIER_SECONDARY_POLE_KEY,
+  amplifierFields,
+  amplifierValueKey,
+  isAmplifierPrimaryPoleMode,
+  isAmplifierSecondaryPoleMode,
+  isBehavioralAmplifier
+} from "../amplifierModel";
 import { parseEngineeringValue } from "../../shared/engineeringUnits";
 import { multiplyBiasRaw, multiplyPlan } from "../multiplyModel";
 import type { AnalysisPortSelection, ComponentInstance, NetlistComponent } from "../types";
@@ -32,7 +40,24 @@ export function smallSignalParameters(
   if (type === "npn" || type === "pnp") return BJT_SMALL_SIGNAL;
   if (type === "diode") return DIODE_SMALL_SIGNAL;
   if (isBehavioralAmplifier(type)) {
-    return Object.fromEntries(amplifierFields(type).map(({ field, unit }) => [field, unit]));
+    const primaryRaw = typeof device === "string" ? undefined : device.values[AMPLIFIER_PRIMARY_POLE_KEY]?.trim();
+    const secondaryRaw = typeof device === "string" ? undefined : device.values[AMPLIFIER_SECONDARY_POLE_KEY]?.trim();
+    const primary = primaryRaw && isAmplifierPrimaryPoleMode(primaryRaw) ? primaryRaw : undefined;
+    const secondary = secondaryRaw && isAmplifierSecondaryPoleMode(secondaryRaw) ? secondaryRaw : undefined;
+    const fields = amplifierFields(type).filter(({ field }) => {
+      if (field === "gbw" || field === "fp1") {
+        if (!primary) return true;
+        return field === primary;
+      }
+      if (field === "fp2" || field === "r2" || field === "c2") {
+        if (!secondary) return true;
+        if (secondary === "off") return false;
+        if (secondary === "fp2") return field === "fp2";
+        return field === "r2" || field === "c2";
+      }
+      return true;
+    });
+    return Object.fromEntries(fields.map(({ field, unit }) => [field, unit]));
   }
 }
 

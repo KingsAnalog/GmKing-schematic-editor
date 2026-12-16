@@ -182,9 +182,9 @@ describe("single-input BUF, AMP and GM models", () => {
       document, hasSelection: true,
       targets: { components: [amplifier.device], wires: [], junctionPoints: [], netLabels: [], notes: [] }
     });
-    expect(input.component?.sourceFields?.map(field => field.key)).toEqual(expect.arrayContaining([
-      "amp:rin", "amp:ro", "amp:gbw", "amp:fp1", "amp:fp2", "amp:r2", "amp:c2", "amp:cout"
-    ]));
+    expect(input.component?.sourceFields?.map(field => field.key)).toEqual([
+      "amp:primaryPole", "amp:secondaryPole", "amp:rin", "amp:ro", "amp:cout"
+    ]);
     const result = executeSchematicPropertyBatchCommand(document,
       { selectedIds: [amplifier.device.id], selectedNoteIds: [] },
       { kind: "amplifier-field", key: "amp:ro", value: "100" });

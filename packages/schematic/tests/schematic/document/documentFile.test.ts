@@ -413,6 +413,58 @@ describe("single schematic document file codec", () => {
     expectFileError(() => parseValue(misplaced), "invalid-schema");
   });
 
+  it("round trips amplifier pole modes and keeps linear numeric or symbolic gain values unchanged", () => {
+    const document = documentFixture();
+    document.components.push(component("opamp-1", "U1", {
+      type: "opAmp",
+      x: 320,
+      values: {
+        main: "100000",
+        "amp:primaryPole": "gbw", "amp:gbw": "1M",
+        "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p"
+      }
+    }));
+    document.components.push(component("diff-1", "DA1", {
+      type: "diffAmp",
+      x: 420,
+      values: { main: "-10" }
+    }));
+    document.components.push(component("opamp-symbol", "U2", {
+      type: "opAmp",
+      x: 520,
+      values: { main: "Av", "amp:primaryPole": "off" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "opamp-1")?.values).toEqual({
+      main: "100000",
+      "amp:primaryPole": "gbw", "amp:gbw": "1M",
+      "amp:secondaryPole": "rc", "amp:r2": "1k", "amp:c2": "1p"
+    });
+    expect(restored.components.find(candidate => candidate.id === "diff-1")?.values.main).toBe("-10");
+    expect(restored.components.find(candidate => candidate.id === "opamp-symbol")?.values).toEqual({
+      main: "Av", "amp:primaryPole": "off"
+    });
+
+    for (const [key, value] of [
+      ["amp:primaryPole", "gbw2"],
+      ["amp:secondaryPole", "rc2"]
+    ] as const) {
+      const file = emptyFile();
+      file.schematic.components.push(component("bad-amp", "U1", {
+        type: "opAmp",
+        values: { [key]: value }
+      }));
+      expectFileError(() => parseValue(file), "invalid-schema");
+    }
+    const misplaced = emptyFile();
+    misplaced.schematic.components.push(component("bad-resistor", "R1", {
+      values: { "amp:primaryPole": "gbw" }
+    }));
+    expectFileError(() => parseValue(misplaced), "invalid-schema");
+  });
+
   it("accepts only latest-format optional clocks without migrating legacy values or variants", () => {
     const latest = emptyFile();
     latest.schematic.components.push(component("adc-latest", "ADC1", {

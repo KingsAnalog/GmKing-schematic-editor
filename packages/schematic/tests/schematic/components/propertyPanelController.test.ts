@@ -1144,6 +1144,34 @@ describe("SchematicPropertyPanelController", () => {
     expect(fixture.variantSelect.children).toEqual([]);
   });
 
+  it("renders an amplifier gain field with dB unit and dispatches entered dB text", () => {
+    const values: string[] = [];
+    const fixture = createPropertyPanelFixture({
+      onComponentValueChange: value => values.push(value)
+    });
+    fixture.controller.bind();
+    fixture.controller.sync({
+      hasSelection: true,
+      component: {
+        ...cellInput("opAmp"),
+        ref: "U1",
+        showValue: true,
+        valueLabel: "Gain",
+        value: "100",
+        valuePlaceholder: "0",
+        valueUnit: "dB",
+        variants: []
+      }
+    });
+    expect(fixture.valueLabel.textContent).toBe("Gain");
+    expect(fixture.valueInput.value).toBe("100");
+    expect(fixture.valueUnit.hidden).toBe(false);
+    expect(fixture.valueUnit.textContent).toBe("dB");
+    fixture.valueInput.value = "40";
+    fixture.root.dispatchEvent(new FakeEvent("change", fixture.valueInput));
+    expect(values).toEqual(["40"]);
+  });
+
   it("syncs and dispatches component custom, preset, and default colors", () => {
     const colors: Array<string | null> = [];
     const fixture = createPropertyPanelFixture({ onComponentColorChange: (value) => colors.push(value) });

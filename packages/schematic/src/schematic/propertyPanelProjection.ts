@@ -1,4 +1,17 @@
-import { amplifierFields, amplifierValueKey, isBehavioralAmplifier, isSingleInputAmplifier, singleInputAmplifierFields } from "./amplifierModel";
+import {
+  AMPLIFIER_PRIMARY_POLE_KEY,
+  AMPLIFIER_PRIMARY_POLE_MODES,
+  AMPLIFIER_SECONDARY_POLE_KEY,
+  AMPLIFIER_SECONDARY_POLE_MODES,
+  amplifierFields,
+  amplifierGainDisplay,
+  amplifierPoleModes,
+  amplifierValueKey,
+  isBehavioralAmplifier,
+  isDbGainAmplifier,
+  isSingleInputAmplifier,
+  singleInputAmplifierFields
+} from "./amplifierModel";
 import { switchControlPosition } from "./switchModel";
 import {
   DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
@@ -343,20 +356,33 @@ function buildComponentInput(
     && definitions.every((definition) => componentValueFingerprint(definition) === valueFingerprint)
   ) {
     const definition = definitions[0];
-    input.value = {
-      label: definition.valueLabel ?? "Value",
-      value: aggregateValues(components.map((component, index) => {
-        const currentDefinition = definitions[index];
-        const key = currentDefinition.valueKey!;
-        if ((currentDefinition.type === "adc" || currentDefinition.type === "dac")
-          && key === CONVERTER_BITS_VALUE_KEY) {
-          return converterBitsValue(component);
-        }
-        return component.values[key] ?? currentDefinition.defaultValues?.[key] ?? "";
-      })),
-      placeholder: definition.valuePlaceholder ?? "",
-      ...(definition.valueUnit ? { unit: definition.valueUnit } : {})
-    };
+    const rawValues = components.map((component, index) => {
+      const currentDefinition = definitions[index];
+      const key = currentDefinition.valueKey!;
+      if ((currentDefinition.type === "adc" || currentDefinition.type === "dac")
+        && key === CONVERTER_BITS_VALUE_KEY) {
+        return converterBitsValue(component);
+      }
+      return component.values[key] ?? currentDefinition.defaultValues?.[key] ?? "";
+    });
+    if (definitions.every(definition => isDbGainAmplifier(definition.type))) {
+      const displays = rawValues.map(raw => amplifierGainDisplay(raw));
+      const symbolic = displays.every(display => display.symbolic);
+      const inverting = displays.length > 0 && displays.every(display => display.inverting);
+      input.value = {
+        label: symbolic ? "Gain (symbol)" : inverting ? "Gain (inverting)" : definition.valueLabel ?? "Value",
+        value: aggregateValues(displays.map(display => display.value)),
+        placeholder: symbolic ? definition.valuePlaceholder ?? "" : "0",
+        ...(symbolic ? {} : { unit: "dB" })
+      };
+    } else {
+      input.value = {
+        label: definition.valueLabel ?? "Value",
+        value: aggregateValues(rawValues),
+        placeholder: definition.valuePlaceholder ?? "",
+        ...(definition.valueUnit ? { unit: definition.valueUnit } : {})
+      };
+    }
   }
 
   if (components.every((component) => isMosComponentType(component.type))) {
@@ -463,10 +489,40 @@ function buildComponentInput(
     const fields = isBehavioralAmplifier(first.type)
       ? amplifierFields(first.type, true)
       : singleInputAmplifierFields(first.type);
-    input.sourceFields = fields.map(({ field, label, unit }) => {
+    const modeSets = components.map(component => amplifierPoleModes(component));
+    const fieldEntry = (field: string) => {
+      const meta = fields.find(candidate => candidate.field === field)!;
       const key = amplifierValueKey(field);
-      return { key, label, unit, value: aggregateValues(components.map(component => component.values[key] ?? "")) };
-    });
+      return {
+        key,
+        label: meta.label,
+        unit: meta.unit,
+        value: aggregateValues(components.map(component => component.values[key] ?? ""))
+      };
+    };
+    const showPrimary = (mode: string) => modeSets.some(entry => entry.primary === mode);
+    const showSecondary = (mode: string) => modeSets.some(entry => entry.secondary === mode);
+    input.sourceFields = [
+      {
+        key: AMPLIFIER_PRIMARY_POLE_KEY,
+        label: "Dominant pole",
+        options: [...AMPLIFIER_PRIMARY_POLE_MODES],
+        value: aggregateValues(modeSets.map(entry => entry.primary))
+      },
+      ...(showPrimary("gbw") ? [fieldEntry("gbw")] : []),
+      ...(showPrimary("fp1") ? [fieldEntry("fp1")] : []),
+      {
+        key: AMPLIFIER_SECONDARY_POLE_KEY,
+        label: "Second pole",
+        options: [...AMPLIFIER_SECONDARY_POLE_MODES],
+        value: aggregateValues(modeSets.map(entry => entry.secondary))
+      },
+      ...(showSecondary("fp2") ? [fieldEntry("fp2")] : []),
+      ...(showSecondary("rc") ? [fieldEntry("r2"), fieldEntry("c2")] : []),
+      ...fields
+        .filter(({ field }) => !["gbw", "fp1", "fp2", "r2", "c2"].includes(field))
+        .map(({ field }) => fieldEntry(field))
+    ];
   }
 
   if (components.every(component => component.type === first.type)
@@ -684,6 +740,7 @@ function editablePins(component: ComponentInstance, definition: ComponentDef) {
 function componentValueFingerprint(definition: ComponentDef) {
   if (!definition.valueKey) return "";
   return JSON.stringify([
+    isDbGainAmplifier(definition.type) ? "db" : "linear",
     definition.valueLabel ?? "Value",
     definition.valueUnit ?? "",
     definition.valuePlaceholder ?? ""

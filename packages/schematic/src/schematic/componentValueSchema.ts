@@ -1,4 +1,12 @@
-import { isBehavioralAmplifier, isSingleInputAmplifier, validAmplifierField } from "./amplifierModel";
+import {
+  AMPLIFIER_PRIMARY_POLE_KEY,
+  AMPLIFIER_SECONDARY_POLE_KEY,
+  isAmplifierPrimaryPoleMode,
+  isAmplifierSecondaryPoleMode,
+  isBehavioralAmplifier,
+  isSingleInputAmplifier,
+  validAmplifierField
+} from "./amplifierModel";
 import { COMPLEX_PASSIVE_VALUE_KEYS, isComplexPassive } from "./complexPassiveModel";
 import { SWITCH_CONTROL_POSITION_KEY, SWITCH_PARAMETERS } from "./switchModel";
 import { CONTROL_PROBE_KEY, isControlledSource } from "./controlledSourceModel";
@@ -242,6 +250,18 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     expected: "a number from 0 to 1"
   },
   { key: SPNT_POSITION_VALUE_KEY, supports: only("spntSwitch"), valid: (value, component) => validSpntPosition(component, value), expected: "a switch position from 0 (open) to the number of throws" },
+  {
+    key: AMPLIFIER_PRIMARY_POLE_KEY,
+    supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
+    valid: value => isAmplifierPrimaryPoleMode(value),
+    expected: "one of off, gbw, fp1"
+  },
+  {
+    key: AMPLIFIER_SECONDARY_POLE_KEY,
+    supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
+    valid: value => isAmplifierSecondaryPoleMode(value),
+    expected: "one of off, fp2, rc"
+  },
   { key: "amp:", prefix: true, supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
     valid: (value, component, key) => value.length <= 128 && validAmplifierField(component, key), expected: "a valid amplifier setting" },
   { key: "vsource:", prefix: true, supports: only("voltageSource"), valid: (value, _component, key) => validVoltageSourceFieldValue(key, value), expected: "a valid voltage source setting" },

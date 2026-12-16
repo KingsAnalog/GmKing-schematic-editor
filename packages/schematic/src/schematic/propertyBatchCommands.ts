@@ -1,4 +1,4 @@
-import { setAmplifierField } from "./amplifierModel";
+import { isDbGainAmplifier, setAmplifierField } from "./amplifierModel";
 import { setSwitchControlPosition, type SwitchControlPosition } from "./switchModel";
 import { isFunctionBlockFieldKey, setFunctionBlockField } from "./continuousFunctionBlockModel";
 import { isDigitalTimingKey, setDigitalTimingField } from "./digitalModel";
@@ -1470,6 +1470,7 @@ function componentValueVisibilityCompatible(components: readonly ComponentInstan
 function componentValueFingerprint(definition: ReturnType<typeof resolveComponentDef>) {
   if (!definition.valueKey) return "";
   return JSON.stringify([
+    isDbGainAmplifier(definition.type) ? "db" : "linear",
     definition.valueLabel ?? "Value",
     definition.valueUnit ?? "",
     definition.valuePlaceholder ?? ""

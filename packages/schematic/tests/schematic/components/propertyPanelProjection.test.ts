@@ -437,6 +437,47 @@ describe("schematic property panel projection", () => {
     expect(project(targets({ components: [fixtureComponent("npn", "Q1", 0, 0)] })).component?.mosThickGate).toBeUndefined();
   });
 
+  it("projects amplifier pole modes and only the active combination fields for all seven devices", () => {
+    const cases = [
+      ["opAmp", false, false, true],
+      ["diffAmp", true, false, true],
+      ["ota", false, false, true],
+      ["diffOta", true, true, true],
+      ["analogBuffer", false, false, false],
+      ["amp", false, false, false],
+      ["gm", false, false, false]
+    ] as const;
+    for (const [type, differential, rcm, transient] of cases) {
+      const amplifier = fixtureComponent(type, "U1", 40, 40);
+      amplifier.values = {
+        "amp:primaryPole": "gbw", "amp:gbw": "1M", "amp:fp1": "10",
+        "amp:secondaryPole": "fp2", "amp:fp2": "10M", "amp:r2": "1k", "amp:c2": "1p"
+      };
+      const projected = project(targets({ components: [amplifier] })).component;
+      const keys = projected?.sourceFields?.map(field => field.key) ?? [];
+      expect(keys).toEqual(expect.arrayContaining([
+        "amp:primaryPole", "amp:gbw", "amp:secondaryPole", "amp:fp2", "amp:rin", "amp:ro", "amp:cout"
+      ]));
+      expect(keys).not.toContain("amp:fp1");
+      expect(keys).not.toContain("amp:r2");
+      expect(keys).not.toContain("amp:c2");
+      expect(keys.includes("amp:vcm")).toBe(differential);
+      expect(keys.includes("amp:rcm")).toBe(rcm);
+      expect(keys.includes("amp:slew")).toBe(transient);
+      expect(keys.includes("amp:headroom")).toBe(transient);
+    }
+  });
+
+  it("does not share the gain input between dB voltage-gain and linear-gain components", () => {
+    const opamp = fixtureComponent("opAmp", "U1", 40, 40);
+    opamp.values.main = "10";
+    const amp = fixtureComponent("amp", "U2", 160, 40);
+    amp.values.main = "10";
+    expect(project(targets({ components: [opamp] })).component?.value).toMatchObject({ unit: "dB" });
+    expect(project(targets({ components: [amp] })).component?.value).not.toHaveProperty("unit");
+    expect(project(targets({ components: [opamp, amp] })).component?.value).toBeUndefined();
+  });
+
   it("projects ADC and DAC Bits with Show value support", () => {
     for (const type of ["adc", "dac"] as const) {
       const converter = fixtureComponent(type, `${type.toUpperCase()}1`, 40, 40);
