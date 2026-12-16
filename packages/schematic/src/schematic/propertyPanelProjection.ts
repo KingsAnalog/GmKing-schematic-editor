@@ -567,7 +567,8 @@ function buildComponentInput(
     ];
   }
 
-  if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff")) {
+  if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff"
+    || component.type === "comparator" || component.type === "diffComparator")) {
     const dff = components.every(component => component.type === "dff");
     input.sourceFields = dff
       ? DFF_TIMING_KEYS.map(key => ({

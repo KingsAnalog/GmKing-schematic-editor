@@ -768,9 +768,10 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     valueKey: "levels",
     valueLabel: "Levels",
     valuePlaceholder: "1",
-    defaultValues: { levels: "1" },
+    ...amplifierSupplyOptions,
+    defaultValues: { levels: "1", ...amplifierSupplyOptions.defaultValues },
     size: THREE_TERMINAL_SIZE,
-    pins: THREE_TERMINAL_AMP_PINS,
+    pins: [...THREE_TERMINAL_AMP_PINS, ...amplifierSupplyPins(-2 * GRID_SIZE)],
     symbol: "comparator"
   }),
   slicer: component({
@@ -798,9 +799,14 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     valueKey: "levels",
     valueLabel: "Levels",
     valuePlaceholder: "1",
-    defaultValues: { levels: "1", differentialOutputsSame: "true" },
+    ...amplifierSupplyOptions,
+    defaultValues: {
+      levels: "1",
+      differentialOutputsSame: "true",
+      ...amplifierSupplyOptions.defaultValues
+    },
     size: DIFFERENTIAL_FOUR_PORT_SIZE,
-    pins: DIFFERENTIAL_FOUR_PORT_PINS,
+    pins: [...DIFFERENTIAL_FOUR_PORT_PINS, ...amplifierSupplyPins(-4 * GRID_SIZE)],
     symbol: "differentialComparator"
   }),
   inverter: component({
@@ -1324,14 +1330,14 @@ function resolveClockedDefinition(definition: ComponentDef): ComponentDef {
     return {
       ...definition,
       terminalClass: "fourTerminal",
-      pins: clonePins(CLOCKED_THREE_TERMINAL_AMP_PINS)
+      pins: [...CLOCKED_THREE_TERMINAL_AMP_PINS, ...amplifierSupplyPins(-2 * GRID_SIZE)]
     };
   }
   if (definition.type === "diffComparator") {
     return {
       ...definition,
       terminalClass: "fiveTerminal",
-      pins: clonePins(CLOCKED_DIFFERENTIAL_FIVE_PORT_PINS)
+      pins: [...CLOCKED_DIFFERENTIAL_FIVE_PORT_PINS, ...amplifierSupplyPins(-4 * GRID_SIZE)]
     };
   }
   if (definition.type === "slicer") {

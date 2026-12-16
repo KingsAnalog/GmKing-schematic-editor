@@ -284,24 +284,30 @@ function timingOutputStage(
   spice: boolean,
   delayParam: "td" | "tcq",
   outputNode: string,
-  threshold: string
+  threshold: string,
+  prefix = "",
+  deviceSuffix = ""
 ) {
   const lines: string[] = [];
   const delay = delayParam;
+  const p = (name: string) => prefix + name;
+  const d = (name: string) => name + deviceSuffix;
+  const target = p("n_tgt");
   if (instance.master.endsWith("_ideal0")) {
-    lines.push(spice ? `  E_out ${outputNode} 0 n_tgt 0 1` : `  E_out (${outputNode} 0 n_tgt 0) vcvs gain=1`);
+    lines.push(spice ? `  ${d("E_out")} ${outputNode} 0 ${target} 0 1`
+      : `  ${d("E_out")} (${outputNode} 0 ${target} 0) vcvs gain=1`);
     return lines;
   }
   if (instance.master.endsWith("_ideal")) {
     if (spice) lines.push(
-      `  T_delay n_tgt 0 n_del 0 Z0=50 TD={max(${delay},0)}`,
-      "  R_term n_del 0 50",
-      `  E_out ${outputNode} 0 n_del 0 1`
+      `  ${d("T_delay")} ${target} 0 ${p("n_del")} 0 Z0=50 TD={max(${delay},0)}`,
+      `  ${d("R_term")} ${p("n_del")} 0 50`,
+      `  ${d("E_out")} ${outputNode} 0 ${p("n_del")} 0 1`
     );
     else lines.push(
-      `  T_delay (n_tgt 0 n_del 0) tline z0=50 td=max(${delay},0)`,
-      "  R_term (n_del 0) resistor r=50",
-      `  E_out (${outputNode} 0 n_del 0) vcvs gain=1`
+      `  ${d("T_delay")} (${target} 0 ${p("n_del")} 0) tline z0=50 td=max(${delay},0)`,
+      `  ${d("R_term")} (${p("n_del")} 0) resistor r=50`,
+      `  ${d("E_out")} (${outputNode} 0 ${p("n_del")} 0) vcvs gain=1`
     );
     return lines;
   }
@@ -313,70 +319,81 @@ function timingOutputStage(
     const safeDelta = `max(${delta},1e-18)`;
     const step = "(v(vdd)-v(vss))";
     const discharge = `1n*${step}/(2*${safeDelta})`;
-    const highCurrent = `((${delta})>1e-18)?(((${preFall})>(${preRise}))?((v(n_tgt)>${threshold})?(1000*(v(vdd)-v(n_state_h))):(v(n_state_h)>v(vss)?-(${discharge}):0)):0):0`;
-    const lowCurrent = `((${delta})>1e-18)?(((${preRise})>(${preFall}))?((v(n_tgt)<${threshold})?(1000*(v(vdd)-v(n_state_l))):(v(n_state_l)>v(vss)?-(${discharge}):0)):0):0`;
-    const highShape = `(v(n_state_h)>${threshold})?v(vdd):v(vss)`;
-    const lowShape = `(v(n_state_l)>${threshold})?v(vss):v(vdd)`;
-    const shape = `(((${preFall})-(${preRise}))>1e-18)?${highShape}:(((${preRise})-(${preFall}))>1e-18)?${lowShape}:v(n_tgt)`;
+    const stateH = p("n_state_h");
+    const stateL = p("n_state_l");
+    const shapeNode = p("n_shape");
+    const lineIn = p("n_line_in");
+    const lineOut = p("n_line_out");
+    const del = p("n_del");
+    const cap = p("n_cap");
+    const highCurrent = `((${delta})>1e-18)?(((${preFall})>(${preRise}))?((v(${target})>${threshold})?(1000*(v(vdd)-v(${stateH}))):(v(${stateH})>v(vss)?-(${discharge}):0)):0):0`;
+    const lowCurrent = `((${delta})>1e-18)?(((${preRise})>(${preFall}))?((v(${target})<${threshold})?(1000*(v(vdd)-v(${stateL}))):(v(${stateL})>v(vss)?-(${discharge}):0)):0):0`;
+    const highShape = `(v(${stateH})>${threshold})?v(vdd):v(vss)`;
+    const lowShape = `(v(${stateL})>${threshold})?v(vss):v(vdd)`;
+    const shape = `(((${preFall})-(${preRise}))>1e-18)?${highShape}:(((${preRise})-(${preFall}))>1e-18)?${lowShape}:v(${target})`;
     const riseCurrent = `0.8*${step}*1n/max(trise,1e-12)`;
     const fallCurrent = `0.8*${step}*1n/max(tfall,1e-12)`;
-    const slew = `min(max((v(n_del)-v(n_cap))*1000,-(${fallCurrent})),(${riseCurrent}))`;
+    const slew = `min(max((v(${del})-v(${cap}))*1000,-(${fallCurrent})),(${riseCurrent}))`;
     if (spice) lines.push(
-      `  B_str_h vss n_state_h i=${highCurrent}`,
-      "  C_str_h n_state_h vss 1n",
-      "  R_str_h n_state_h vss 1G",
-      `  B_str_l vss n_state_l i=${lowCurrent}`,
-      "  C_str_l n_state_l vss 1n",
-      "  R_str_l n_state_l vss 1G",
-      `  B_shape n_shape 0 v=${shape}`,
-      `  B_line_in n_line_in 0 v=((${common})>1e-18)?v(n_shape):0`,
-      `  T_common n_line_in 0 n_line_out 0 Z0=50 TD={max(${common},1e-12)}`,
-      "  R_term n_line_out 0 50",
-      `  B_del n_del 0 v=((${common})>1e-18)?v(n_line_out):v(n_shape)`,
-      "  C_slew n_cap 0 1n",
-      "  R_slew n_cap 0 1G",
-      `  B_slew 0 n_cap i=${slew}`,
-      `  E_out ${outputNode} 0 n_cap 0 1`
+      `  ${d("B_str_h")} vss ${stateH} i=${highCurrent}`,
+      `  ${d("C_str_h")} ${stateH} vss 1n`,
+      `  ${d("R_str_h")} ${stateH} vss 1G`,
+      `  ${d("B_str_l")} vss ${stateL} i=${lowCurrent}`,
+      `  ${d("C_str_l")} ${stateL} vss 1n`,
+      `  ${d("R_str_l")} ${stateL} vss 1G`,
+      `  ${d("B_shape")} ${shapeNode} 0 v=${shape}`,
+      `  ${d("B_line_in")} ${lineIn} 0 v=((${common})>1e-18)?v(${shapeNode}):0`,
+      `  ${d("T_common")} ${lineIn} 0 ${lineOut} 0 Z0=50 TD={max(${common},1e-12)}`,
+      `  ${d("R_term")} ${lineOut} 0 50`,
+      `  ${d("B_del")} ${del} 0 v=((${common})>1e-18)?v(${lineOut}):v(${shapeNode})`,
+      `  ${d("C_slew")} ${cap} 0 1n`,
+      `  ${d("R_slew")} ${cap} 0 1G`,
+      `  ${d("B_slew")} 0 ${cap} i=${slew}`,
+      `  ${d("E_out")} ${outputNode} 0 ${cap} 0 1`
     );
     else lines.push(
-      `  B_str_h (vss n_state_h) bsource i=${highCurrent}`,
-      "  C_str_h (n_state_h vss) capacitor c=1n",
-      "  R_str_h (n_state_h vss) resistor r=1G",
-      `  B_str_l (vss n_state_l) bsource i=${lowCurrent}`,
-      "  C_str_l (n_state_l vss) capacitor c=1n",
-      "  R_str_l (n_state_l vss) resistor r=1G",
-      `  B_shape (n_shape 0) bsource v=${shape}`,
-      `  B_line_in (n_line_in 0) bsource v=((${common})>1e-18)?v(n_shape):0`,
-      `  T_common (n_line_in 0 n_line_out 0) tline z0=50 td=max(${common},1e-12)`,
-      "  R_term (n_line_out 0) resistor r=50",
-      `  B_del (n_del 0) bsource v=((${common})>1e-18)?v(n_line_out):v(n_shape)`,
-      "  C_slew (n_cap 0) capacitor c=1n",
-      "  R_slew (n_cap 0) resistor r=1G",
-      `  B_slew (0 n_cap) bsource i=${slew}`,
-      `  E_out (${outputNode} 0 n_cap 0) vcvs gain=1`
+      `  ${d("B_str_h")} (vss ${stateH}) bsource i=${highCurrent}`,
+      `  ${d("C_str_h")} (${stateH} vss) capacitor c=1n`,
+      `  ${d("R_str_h")} (${stateH} vss) resistor r=1G`,
+      `  ${d("B_str_l")} (vss ${stateL}) bsource i=${lowCurrent}`,
+      `  ${d("C_str_l")} (${stateL} vss) capacitor c=1n`,
+      `  ${d("R_str_l")} (${stateL} vss) resistor r=1G`,
+      `  ${d("B_shape")} (${shapeNode} 0) bsource v=${shape}`,
+      `  ${d("B_line_in")} (${lineIn} 0) bsource v=((${common})>1e-18)?v(${shapeNode}):0`,
+      `  ${d("T_common")} (${lineIn} 0 ${lineOut} 0) tline z0=50 td=max(${common},1e-12)`,
+      `  ${d("R_term")} (${lineOut} 0) resistor r=50`,
+      `  ${d("B_del")} (${del} 0) bsource v=((${common})>1e-18)?v(${lineOut}):v(${shapeNode})`,
+      `  ${d("C_slew")} (${cap} 0) capacitor c=1n`,
+      `  ${d("R_slew")} (${cap} 0) resistor r=1G`,
+      `  ${d("B_slew")} (0 ${cap}) bsource i=${slew}`,
+      `  ${d("E_out")} (${outputNode} 0 ${cap} 0) vcvs gain=1`
     );
     return lines;
   }
   const step = "(v(vdd)-v(vss))";
+  const del = p("n_del");
+  const cap = p("n_cap");
+  const stateNode = p("n_state");
+  const shapeNode = p("n_shape");
   const riseCurrent = `0.8*${step}*1n/max(trise,1e-12)`;
   const fallCurrent = `0.8*${step}*1n/max(tfall,1e-12)`;
-  const slew = `min(max((v(n_del)-v(n_cap))*1000,-(${fallCurrent})),(${riseCurrent}))`;
+  const slew = `min(max((v(${del})-v(${cap}))*1000,-(${fallCurrent})),(${riseCurrent}))`;
   if (instance.master.endsWith("_branches")) {
     if (spice) {
       lines.push(
-        `  T_rise n_tgt 0 n_tr 0 Z0=50 TD={max(0,${delay}-0.625*trise)}`,
-        `  T_fall n_tgt 0 n_tf 0 Z0=50 TD={max(0,${delay}-0.625*tfall)}`,
-        "  R_tr n_tr 0 50",
-        "  R_tf n_tf 0 50",
-        `  B_sel n_del 0 v=(v(n_tgt)>${threshold})?v(n_tr):v(n_tf)`
+        `  ${d("T_rise")} ${target} 0 ${p("n_tr")} 0 Z0=50 TD={max(0,${delay}-0.625*trise)}`,
+        `  ${d("T_fall")} ${target} 0 ${p("n_tf")} 0 Z0=50 TD={max(0,${delay}-0.625*tfall)}`,
+        `  ${d("R_tr")} ${p("n_tr")} 0 50`,
+        `  ${d("R_tf")} ${p("n_tf")} 0 50`,
+        `  ${d("B_sel")} ${del} 0 v=(v(${target})>${threshold})?v(${p("n_tr")}):v(${p("n_tf")})`
       );
     } else {
       lines.push(
-        `  T_rise (n_tgt 0 n_tr 0) tline z0=50 td=max(0,${delay}-0.625*trise)`,
-        `  T_fall (n_tgt 0 n_tf 0) tline z0=50 td=max(0,${delay}-0.625*tfall)`,
-        "  R_tr (n_tr 0) resistor r=50",
-        "  R_tf (n_tf 0) resistor r=50",
-        `  B_sel (n_del 0) bsource v=(v(n_tgt)>${threshold})?v(n_tr):v(n_tf)`
+        `  ${d("T_rise")} (${target} 0 ${p("n_tr")} 0) tline z0=50 td=max(0,${delay}-0.625*trise)`,
+        `  ${d("T_fall")} (${target} 0 ${p("n_tf")} 0) tline z0=50 td=max(0,${delay}-0.625*tfall)`,
+        `  ${d("R_tr")} (${p("n_tr")} 0) resistor r=50`,
+        `  ${d("R_tf")} (${p("n_tf")} 0) resistor r=50`,
+        `  ${d("B_sel")} (${del} 0) bsource v=(v(${target})>${threshold})?v(${p("n_tr")}):v(${p("n_tf")})`
       );
     }
   } else {
@@ -387,54 +404,54 @@ function timingOutputStage(
     const preFall = `max(0,${delay}-0.625*tfall)`;
     const common = `min(${preRise},${preFall})`;
     const delta = `abs((${preRise})-(${preFall}))`;
-    let source = "n_tgt";
+    let source = target;
     if (stretchHigh || stretchLow) {
-      const charging = stretchHigh ? `v(n_tgt)>${threshold}` : `v(n_tgt)<${threshold}`;
-      const charge = "1000*(v(vdd)-v(n_state))";
+      const charging = stretchHigh ? `v(${target})>${threshold}` : `v(${target})<${threshold}`;
+      const charge = `1000*(v(vdd)-v(${stateNode}))`;
       const discharge = `1n*${step}/(2*(${delta}))`;
-      const current = `(${charging})?(${charge}):(v(n_state)>v(vss)?-(${discharge}):0)`;
-      const shape = stretchHigh
-        ? `(v(n_state)>${threshold})?v(vdd):v(vss)`
-        : `(v(n_state)>${threshold})?v(vss):v(vdd)`;
+      const current = `(${charging})?(${charge}):(v(${stateNode})>v(vss)?-(${discharge}):0)`;
+      const shapeExpression = stretchHigh
+        ? `(v(${stateNode})>${threshold})?v(vdd):v(vss)`
+        : `(v(${stateNode})>${threshold})?v(vss):v(vdd)`;
       if (spice) lines.push(
-        `  B_str vss n_state i=${current}`,
-        "  C_str n_state vss 1n",
-        "  R_str n_state vss 1G",
-        `  B_shape n_shape 0 v=${shape}`
+        `  ${d("B_str")} vss ${stateNode} i=${current}`,
+        `  ${d("C_str")} ${stateNode} vss 1n`,
+        `  ${d("R_str")} ${stateNode} vss 1G`,
+        `  ${d("B_shape")} ${shapeNode} 0 v=${shapeExpression}`
       );
       else lines.push(
-        `  B_str (vss n_state) bsource i=${current}`,
-        "  C_str (n_state vss) capacitor c=1n",
-        "  R_str (n_state vss) resistor r=1G",
-        `  B_shape (n_shape 0) bsource v=${shape}`
+        `  ${d("B_str")} (vss ${stateNode}) bsource i=${current}`,
+        `  ${d("C_str")} (${stateNode} vss) capacitor c=1n`,
+        `  ${d("R_str")} (${stateNode} vss) resistor r=1G`,
+        `  ${d("B_shape")} (${shapeNode} 0) bsource v=${shapeExpression}`
       );
-      source = "n_shape";
+      source = shapeNode;
     }
     if (useDelay) {
       if (spice) lines.push(
-        `  T_common ${source} 0 n_del 0 Z0=50 TD={${common}}`,
-        "  R_term n_del 0 50"
+        `  ${d("T_common")} ${source} 0 ${del} 0 Z0=50 TD={${common}}`,
+        `  ${d("R_term")} ${del} 0 50`
       );
       else lines.push(
-        `  T_common (${source} 0 n_del 0) tline z0=50 td=${common}`,
-        "  R_term (n_del 0) resistor r=50"
+        `  ${d("T_common")} (${source} 0 ${del} 0) tline z0=50 td=${common}`,
+        `  ${d("R_term")} (${del} 0) resistor r=50`
       );
-    } else if (spice) lines.push(`  B_del n_del 0 v=v(${source})`);
-    else lines.push(`  B_del (n_del 0) bsource v=v(${source})`);
+    } else if (spice) lines.push(`  ${d("B_del")} ${del} 0 v=v(${source})`);
+    else lines.push(`  ${d("B_del")} (${del} 0) bsource v=v(${source})`);
   }
   if (spice) {
     lines.push(
-      "  C_slew n_cap 0 1n",
-      "  R_slew n_cap 0 1G",
-      `  B_slew 0 n_cap i=${slew}`,
-      `  E_out ${outputNode} 0 n_cap 0 1`
+      `  ${d("C_slew")} ${cap} 0 1n`,
+      `  ${d("R_slew")} ${cap} 0 1G`,
+      `  ${d("B_slew")} 0 ${cap} i=${slew}`,
+      `  ${d("E_out")} ${outputNode} 0 ${cap} 0 1`
     );
   } else {
     lines.push(
-      "  C_slew (n_cap 0) capacitor c=1n",
-      "  R_slew (n_cap 0) resistor r=1G",
-      `  B_slew (0 n_cap) bsource i=${slew}`,
-      `  E_out (${outputNode} 0 n_cap 0) vcvs gain=1`
+      `  ${d("C_slew")} (${cap} 0) capacitor c=1n`,
+      `  ${d("R_slew")} (${cap} 0) resistor r=1G`,
+      `  ${d("B_slew")} (0 ${cap}) bsource i=${slew}`,
+      `  ${d("E_out")} (${outputNode} 0 ${cap} 0) vcvs gain=1`
     );
   }
   return lines;
@@ -575,12 +592,14 @@ function clockedSamplerLines(
   threshold: string,
   dataDelay = SAMPLE_DATA_DELAY,
   samplingGain = SAMPLE_GAIN,
-  samplingResistance = "1G"
+  samplingResistance = "1G",
+  fallingClock = "(v(vdd)-v(clk))",
+  samplingLow = "0"
 ) {
   const lines: string[] = [];
-  const activeClock = instance.master.endsWith("_clocked_rising")
+  const activeClock = instance.master.includes("_clocked_rising")
     ? "v(clk)"
-    : "(v(vdd)-v(clk))";
+    : fallingClock;
   const b = (ref: string, nodes: string, kind: "v" | "i", expression: string) => {
     lines.push(spice ? `  ${ref} ${nodes} ${kind}=${expression}` : `  ${ref} (${nodes}) bsource ${kind}=${expression}`);
   };
@@ -597,7 +616,7 @@ function clockedSamplerLines(
   tline("T_pw", "n_clkact 0 n_clkact_d 0", SAMPLE_PULSE_WIDTH);
   resistor("R_pw", "n_clkact_d 0", "50");
   b("B_samp", "n_samp 0", "v",
-    `(v(n_clkact)>${threshold})?((v(n_clkact_d)<${threshold})?v(vdd):0):0`);
+    `(v(n_clkact)>${threshold})?((v(n_clkact_d)<${threshold})?v(vdd):${samplingLow}):${samplingLow}`);
   b("B_value", "n_value 0", "v", target);
   tline("T_value", "n_value 0 n_value_d 0", dataDelay);
   resistor("R_value", "n_value_d 0", "50");
@@ -700,63 +719,70 @@ function converterDefinition(instance: NetlistInstance, name: string, spice: boo
 
 function comparatorDefinition(instance: NetlistInstance, name: string, spice: boolean) {
   const clocked = instance.master.includes("_clocked_");
-  const ports = clocked ? ["out", "inp", "inn", "clk", "vdd"] : ["out", "inp", "inn", "vdd"];
-  const header = spice ? `.subckt ${name} ${ports.join(" ")}` : `subckt ${name} (${ports.join(" ")})`;
-  const expression = `(v(inp)>v(inn))?v(vdd):0`;
-  const threshold = "(v(vdd)/2)";
+  const ports = clocked ? ["out", "inp", "inn", "clk", "vdd", "vss"] : ["out", "inp", "inn", "vdd", "vss"];
+  const params = ["td", "trise", "tfall"];
+  const header = spice ? `.subckt ${name} ${ports.join(" ")} ${params.map(key => key + "=0").join(" ")}`
+    : [`subckt ${name} (${ports.join(" ")})`, `  parameters ${params.map(key => key + "=0").join(" ")}`];
+  const lines: string[] = Array.isArray(header) ? [...header] : [header];
+  const expression = "(v(inp)>v(inn))?v(vdd):v(vss)";
+  const threshold = "((v(vdd)+v(vss))/2)";
+  const prefix = clocked ? "t_" : "";
+  const target = prefix + "n_tgt";
   if (clocked) {
-    const lines = [header, ...clockedSamplerLines(instance, spice, expression, threshold)];
+    lines.push(...clockedSamplerLines(instance, spice, expression, threshold,
+      SAMPLE_DATA_DELAY, SAMPLE_GAIN, "1G", "(v(vdd)+v(vss)-v(clk))", "v(vss)"));
     lines.push(spice
-      ? `  B_cmp out 0 v=(v(n_state)>${threshold})?v(vdd):0`
-      : `  B_cmp (out 0) bsource v=(v(n_state)>${threshold})?v(vdd):0`);
-    lines.push(spice ? `.ends ${name}` : `ends ${name}`);
-    return lines;
+      ? `  B_tgt ${target} 0 v=(v(n_state)>${threshold})?v(vdd):v(vss)`
+      : `  B_tgt (${target} 0) bsource v=(v(n_state)>${threshold})?v(vdd):v(vss)`);
+  } else {
+    lines.push(spice ? `  B_tgt ${target} 0 v=${expression}` : `  B_tgt (${target} 0) bsource v=${expression}`);
   }
-  return [
-    header,
-    spice ? `  B_cmp out 0 v=${expression}` : `  B_cmp (out 0) bsource v=${expression}`,
-    spice ? `.ends ${name}` : `ends ${name}`
-  ];
+  lines.push(...timingOutputStage(instance, spice, "td", "out", threshold, prefix, clocked ? "_t" : ""));
+  lines.push(spice ? `.ends ${name}` : `ends ${name}`);
+  return lines;
 }
 
 function differentialComparatorDefinition(instance: NetlistInstance, name: string, spice: boolean) {
   const clocked = instance.master.includes("_clocked_");
-  const ports = clocked ? ["outp", "outn", "inp", "inn", "clk", "vdd"] : ["outp", "outn", "inp", "inn", "vdd"];
-  const header = spice ? `.subckt ${name} ${ports.join(" ")}` : `subckt ${name} (${ports.join(" ")})`;
+  const ports = clocked ? ["outp", "outn", "inp", "inn", "clk", "vdd", "vss"]
+    : ["outp", "outn", "inp", "inn", "vdd", "vss"];
+  const params = ["td", "trise", "tfall"];
+  const header = spice ? `.subckt ${name} ${ports.join(" ")} ${params.map(key => key + "=0").join(" ")}`
+    : [`subckt ${name} (${ports.join(" ")})`, `  parameters ${params.map(key => key + "=0").join(" ")}`];
+  const lines: string[] = Array.isArray(header) ? [...header] : [header];
+  const threshold = "((v(vdd)+v(vss))/2)";
+  const decision = "(v(inp)>v(inn))?v(vdd):v(vss)";
   if (clocked) {
-    const threshold = "(v(vdd)/2)";
-    const lines = [header, ...clockedSamplerLines(instance, spice, "(v(inp)>v(inn))?v(vdd):0", threshold)];
-    lines.push(spice
-      ? `  B_cmpp outp 0 v=(v(n_state)>${threshold})?v(vdd):0`
-      : `  B_cmpp (outp 0) bsource v=(v(n_state)>${threshold})?v(vdd):0`);
-    lines.push(spice
-      ? `  B_cmpn outn 0 v=(v(n_state)>${threshold})?0:v(vdd)`
-      : `  B_cmpn (outn 0) bsource v=(v(n_state)>${threshold})?0:v(vdd)`);
-    lines.push(spice ? `.ends ${name}` : `ends ${name}`);
-    return lines;
+    lines.push(...clockedSamplerLines(instance, spice, decision, threshold,
+      SAMPLE_DATA_DELAY, SAMPLE_GAIN, "1G", "(v(vdd)+v(vss)-v(clk))", "v(vss)"));
   }
-  return [
-    header,
-    spice ? "  B_cmpp outp 0 v=(v(inp)>v(inn))?v(vdd):0" : "  B_cmpp (outp 0) bsource v=(v(inp)>v(inn))?v(vdd):0",
-    spice ? "  B_cmpn outn 0 v=(v(inp)>v(inn))?0:v(vdd)" : "  B_cmpn (outn 0) bsource v=(v(inp)>v(inn))?0:v(vdd)",
-    spice ? `.ends ${name}` : `ends ${name}`
-  ];
+  const condition = clocked ? `(v(n_state)>${threshold})` : "(v(inp)>v(inn))";
+  const targetP = `${condition}?v(vdd):v(vss)`;
+  const targetN = `${condition}?v(vss):v(vdd)`;
+  lines.push(spice ? `  B_tgtp p_n_tgt 0 v=${targetP}` : `  B_tgtp (p_n_tgt 0) bsource v=${targetP}`);
+  lines.push(spice ? `  B_tgtn n_n_tgt 0 v=${targetN}` : `  B_tgtn (n_n_tgt 0) bsource v=${targetN}`);
+  lines.push(...timingOutputStage(instance, spice, "td", "outp", threshold, "p_", "_p"));
+  lines.push(...timingOutputStage(instance, spice, "td", "outn", threshold, "n_", "_n"));
+  lines.push(spice ? `.ends ${name}` : `ends ${name}`);
+  return lines;
 }
 
 function slicerDefinition(instance: NetlistInstance, name: string, spice: boolean) {
   const clocked = instance.master.includes("_clocked_");
-  const ports = clocked ? ["out", "in", "clk", "vdd"] : ["out", "in", "vdd"];
+  const ports = clocked ? ["out", "in", "clk", "vdd", "vss"] : ["out", "in", "vdd", "vss"];
   const header = spice ? `.subckt ${name} ${ports.join(" ")}` : `subckt ${name} (${ports.join(" ")})`;
   const levels = Math.max(1, Number(/^gmking_slicer_(\d+)/.exec(instance.master)?.[1] ?? "1"));
+  const span = "(v(vdd)-v(vss))";
   const thresholds = Array.from({ length: levels }, (_, index) =>
-    `(v(vdd)*${(index + 0.5)}/${levels})`);
-  const outputs = Array.from({ length: levels + 1 }, (_, index) => `(v(vdd)*${index}/${levels})`);
+    `(v(vss)+${span}*${(index + 0.5)}/${levels})`);
+  const outputs = Array.from({ length: levels + 1 }, (_, index) => `(v(vss)+${span}*${index}/${levels})`);
   let expression = outputs[levels];
   for (let index = levels - 1; index >= 0; index -= 1) {
     expression = `(v(in)<${thresholds[index]})?${outputs[index]}:${expression}`;
   }
   if (clocked) {
-    const lines = [header, ...clockedSamplerLines(instance, spice, expression, "(v(vdd)/2)")];
+    const lines = [header, ...clockedSamplerLines(instance, spice, expression, "((v(vdd)+v(vss))/2)",
+      SAMPLE_DATA_DELAY, SAMPLE_GAIN, "1G", "(v(vdd)+v(vss)-v(clk))", "v(vss)")];
     lines.push(spice
       ? "  B_slc out 0 v=v(n_state)"
       : "  B_slc (out 0) bsource v=v(n_state)");

@@ -767,16 +767,16 @@ export function buildStructuralNetlist(
         });
         continue;
       }
+      const readTime = (key: "td" | "trise" | "tfall") => {
+        const raw = digitalTimingValue(instance, key);
+        const numeric = parseEngineeringValue(raw, { baseUnit: "s" });
+        if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) return cleanNumber(numeric);
+        if (IDENTIFIER.test(raw)) return addParameter(raw, "0", instance.id);
+        report("DIGITAL_CONFIGURATION", "error",
+          `${instance.ref}.${key}: invalid time "${raw}"; use a nonnegative time or a symbol.`, instance.id);
+        return null;
+      };
       if (digital === "logic") {
-        const readTime = (key: "td" | "trise" | "tfall") => {
-          const raw = digitalTimingValue(instance, key);
-          const numeric = parseEngineeringValue(raw, { baseUnit: "s" });
-          if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) return cleanNumber(numeric);
-          if (IDENTIFIER.test(raw)) return addParameter(raw, "0", instance.id);
-          report("DIGITAL_CONFIGURATION", "error",
-            `${instance.ref}.${key}: invalid time "${raw}"; use a nonnegative time or a symbol.`, instance.id);
-          return null;
-        };
         const td = readTime("td");
         const trise = readTime("trise");
         const tfall = readTime("tfall");
@@ -934,22 +934,30 @@ export function buildStructuralNetlist(
         });
         continue;
       }
-      if (digital === "comparator") {
+      if (digital === "comparator" || digital === "diffComparator") {
+        const td = readTime("td");
+        const trise = readTime("trise");
+        const tfall = readTime("tfall");
+        if (td === null || trise === null || tfall === null) continue;
+        const supplies = digitalSupplyPinIds(instance);
+        const vdd = supplies.vdd ? pinNet("vdd") : "VDD";
+        const vss = supplies.vss ? pinNet("vss") : "0";
+        const timingSuffix = dffTimingSuffix(
+          parseEngineeringValue(td, { baseUnit: "s" }),
+          parseEngineeringValue(trise, { baseUnit: "s" }),
+          parseEngineeringValue(tfall, { baseUnit: "s" })
+        );
+        const base = digital === "comparator"
+          ? (clock === "none" ? "gmking_comparator" : `gmking_comparator_clocked_${clock}`)
+          : (clock === "none" ? "gmking_diffcomparator" : `gmking_diffcomparator_clocked_${clock}`);
+        const nodes = digital === "comparator"
+          ? [pinNet("out"), pinNet("inp"), pinNet("inn"), ...(clock === "none" ? [] : [pinNet("clk")]), vdd, vss]
+          : [pinNet("outp"), pinNet("outn"), pinNet("inp"), pinNet("inn"),
+            ...(clock === "none" ? [] : [pinNet("clk")]), vdd, vss];
         instances.push({
-          componentId: instance.id, ref,
-          master: clock === "none" ? "gmking_comparator" : `gmking_comparator_clocked_${clock}`,
-          type: instance.type, kind: "digital",
-          nodes: [pinNet("out"), pinNet("inp"), pinNet("inn"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
-          params: {}
-        });
-      } else if (digital === "diffComparator") {
-        instances.push({
-          componentId: instance.id, ref,
-          master: clock === "none" ? "gmking_diffcomparator" : `gmking_diffcomparator_clocked_${clock}`,
-          type: instance.type, kind: "digital",
-          nodes: [pinNet("outp"), pinNet("outn"), pinNet("inp"), pinNet("inn"),
-            ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
-          params: {}
+          componentId: instance.id, ref, master: base + timingSuffix,
+          type: instance.type, kind: "digital", nodes,
+          params: { td, trise, tfall }
         });
       } else {
         const levels = slicerLevelCount(instance);
@@ -957,7 +965,7 @@ export function buildStructuralNetlist(
           componentId: instance.id, ref,
           master: clock === "none" ? `gmking_slicer_${levels}` : `gmking_slicer_${levels}_clocked_${clock}`,
           type: instance.type, kind: "digital",
-          nodes: [pinNet("out"), pinNet("in"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD"],
+          nodes: [pinNet("out"), pinNet("in"), ...(clock === "none" ? [] : [pinNet("clk")]), "VDD", "0"],
           params: {}
         });
       }

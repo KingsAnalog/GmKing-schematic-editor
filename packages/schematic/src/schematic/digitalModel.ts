@@ -37,7 +37,9 @@ export function isDigitalTimingKey(key: string): key is DigitalTimingKey {
 }
 
 export function supportsDigitalTiming(type: ComponentType, key: DigitalTimingKey): boolean {
-  return isDigitalLogicType(type) || (type === "transmissionGate" && key === "td");
+  return isDigitalLogicType(type)
+    || ((type === "comparator" || type === "diffComparator") && DIGITAL_TIMING_KEYS.includes(key))
+    || (type === "transmissionGate" && key === "td");
 }
 
 export function validDigitalTimingValue(value: string): boolean {
@@ -99,7 +101,8 @@ export function digitalSupplyPinIds(instance: ComponentInstance) {
   const def = resolveComponentDef(instance);
   return {
     vdd: def.pins.some(pin => pin.id === "vdd"),
-    gnd: def.pins.some(pin => pin.id === "gnd")
+    gnd: def.pins.some(pin => pin.id === "gnd"),
+    vss: def.pins.some(pin => pin.id === "vss")
   };
 }
 

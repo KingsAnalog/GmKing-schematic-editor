@@ -155,31 +155,38 @@ describe("digital gate netlist models", () => {
     const comparator = fixtureComponent("comparator", "CMP1", 300, 160);
     const comparatorDesign = buildStructuralNetlist(labeled([[comparator, { inp: "A", inn: "B", out: "Y" }]]));
     const comparatorInstance = comparatorDesign.instances.find(candidate => candidate.componentId === comparator.id);
-    expect(comparatorInstance).toMatchObject({ kind: "digital", master: "gmking_comparator", nodes: ["Y", "A", "B", "VDD"] });
-    expect(printNetlist(comparatorDesign, "spice")).toContain("B_cmp out 0 v=(v(inp)>v(inn))?v(vdd):0");
-    expect(printNetlist(comparatorDesign, "spectre")).toContain("B_cmp (out 0) bsource v=(v(inp)>v(inn))?v(vdd):0");
+    expect(comparatorInstance).toMatchObject({
+      kind: "digital", master: "gmking_comparator_ideal0", nodes: ["Y", "A", "B", "VDD", "0"],
+      params: { td: "0", trise: "0", tfall: "0" }
+    });
+    expect(printNetlist(comparatorDesign, "spice")).toContain("B_tgt n_tgt 0 v=(v(inp)>v(inn))?v(vdd):v(vss)");
+    expect(printNetlist(comparatorDesign, "spectre")).toContain("B_tgt (n_tgt 0) bsource v=(v(inp)>v(inn))?v(vdd):v(vss)");
+    expect(printNetlist(comparatorDesign, "spice")).toContain(".subckt gmking_comparator_ideal0 out inp inn vdd vss td=0 trise=0 tfall=0");
 
     const differential = fixtureComponent("diffComparator", "DCMP1", 300, 160);
     const differentialDesign = buildStructuralNetlist(labeled([[
       differential, { inp: "A", inn: "B", outp: "YP", outn: "YN" }
     ]]));
     expect(differentialDesign.instances.find(candidate => candidate.componentId === differential.id)).toMatchObject({
-      kind: "digital", master: "gmking_diffcomparator", nodes: ["YP", "YN", "A", "B", "VDD"]
+      kind: "digital", master: "gmking_diffcomparator_ideal0", nodes: ["YP", "YN", "A", "B", "VDD", "0"],
+      params: { td: "0", trise: "0", tfall: "0" }
     });
     const differentialSpice = printNetlist(differentialDesign, "spice");
-    expect(differentialSpice).toContain("B_cmpp outp 0 v=(v(inp)>v(inn))?v(vdd):0");
-    expect(differentialSpice).toContain("B_cmpn outn 0 v=(v(inp)>v(inn))?0:v(vdd)");
+    expect(differentialSpice).toContain("B_tgtp p_n_tgt 0 v=(v(inp)>v(inn))?v(vdd):v(vss)");
+    expect(differentialSpice).toContain("B_tgtn n_n_tgt 0 v=(v(inp)>v(inn))?v(vss):v(vdd)");
+    expect(differentialSpice).toContain("E_out_p outp 0 p_n_tgt 0 1");
+    expect(differentialSpice).toContain("E_out_n outn 0 n_n_tgt 0 1");
 
     const slicer = fixtureComponent("slicer", "SLC1", 300, 160);
     slicer.values.levels = "3";
     const slicerDesign = buildStructuralNetlist(labeled([[slicer, { in: "A", out: "Y" }]]));
     expect(slicerDesign.instances.find(candidate => candidate.componentId === slicer.id)).toMatchObject({
-      kind: "digital", master: "gmking_slicer_3", nodes: ["Y", "A", "VDD"]
+      kind: "digital", master: "gmking_slicer_3", nodes: ["Y", "A", "VDD", "0"]
     });
     const slicerSpice = printNetlist(slicerDesign, "spice");
-    expect(slicerSpice).toContain("(v(in)<(v(vdd)*0.5/3))");
-    expect(slicerSpice).toContain("(v(vdd)*1/3)");
-    expect(slicerSpice).toContain("(v(vdd)*3/3)");
+    expect(slicerSpice).toContain("(v(in)<(v(vss)+(v(vdd)-v(vss))*0.5/3))");
+    expect(slicerSpice).toContain("(v(vss)+(v(vdd)-v(vss))*1/3)");
+    expect(slicerSpice).toContain("(v(vss)+(v(vdd)-v(vss))*3/3)");
   });
 
   it("uses levels as the number of SLC thresholds with N+1 output levels", () => {
@@ -187,17 +194,17 @@ describe("digital gate netlist models", () => {
     slicer.values.levels = "1";
     const design = buildStructuralNetlist(labeled([[slicer, { in: "A", out: "Y" }]]));
     expect(design.instances.find(candidate => candidate.componentId === slicer.id)).toMatchObject({
-      kind: "digital", master: "gmking_slicer_1", nodes: ["Y", "A", "VDD"]
+      kind: "digital", master: "gmking_slicer_1", nodes: ["Y", "A", "VDD", "0"]
     });
     expect(printNetlist(design, "spice")).toContain(
-      "(v(in)<(v(vdd)*0.5/1))?(v(vdd)*0/1):(v(vdd)*1/1)"
+      "(v(in)<(v(vss)+(v(vdd)-v(vss))*0.5/1))?(v(vss)+(v(vdd)-v(vss))*0/1):(v(vss)+(v(vdd)-v(vss))*1/1)"
     );
     slicer.values.levels = "3";
     const threeLevels = buildStructuralNetlist(labeled([[slicer, { in: "A", out: "Y" }]]));
     expect(threeLevels.instances.find(candidate => candidate.componentId === slicer.id)).toMatchObject({
       master: "gmking_slicer_3"
     });
-    expect(printNetlist(threeLevels, "spice")).toContain("(v(vdd)*3/3)");
+    expect(printNetlist(threeLevels, "spice")).toContain("(v(vss)+(v(vdd)-v(vss))*3/3)");
   });
 
   it("exports clocked comparators and slicers with a clock pin", () => {
@@ -233,6 +240,139 @@ describe("digital gate netlist models", () => {
       { kind: "component-field", key: "trise", value: "2n" });
     expect(result).toMatchObject({ changed: true });
     expect(gate.values.trise).toBe("2n");
+  });
+
+  it("projects and edits comparator timing and supply controls for both families and clock modes", () => {
+    for (const type of ["comparator", "diffComparator"] as const) {
+      for (const clock of ["none", "rising", "falling"] as const) {
+        const comparator = fixtureComponent(type, "X1", 300, 160);
+        if (clock !== "none") comparator.values.clock = clock;
+        const document = fixtureDocument({ components: [comparator] });
+        const input = buildSchematicPropertyPanelInput({
+          document, hasSelection: true,
+          targets: { components: [comparator], wires: [], junctionPoints: [], netLabels: [], notes: [] }
+        });
+        expect(input.component?.sourceFields).toEqual([
+          expect.objectContaining({ key: "td", label: "Propagation delay", unit: "s",
+            value: expect.objectContaining({ state: "uniform", value: "0" }) }),
+          expect.objectContaining({ key: "trise", label: "Rise time", unit: "s",
+            value: expect.objectContaining({ state: "uniform", value: "0" }) }),
+          expect.objectContaining({ key: "tfall", label: "Fall time", unit: "s",
+            value: expect.objectContaining({ state: "uniform", value: "0" }) })
+        ]);
+        expect(input.component?.pinSettings?.map(pin => pin.id)).toEqual(["vdd", "vss"]);
+        expect(input.component?.pinSettings?.map(pin => pin.visible)).toEqual([
+          { state: "uniform", value: false },
+          { state: "uniform", value: false }
+        ]);
+        const selection = { selectedIds: [comparator.id], selectedNoteIds: [] };
+        expect(executeSchematicPropertyBatchCommand(document, selection,
+          { kind: "component-field", key: "trise", value: "2n" })).toMatchObject({ changed: true });
+        expect(comparator.values.trise).toBe("2n");
+        expect(executeSchematicPropertyBatchCommand(document, selection,
+          { kind: "component-field", key: "td", value: "-1n" })).toMatchObject({ changed: false });
+        expect(executeSchematicPropertyBatchCommand(document, selection,
+          { kind: "component-pin-visibility", pinId: "vdd", visible: true })).toMatchObject({ changed: true });
+        expect(comparator.values["pinVisible:vdd"]).toBe("true");
+      }
+    }
+  });
+
+  it("times both comparator families with their own output edge directions", () => {
+    const comparator = fixtureComponent("comparator", "CMP1", 300, 160);
+    comparator.values.td = "10n";
+    comparator.values.trise = "2n";
+    comparator.values.tfall = "4n";
+    const comparatorDesign = buildStructuralNetlist(labeled([[comparator, { inp: "A", inn: "B", out: "Y" }]]));
+    expect(comparatorDesign.instances.find(candidate => candidate.componentId === comparator.id)).toMatchObject({
+      master: "gmking_comparator_stretch_low_delay",
+      nodes: ["Y", "A", "B", "VDD", "0"],
+      params: { td: "1e-8", trise: "2e-9", tfall: "4e-9" }
+    });
+    for (const format of ["spice", "spectre"] as const) {
+      const netlist = printNetlist(comparatorDesign, format);
+      expect(netlist).toContain("B_tgt");
+      expect(netlist).toContain("T_common");
+      expect(netlist).toContain("B_slew");
+    }
+
+    const differential = fixtureComponent("diffComparator", "DCMP1", 300, 160);
+    differential.values.td = "10n";
+    differential.values.trise = "2n";
+    differential.values.tfall = "4n";
+    const differentialDesign = buildStructuralNetlist(labeled([[
+      differential, { inp: "A", inn: "B", outp: "YP", outn: "YN" }
+    ]]));
+    expect(differentialDesign.instances.find(candidate => candidate.componentId === differential.id)).toMatchObject({
+      master: "gmking_diffcomparator_stretch_low_delay",
+      nodes: ["YP", "YN", "A", "B", "VDD", "0"],
+      params: { td: "1e-8", trise: "2e-9", tfall: "4e-9" }
+    });
+    for (const format of ["spice", "spectre"] as const) {
+      const netlist = printNetlist(differentialDesign, format);
+      expect(netlist).toContain("B_tgtp");
+      expect(netlist).toContain("B_tgtn");
+      expect(netlist).toContain("B_slew_p");
+      expect(netlist).toContain("B_slew_n");
+      expect(netlist).toContain("E_out_p");
+      expect(netlist).toContain("E_out_n");
+    }
+  });
+
+  it("binds exposed comparator supplies, diagnoses floating rails, and reuses timing definitions", () => {
+    const connected = fixtureComponent("comparator", "CMP1", 300, 160);
+    connected.values["pinVisible:vdd"] = "true";
+    connected.values["pinVisible:vss"] = "true";
+    connected.values.td = "1n";
+    const connectedDesign = buildStructuralNetlist(labeled([[
+      connected, { inp: "A", inn: "B", out: "Y", vdd: "VDD_EXT", vss: "VSS_EXT" }
+    ]]));
+    expect(connectedDesign.instances.find(candidate => candidate.componentId === connected.id)?.nodes)
+      .toEqual(["Y", "A", "B", "VDD_EXT", "VSS_EXT"]);
+
+    const floating = fixtureComponent("comparator", "CMP2", 300, 160);
+    floating.values["pinVisible:vdd"] = "true";
+    floating.values["pinVisible:vss"] = "true";
+    const floatingDesign = buildStructuralNetlist(labeled([[floating, { inp: "A", inn: "B", out: "Y" }]]));
+    expect(floatingDesign.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "FLOATING_PIN", severity: "error", componentId: floating.id, pinId: "vdd" }),
+      expect.objectContaining({ code: "FLOATING_PIN", severity: "error", componentId: floating.id, pinId: "vss" })
+    ]));
+
+    const first = fixtureComponent("comparator", "CMP3", 300, 160);
+    first.values.td = "1n";
+    const second = fixtureComponent("comparator", "CMP4", 300, 220);
+    second.values.td = "2n";
+    const reuseDesign = buildStructuralNetlist(labeled([
+      [first, { inp: "A1", inn: "B1", out: "Y1" }],
+      [second, { inp: "A2", inn: "B2", out: "Y2" }]
+    ]));
+    const comparators = reuseDesign.instances.filter(candidate => candidate.type === "comparator");
+    expect(comparators.map(candidate => candidate.master)).toEqual([
+      "gmking_comparator_ideal", "gmking_comparator_ideal"
+    ]);
+    expect(comparators.map(candidate => candidate.params.td)).toEqual(["1e-9", "2e-9"]);
+    expect(printNetlist(reuseDesign, "spice").split(".subckt gmking_comparator_ideal").length).toBe(2);
+  });
+
+  it("declares an explicit slicer vss port and passes parent ground in both netlist formats", () => {
+    for (const clock of ["none", "rising", "falling"] as const) {
+      const slicer = fixtureComponent("slicer", "SLC1", 300, 160);
+      slicer.values.levels = "3";
+      if (clock !== "none") slicer.values.clock = clock;
+      const nets = { in: "A", out: "Y", ...(clock === "none" ? {} : { clk: "CLK" }) };
+      const design = buildStructuralNetlist(labeled([[slicer, nets]]));
+      const instance = design.instances.find(candidate => candidate.componentId === slicer.id)!;
+      expect(instance.nodes).toEqual(clock === "none" ? ["Y", "A", "VDD", "0"] : ["Y", "A", "CLK", "VDD", "0"]);
+      const suffix = clock === "none" ? "" : `_clocked_${clock}`;
+      expect(instance.master).toBe(`gmking_slicer_3${suffix}`);
+      expect(printNetlist(design, "spice")).toContain(
+        `.subckt gmking_slicer_3${suffix} ${clock === "none" ? "out in vdd vss" : "out in clk vdd vss"}`
+      );
+      expect(printNetlist(design, "spectre")).toContain(
+        `subckt gmking_slicer_3${suffix} (${clock === "none" ? "out in vdd vss" : "out in clk vdd vss"})`
+      );
+    }
   });
 
   it("exports a transmission gate behavioral subcircuit with td delay and rail-limited analog data", () => {
