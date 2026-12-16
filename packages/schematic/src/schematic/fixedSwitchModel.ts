@@ -1,5 +1,5 @@
 import { spntPosition, spntThrowCount } from "./spntSwitchModel";
-import { switchFixedState, switchNetlistParameters } from "./switchModel";
+import { switchNetlistParameters } from "./switchModel";
 import type { ComponentInstance } from "./types";
 
 export type FixedSwitchState = "on" | "off";
@@ -15,7 +15,7 @@ export interface FixedSwitchPlan {
   branches: FixedSwitchBranch[];
   /** Errors that prevent the fixed-state model from being used. */
   errors: string[];
-  /** Explanations for a choice that is honored explicitly (for example wired TG controls). */
+  /** Explanations for a choice that is honored explicitly (for example switch controls). */
   notes: string[];
 }
 
@@ -62,25 +62,6 @@ export function fixedSwitchPlan(instance: ComponentInstance, options: FixedSwitc
         from: "common", to: `throw${index + 1}`, state: selected ? "on" : "off", resistance: selected ? ron : roff
       });
     }
-    return { branches, errors, notes };
-  }
-
-  if (instance.type === "transmissionGate") {
-    const state = switchFixedState(instance);
-    const wired = ["en", "enbar"].filter(pinId =>
-      options.visiblePins.includes(pinId) && (options.controlConnected?.(pinId) ?? false));
-    if (!state) {
-      errors.push(wired.length > 0
-        ? `${instance.ref}: EN/EN̅ are connected; choose a fixed On/Off state for symbolic analysis instead of relying on the dynamic control wiring.`
-        : `${instance.ref}: choose a fixed On/Off state for symbolic analysis.`);
-    } else if (wired.length > 0) {
-      notes.push(`${instance.ref}: uses the fixed ${state === "on" ? "On" : "Off"} state; EN/EN̅ control wiring is ignored in symbolic analysis.`);
-    }
-    const { ron, roff } = read();
-    const effective = state ?? "off";
-    branches.push({
-      from: "a", to: "b", state: effective, resistance: effective === "on" ? ron : roff
-    });
     return { branches, errors, notes };
   }
 

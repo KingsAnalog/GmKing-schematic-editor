@@ -106,7 +106,7 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   pnp: "bjt",
   switch: "fixedSwitch",
   spntSwitch: "fixedSwitch",
-  transmissionGate: "fixedSwitch",
+  transmissionGate: "blackBox",
   rectangle: "blackBox",
   triangle: "blackBox",
   polyline: "blackBox",

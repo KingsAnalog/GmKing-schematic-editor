@@ -57,10 +57,43 @@ function digitalDefinition(instance: NetlistInstance, name: string, format: Netl
   const kind = digitalKind(instance.type);
   if (kind === "logic") return logicDefinition(instance, name, spice);
   if (kind === "dff") return dffDefinition(instance, name, spice);
+  if (kind === "transmissionGate") return transmissionGateDefinition(instance, name, spice);
   if (kind === "comparator") return comparatorDefinition(instance, name, spice);
   if (kind === "diffComparator") return differentialComparatorDefinition(instance, name, spice);
   if (kind === "adc" || kind === "dac") return converterDefinition(instance, name, spice);
   return slicerDefinition(instance, name, spice);
+}
+
+function transmissionGateDefinition(instance: NetlistInstance, name: string, spice: boolean) {
+  const ports = ["b", "a", "en", "enbar", "vdd", "vss"];
+  const header = spice
+    ? `.subckt ${name} ${ports.join(" ")} td=0`
+    : [`subckt ${name} (${ports.join(" ")})`, "  parameters td=0"];
+  const lines: string[] = Array.isArray(header) ? [...header] : [header];
+  const threshold = "((v(vdd)+v(vss))/2)";
+  const enabled = `((v(en)>${threshold})?((v(enbar)<${threshold})?1:0):0)`;
+  const clamped = "min(max(v(a),v(vss)),v(vdd))";
+  lines.push(spice
+    ? `  B_limit n_lim 0 v=${clamped}`
+    : `  B_limit (n_lim 0) bsource v=${clamped}`);
+  const ideal = instance.master.endsWith("_ideal0");
+  const target = ideal ? "n_lim" : "n_del";
+  if (!ideal) {
+    if (spice) lines.push(
+      "  T_line n_lim 0 n_del 0 Z0=50 TD={max(td,0)}",
+      "  R_term n_del 0 50"
+    );
+    else lines.push(
+      "  T_line (n_lim 0 n_del 0) tline z0=50 td=max(td,0)",
+      "  R_term (n_del 0) resistor r=50"
+    );
+  }
+  const current = `(${enabled})?((v(b)-v(${target}))/1):0`;
+  lines.push(spice
+    ? `  B_drv b 0 i=${current}`
+    : `  B_drv (b 0) bsource i=${current}`);
+  lines.push(spice ? `.ends ${name}` : `ends ${name}`);
+  return lines;
 }
 
 function logicDefinition(instance: NetlistInstance, name: string, spice: boolean) {

@@ -87,7 +87,7 @@ export const COMPONENT_ANALYSIS_REGISTRY = {
   pnp: { model: "bjt" },
   switch: { model: "fixedSwitch" },
   spntSwitch: { model: "fixedSwitch" },
-  transmissionGate: { model: "fixedSwitch" },
+  transmissionGate: { model: "blackBox" },
   rectangle: { model: "blackBox" },
   triangle: { model: "blackBox" },
   polyline: { model: "blackBox" },

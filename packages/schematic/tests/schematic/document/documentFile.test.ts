@@ -385,6 +385,34 @@ describe("single schematic document file codec", () => {
     expectFileError(() => parseValue(misplaced), "invalid-schema");
   });
 
+  it("round trips transmission gate delay and rejects invalid or misplaced td values", () => {
+    const document = documentFixture();
+    document.components.push(component("tg-1", "TG1", {
+      type: "transmissionGate",
+      x: 320,
+      values: { td: "2n" }
+    }));
+    authorFixture(document);
+
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    expect(restored.components.find(candidate => candidate.id === "tg-1")?.values).toEqual({ td: "2n" });
+
+    for (const value of ["-1n", "bad value"]) {
+      const file = emptyFile();
+      file.schematic.components.push(component("bad-tg", "TG1", {
+        type: "transmissionGate",
+        values: { td: value }
+      }));
+      expectFileError(() => parseValue(file), "invalid-schema");
+    }
+
+    const misplaced = emptyFile();
+    misplaced.schematic.components.push(component("bad-resistor", "R1", {
+      values: { td: "2n" }
+    }));
+    expectFileError(() => parseValue(misplaced), "invalid-schema");
+  });
+
   it("accepts only latest-format optional clocks without migrating legacy values or variants", () => {
     const latest = emptyFile();
     latest.schematic.components.push(component("adc-latest", "ADC1", {

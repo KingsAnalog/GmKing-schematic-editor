@@ -3,22 +3,6 @@ import { parseEngineeringValue } from "../shared/engineeringUnits";
 
 export const SWITCH_CONTROL_POSITION_KEY = "switch:ctrlPosition";
 export type SwitchControlPosition = "top" | "bottom";
-export const SWITCH_FIXED_STATE_VALUE_KEY = "switch:state";
-export type SwitchFixedState = "on" | "off";
-
-export function switchFixedState(component: Pick<ComponentInstance, "values">): SwitchFixedState | undefined {
-  const state = component.values[SWITCH_FIXED_STATE_VALUE_KEY];
-  return state === "on" || state === "off" ? state : undefined;
-}
-
-export function setSwitchFixedState(component: ComponentInstance, state: SwitchFixedState | "auto") {
-  if (component.type !== "transmissionGate") return { kind: "noop", reason: "unsupported" } as const;
-  if (state !== "on" && state !== "off" && state !== "auto") return { kind: "noop", reason: "invalid-value" } as const;
-  if ((switchFixedState(component) ?? "auto") === state) return { kind: "noop", reason: "unchanged" } as const;
-  if (state === "auto") delete component.values[SWITCH_FIXED_STATE_VALUE_KEY];
-  else component.values[SWITCH_FIXED_STATE_VALUE_KEY] = state;
-  return { kind: "changed" } as const;
-}
 
 export function switchControlPosition(component: ComponentInstance): SwitchControlPosition {
   return component.values[SWITCH_CONTROL_POSITION_KEY] === "bottom" ? "bottom" : "top";

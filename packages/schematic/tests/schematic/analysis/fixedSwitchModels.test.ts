@@ -135,66 +135,51 @@ describe("fixed-state switch small-signal models", () => {
       .toEqual({ r1: "3000", r2: "3000", r3: "3000" });
   });
 
-  it("treats an explicitly fixed transmission gate as one bidirectional resistor", () => {
+  it("rejects transmission gate small-signal analysis while exporting its behavioral netlist", () => {
     const gate = fixtureComponent("transmissionGate", "TG1", 300, 200);
-    gate.values["switch:state"] = "on";
-    gate.values["switch:ron"] = "1k";
-    gate.values["switch:roff"] = "3k";
-    const forward = analyzeSchematic(divider(gate, { a: "OUT", b: "0" }), ports, "transfer");
-    expect(forward.ok, forward.diagnostics.join(" ")).toBe(true);
-    equal(forward.transferExpression, "1/2");
-    const reverse = analyzeSchematic(divider(gate, { a: "0", b: "OUT" }), ports, "transfer");
-    expect(reverse.ok, reverse.diagnostics.join(" ")).toBe(true);
-    equal(reverse.transferExpression, "1/2");
-    gate.values["switch:state"] = "off";
-    const off = analyzeSchematic(divider(gate, { a: "OUT", b: "0" }), ports, "transfer");
-    expect(off.ok, off.diagnostics.join(" ")).toBe(true);
-    equal(off.transferExpression, "3/4");
-  });
-
-  it("requires an explicit TG state and reports ignored control wiring only as a note", () => {
-    const unset = fixtureComponent("transmissionGate", "TG1", 300, 200);
-    unset.values["switch:ron"] = "1k";
-    unset.values["switch:roff"] = "3k";
-    const unsetDoc = divider(unset, { a: "OUT", b: "0" });
-    const missing = analyzeSchematic(unsetDoc, ports, "transfer");
-    expect(missing.ok).toBe(false);
-    expect(missing.diagnostics.join(" ")).toContain("choose a fixed On/Off state");
-
-    unset.values["switch:state"] = "on";
-    const wiredDoc = labeled([
+    gate.values.td = "2n";
+    const document = labeled([
       [fixtureComponent("resistor", "R0", 100, 100), { p: "IN", n: "OUT" }],
       [fixtureComponent("resistor", "R1", 200, 100), { p: "OUT", n: "0" }],
-      [unset, { a: "OUT", b: "0", en: "VDD", enbar: "0" }]
+      [gate, { a: "OUT", b: "0", en: "VDD", enbar: "0" }]
     ]);
-    const wired = analyzeSchematic(wiredDoc, ports, "transfer");
-    expect(wired.ok, wired.diagnostics.join(" ")).toBe(true);
-    expect(wired.modelNotes?.join(" ")).toContain("control wiring is ignored");
-    const design = buildStructuralNetlist(wiredDoc);
-    expect(design.diagnostics).toContainEqual(expect.objectContaining({
-      code: "SWITCH_CONTROL_IGNORED", severity: "warning", componentId: unset.id
-    }));
-    expect(design.instances.find(instance => instance.componentId === unset.id)).toMatchObject({
-      kind: "primitive", nodes: ["OUT", "0"], params: { value: "1000" }
+    const result = analyzeSchematic(document, ports, "transfer");
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.join(" ")).toContain("TG1 transmission gate does not support small-signal analysis.");
+    const design = buildStructuralNetlist(document);
+    expect(design.diagnostics.filter(item => item.severity === "error")).toEqual([]);
+    expect(design.instances.find(instance => instance.componentId === gate.id)).toMatchObject({
+      kind: "digital",
+      master: "gmking_tg_delay",
+      nodes: ["0", "OUT", "VDD", "0", "VDD", "0"],
+      params: { td: "2e-9" }
     });
+    expect(printNetlist(design, "spice")).toContain("XTG1");
   });
 
-  it("exposes and edits the fixed TG state and switch parameters through the shared property path", () => {
+  it("exposes and edits only TD for transmission gate properties", () => {
     const gate = fixtureComponent("transmissionGate", "TG1", 300, 200);
-    const document = labeled([[gate, { a: "A", b: "B" }]]);
+    gate.values.td = "2n";
+    const document = labeled([[gate, { a: "A", b: "B", en: "EN", enbar: "ENBAR" }]]);
     const input = buildSchematicPropertyPanelInput({
       document, hasSelection: true,
       targets: { components: [gate], wires: [], junctionPoints: [], netLabels: [], notes: [] }
     });
-    expect(input.component?.sourceFields).toEqual([expect.objectContaining({
-      key: "switch:state", label: "State", options: ["auto", "on", "off"]
-    })]);
-    expect(input.component?.sourceFields?.[0].value).toEqual({ state: "uniform", value: "auto" });
-    expect(instanceParameterGroup(gate)).toBe("switch");
+    expect(input.component?.sourceFields).toEqual([
+      expect.objectContaining({ key: "td", label: "Propagation delay", unit: "s",
+        value: expect.objectContaining({ state: "uniform", value: "2n" }) })
+    ]);
+    expect(input.component?.sourceFields).toHaveLength(1);
+    expect(instanceParameterGroup(gate)).toBeUndefined();
     const result = executeSchematicPropertyBatchCommand(document,
       { selectedIds: [gate.id], selectedNoteIds: [] },
-      { kind: "component-field", key: "switch:state", value: "on" });
+      { kind: "component-field", key: "td", value: "4n" });
     expect(result).toMatchObject({ changed: true });
-    expect(gate.values["switch:state"]).toBe("on");
+    expect(gate.values.td).toBe("4n");
+    const invalid = executeSchematicPropertyBatchCommand(document,
+      { selectedIds: [gate.id], selectedNoteIds: [] },
+      { kind: "component-field", key: "td", value: "-1n" });
+    expect(invalid.changed).toBe(false);
+    expect(gate.values.td).toBe("4n");
   });
 });

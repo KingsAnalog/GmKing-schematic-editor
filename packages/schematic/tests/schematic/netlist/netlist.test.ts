@@ -163,7 +163,7 @@ describe("structural netlist", () => {
     expect(spectre).toMatch(/S3 \([^)]+\) relay rclosed=2 ropen=900000000 vt1=1 vt2=1.5/);
   });
 
-  it("exports fixed-state SPNT as a subcircuit and transmission-gate branches with explicit nodes in both formats", () => {
+  it("exports fixed-state SPNT as a subcircuit with explicit nodes in both formats", () => {
     const spnt = fixtureComponent("spntSwitch", "S1", 100, 100);
     spnt.variantId = "3-throw";
     spnt.values.switchPosition = "2";
@@ -192,30 +192,30 @@ describe("structural netlist", () => {
     expect(buildStructuralNetlist(spntDocument).instances.filter(instance => instance.componentId === spnt.id)
       .map(instance => instance.params)).toEqual([{ r1: "5", r2: "5", r3: "5" }]);
 
-    const gate = fixtureComponent("transmissionGate", "TG1", 300, 100);
-    gate.values["switch:state"] = "on";
-    gate.values["switch:ron"] = "2";
-    gate.values["switch:roff"] = "5";
-    const gateDocument = labeledParts([[gate, { a: "A", b: "B" }]]);
-    const gateDesign = buildStructuralNetlist(gateDocument);
-    expect(gateDesign.diagnostics.filter(item => item.severity === "error")).toEqual([]);
-    expect(gateDesign.instances.find(instance => instance.componentId === gate.id)).toMatchObject({
-      kind: "primitive", nodes: ["A", "B"], params: { value: "2" }
-    });
-    const spice = printNetlist(gateDesign, "spice");
-    const spectre = printNetlist(gateDesign, "spectre");
-    expect(spice).toMatch(/R\S*TG1 A B 2/);
-    expect(spectre).toMatch(/R\S*TG1 \(A B\) resistor r=2/);
+  });
 
-    gate.values["switch:state"] = "off";
-    expect(buildStructuralNetlist(gateDocument).instances.find(instance => instance.componentId === gate.id))
-      .toMatchObject({ params: { value: "5" } });
-    delete gate.values["switch:state"];
-    const unset = buildStructuralNetlist(gateDocument);
-    expect(unset.diagnostics).toContainEqual(expect.objectContaining({
-      code: "SWITCH_STATE_REQUIRED", severity: "error", componentId: gate.id
-    }));
-    expect(unset.instances.some(instance => instance.componentId === gate.id)).toBe(false);
+  it("exports each transmission gate as one behavioral digital subcircuit instance", () => {
+    const gate = fixtureComponent("transmissionGate", "TG1", 300, 100);
+    gate.values.td = "2n";
+    const document = labeledParts([[gate, { a: "A", b: "B", en: "EN", enbar: "ENBAR" }]]);
+    const design = buildStructuralNetlist(document);
+    expect(design.diagnostics.filter(item => item.severity === "error")).toEqual([]);
+    const instances = design.instances.filter(instance => instance.componentId === gate.id);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]).toMatchObject({
+      kind: "digital",
+      master: "gmking_tg_delay",
+      nodes: ["B", "A", "EN", "ENBAR", "VDD", "0"],
+      params: { td: "2e-9" }
+    });
+    const spice = printNetlist(design, "spice");
+    const spectre = printNetlist(design, "spectre");
+    expect(spice).toContain("XTG1 B A EN ENBAR VDD 0 gmking_tg_delay td=2e-9");
+    expect(spectre).toContain("XTG1 (B A EN ENBAR VDD 0) gmking_tg_delay td=2e-9");
+    expect(spice).toContain(".subckt gmking_tg_delay b a en enbar vdd vss td=0");
+    expect(spectre).toContain("subckt gmking_tg_delay (b a en enbar vdd vss)");
+    expect(spice).toContain("T_line n_lim 0 n_del 0 Z0=50 TD={max(td,0)}");
+    expect(spectre).toContain("T_line (n_lim 0 n_del 0) tline z0=50 td=max(td,0)");
   });
 
   function complexLoad(type: "impedance" | "admittance", real: string, imaginary: string, frequency = "2.4G") {

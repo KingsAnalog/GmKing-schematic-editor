@@ -14,11 +14,12 @@ export const DIGITAL_TIMING_LABELS: Record<DigitalTimingKey, string> = {
 };
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export type DigitalKind = "logic" | "dff" | "comparator" | "diffComparator" | "slicer" | "adc" | "dac";
+export type DigitalKind = "logic" | "dff" | "comparator" | "diffComparator" | "slicer" | "adc" | "dac" | "transmissionGate";
 
 export function digitalKind(type: ComponentType): DigitalKind | null {
   if (type === "inverter" || type === "digitalBuffer" || isLogicGateType(type)) return "logic";
   if (type === "dff") return "dff";
+  if (type === "transmissionGate") return "transmissionGate";
   if (type === "comparator") return "comparator";
   if (type === "diffComparator") return "diffComparator";
   if (type === "slicer") return "slicer";
@@ -35,6 +36,10 @@ export function isDigitalTimingKey(key: string): key is DigitalTimingKey {
   return (DIGITAL_TIMING_KEYS as readonly string[]).includes(key);
 }
 
+export function supportsDigitalTiming(type: ComponentType, key: DigitalTimingKey): boolean {
+  return isDigitalLogicType(type) || (type === "transmissionGate" && key === "td");
+}
+
 export function validDigitalTimingValue(value: string): boolean {
   const trimmed = value.trim();
   if (trimmed.length > 128 || /[\r\n]/.test(value)) return false;
@@ -44,7 +49,7 @@ export function validDigitalTimingValue(value: string): boolean {
 }
 
 export function setDigitalTimingField(instance: ComponentInstance, key: DigitalTimingKey, value: string) {
-  if (!isDigitalLogicType(instance.type) || !isDigitalTimingKey(key)
+  if (!supportsDigitalTiming(instance.type, key) || !isDigitalTimingKey(key)
     || !validDigitalTimingValue(value)) return { kind: "noop", reason: "invalid-value" } as const;
   const next = value.trim();
   if (digitalTimingValue(instance, key) === next) return { kind: "noop", reason: "unchanged" } as const;
@@ -75,6 +80,7 @@ export function digitalInputPinIds(instance: ComponentInstance): string[] {
   }
   if (instance.type === "comparator" || instance.type === "diffComparator") return ["inp", "inn"];
   if (instance.type === "slicer") return ["in"];
+  if (instance.type === "transmissionGate") return ["a", "en", "enbar"];
   if (instance.type === "dff") {
     return def.pins
       .filter(pin => pin.role === "in" || pin.role === "clk" || pin.role === "set" || pin.role === "reset")
@@ -85,6 +91,7 @@ export function digitalInputPinIds(instance: ComponentInstance): string[] {
 
 export function digitalOutputPinIds(instance: ComponentInstance): string[] {
   if (instance.type === "dff") return ["q", "qbar"];
+  if (instance.type === "transmissionGate") return ["b"];
   return instance.type === "diffComparator" ? ["outp", "outn"] : ["out"];
 }
 

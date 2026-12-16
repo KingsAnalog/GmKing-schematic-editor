@@ -5,7 +5,6 @@ import { isDffTimingKey } from "./dffModel";
 import type { FilterKind, FunctionBlockTimeDomain } from "./functionBlockModel";
 import { isFunctionBlockFieldKey } from "./continuousFunctionBlockModel";
 import { isDigitalTimingKey } from "./digitalModel";
-import { SWITCH_FIXED_STATE_VALUE_KEY } from "./switchModel";
 import { CONVERTER_REF_HIGH_VALUE_KEY, CONVERTER_REF_LOW_VALUE_KEY } from "./converterModel";
 import type { MosViewSettings } from "./mosViewModel";
 import type { WireDecorationPatch } from "./wire/wireDecoration";
@@ -336,8 +335,7 @@ export class SchematicPropertyInteractionController {
 
 function sourceFieldCommand(key: string, value: string): SchematicPropertyBatchCommand {
   if (key.startsWith("amp:")) return { kind: "amplifier-field", key, value };
-  if (key === SWITCH_FIXED_STATE_VALUE_KEY || isFunctionBlockFieldKey(key)
-    || isDigitalTimingKey(key) || isDffTimingKey(key)
+  if (isFunctionBlockFieldKey(key) || isDigitalTimingKey(key) || isDffTimingKey(key)
     || key === CONVERTER_REF_LOW_VALUE_KEY || key === CONVERTER_REF_HIGH_VALUE_KEY) {
     return { kind: "component-field", key, value };
   }

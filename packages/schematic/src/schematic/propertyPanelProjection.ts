@@ -1,5 +1,5 @@
 import { amplifierFields, amplifierValueKey, isBehavioralAmplifier, isSingleInputAmplifier, singleInputAmplifierFields } from "./amplifierModel";
-import { SWITCH_FIXED_STATE_VALUE_KEY, switchControlPosition, switchFixedState } from "./switchModel";
+import { switchControlPosition } from "./switchModel";
 import {
   DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
   FILTER_F0_VALUE_KEY,
@@ -530,10 +530,10 @@ function buildComponentInput(
 
   if (components.every(component => component.type === "transmissionGate")) {
     input.sourceFields = [{
-      key: SWITCH_FIXED_STATE_VALUE_KEY,
-      label: "State",
-      options: ["auto", "on", "off"],
-      value: aggregateValues(components.map(component => switchFixedState(component) ?? "auto"))
+      key: "td",
+      label: DIGITAL_TIMING_LABELS.td,
+      unit: "s",
+      value: aggregateValues(components.map(component => digitalTimingValue(component, "td")))
     }];
   }
 

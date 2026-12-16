@@ -23,4 +23,11 @@ describe("device library projection", () => {
     expect(filterDeviceItems("shapes", "折线")).toEqual(["polyline"]);
     expect(filterDeviceItems("shapes", "圆弧")).toEqual(["arc"]);
   });
+  it("places the transmission gate in Digital immediately before DFF", () => {
+    const digital = getDeviceLibrary("digital").items;
+    const all = getDeviceLibrary("all").items;
+    expect(digital.indexOf("transmissionGate")).toBe(digital.indexOf("dff") - 1);
+    expect(all.indexOf("transmissionGate")).toBe(all.indexOf("dff") - 1);
+    expect(getDeviceLibrary("transistors").items).not.toContain("transmissionGate");
+  });
 });

@@ -1,5 +1,5 @@
 import { setAmplifierField } from "./amplifierModel";
-import { setSwitchControlPosition, setSwitchFixedState, SWITCH_FIXED_STATE_VALUE_KEY, type SwitchControlPosition } from "./switchModel";
+import { setSwitchControlPosition, type SwitchControlPosition } from "./switchModel";
 import { isFunctionBlockFieldKey, setFunctionBlockField } from "./continuousFunctionBlockModel";
 import { isDigitalTimingKey, setDigitalTimingField } from "./digitalModel";
 import {
@@ -1804,10 +1804,6 @@ function rejectedResult(
 }
 
 function setComponentField(component: ComponentInstance, key: string, value: string): { kind?: string; reason?: string } {
-  if (key === SWITCH_FIXED_STATE_VALUE_KEY) {
-    if (value !== "auto" && value !== "on" && value !== "off") return { kind: "noop", reason: "invalid-value" };
-    return setSwitchFixedState(component, value);
-  }
   if (isFunctionBlockFieldKey(key)) return setFunctionBlockField(component, key, value);
   if (component.type === "dff" && isDffTimingKey(key)) return setDffTimingField(component, key, value);
   if (isDigitalTimingKey(key)) return setDigitalTimingField(component, key, value);

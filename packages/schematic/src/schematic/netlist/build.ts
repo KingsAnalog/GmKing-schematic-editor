@@ -2,7 +2,7 @@ import { amplifierNumber, amplifierParameters, isBehavioralAmplifier, isDifferen
   validAmplifierNumber, type AmplifierParameters } from "../amplifierModel";
 import { isNonlinearAnalogBuffer, nonlinearAnalogBufferDiagnostic, singleInputAmplifierParameters } from "../singleInputAmplifierModel";
 import { fixedSwitchPlan } from "../fixedSwitchModel";
-import { switchFixedState, switchNetlistParameters } from "../switchModel";
+import { switchNetlistParameters } from "../switchModel";
 import { sumPlan } from "../sumModel";
 import { multiplyGainRaw, multiplyPlan } from "../multiplyModel";
 import {
@@ -567,7 +567,7 @@ export function buildStructuralNetlist(
       continue;
     }
 
-    if (instance.type === "spntSwitch" || instance.type === "transmissionGate") {
+    if (instance.type === "spntSwitch") {
       const plan = fixedSwitchPlan(instance, {
         visiblePins: entry.def.pins.map(pin => pin.id),
         controlConnected: pinId => {
@@ -738,6 +738,35 @@ export function buildStructuralNetlist(
     const digital = digitalKind(instance.type);
     if (digital) {
       const ref = instance.ref.toUpperCase().startsWith("X") ? instance.ref : uniqueRef("X" + instance.ref);
+      if (digital === "transmissionGate") {
+        const raw = digitalTimingValue(instance, "td");
+        const numeric = parseEngineeringValue(raw, { baseUnit: "s" });
+        let td: string;
+        if (numeric !== null && Number.isFinite(numeric) && numeric >= 0) td = cleanNumber(numeric);
+        else if (IDENTIFIER.test(raw)) td = addParameter(raw, "0", instance.id);
+        else {
+          report("DIGITAL_CONFIGURATION", "error",
+            `${instance.ref}.td: invalid time "${raw}"; use a nonnegative time or a symbol.`, instance.id);
+          continue;
+        }
+        const connected = (pinId: string) => {
+          const internal = entry.pins[pinId];
+          const net = internal ? resolution.nets.get(internal) : undefined;
+          return !!net && (net.pins.length > 1 || net.wireIds.length > 0);
+        };
+        const enbar = connected("enbar") ? pinNet("enbar") : "0";
+        const zeroDelay = parseEngineeringValue(td, { baseUnit: "s" }) === 0;
+        instances.push({
+          componentId: instance.id,
+          ref,
+          master: `gmking_tg_${zeroDelay ? "ideal0" : "delay"}`,
+          type: instance.type,
+          kind: "digital",
+          nodes: [pinNet("b"), pinNet("a"), pinNet("en"), enbar, "VDD", "0"],
+          params: { td }
+        });
+        continue;
+      }
       if (digital === "logic") {
         const readTime = (key: "td" | "trise" | "tfall") => {
           const raw = digitalTimingValue(instance, key);
@@ -1154,10 +1183,7 @@ export function buildStructuralNetlist(
     const pin = net.pins[0];
     if (SKIP_TYPES.has(pin.componentType) || !SUPPORTED_TYPES.has(pin.componentType)) return;
     if (pin.componentType === "inductor" && pin.pinId === "ct" && net.wireIds.length === 0) return;
-    if (pin.componentType === "transmissionGate" && (pin.pinId === "en" || pin.pinId === "enbar")) {
-      const component = document.components.find(candidate => candidate.id === pin.componentId);
-      if (component && switchFixedState(component)) return;
-    }
+    if (pin.componentType === "transmissionGate" && pin.pinId === "enbar" && net.wireIds.length === 0) return;
     if (net.wireIds.length === 0) {
       report(
         "FLOATING_PIN",

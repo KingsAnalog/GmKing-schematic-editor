@@ -1,6 +1,6 @@
 import { isBehavioralAmplifier, isSingleInputAmplifier, validAmplifierField } from "./amplifierModel";
 import { COMPLEX_PASSIVE_VALUE_KEYS, isComplexPassive } from "./complexPassiveModel";
-import { SWITCH_CONTROL_POSITION_KEY, SWITCH_FIXED_STATE_VALUE_KEY, SWITCH_PARAMETERS } from "./switchModel";
+import { SWITCH_CONTROL_POSITION_KEY, SWITCH_PARAMETERS } from "./switchModel";
 import { CONTROL_PROBE_KEY, isControlledSource } from "./controlledSourceModel";
 import { SHORT_PIN_VALUE_KEY, supportsShortPins } from "./shortPinModel";
 import { resolveComponentDef, resolveComponentPinOptions } from "./catalog";
@@ -25,7 +25,7 @@ import {
 import { DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY } from "./differentialOutputModel";
 import { FILTER_KIND_OPTIONS, FILTER_KIND_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS, FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, isFunctionBlockType } from "./functionBlockModel";
 import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
-import { DIGITAL_TIMING_KEYS, isDigitalLogicType, validDigitalTimingValue } from "./digitalModel";
+import { DIGITAL_TIMING_KEYS, isDigitalLogicType, supportsDigitalTiming, validDigitalTimingValue } from "./digitalModel";
 import {
   DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
   FILTER_F0_VALUE_KEY,
@@ -158,7 +158,8 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   ...DIGITAL_TIMING_KEYS.map(key => ({
     key,
     supports: (component: ComponentInstance) => isDigitalLogicType(component.type)
-      || component.type === "dff" && (key === "trise" || key === "tfall"),
+      || component.type === "dff" && (key === "trise" || key === "tfall")
+      || supportsDigitalTiming(component.type, key),
     valid: validDigitalTimingValue,
     expected: "a nonnegative time or parameter name on one line"
   })),
@@ -173,10 +174,9 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),
   { key: SWITCH_CONTROL_POSITION_KEY, supports: only("switch"), valid: value => value === "top" || value === "bottom", expected: "top or bottom" },
   ...SWITCH_PARAMETERS.map(({ key }) => ({
-    key, supports: (component: ComponentInstance) => component.type === "switch" || component.type === "spntSwitch" || component.type === "transmissionGate",
+    key, supports: (component: ComponentInstance) => component.type === "switch" || component.type === "spntSwitch",
     valid: isNetlistModelText, expected: "a switch parameter on one line"
   })),
-  enumeration(SWITCH_FIXED_STATE_VALUE_KEY, ["auto", "on", "off"], only("transmissionGate")),
   enumeration(INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS.map(option => option.value), only("inductor")),
   enumeration(INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS.map(option => option.id), only("inductor")),
   { key: POLYLINE_POINTS_VALUE_KEY, supports: only("polyline"), valid: value => parsePolylinePoints(value) !== null,

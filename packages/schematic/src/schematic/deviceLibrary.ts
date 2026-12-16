@@ -40,7 +40,7 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
     id: "transistors",
     label: "Transistors",
     labelKey: "library.transistors",
-    types: ["nmos", "pmos", "npn", "pnp", "switch", "spntSwitch", "transmissionGate"]
+    types: ["nmos", "pmos", "npn", "pnp", "switch", "spntSwitch"]
   },
   {
     id: "amplifiers",
@@ -71,6 +71,7 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
       "nor",
       "xor",
       "xnor",
+      "transmissionGate",
       "dff",
       "adc",
       "dac"

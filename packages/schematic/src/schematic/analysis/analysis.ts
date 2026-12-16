@@ -990,7 +990,9 @@ function validate(
   components
     .filter((component) => analysisModelOf(component) === "blackBox")
     .forEach((component) => {
-      diagnostics.push(`${component.instance.ref} is a black box without a symbolic analysis model.`);
+      diagnostics.push(component.instance.type === "transmissionGate"
+        ? `${component.instance.ref} transmission gate does not support small-signal analysis.`
+        : `${component.instance.ref} is a black box without a symbolic analysis model.`);
     });
   components.forEach((component) => {
     const floating = (pinId: string) => {

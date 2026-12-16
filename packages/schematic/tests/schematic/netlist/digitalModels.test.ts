@@ -234,4 +234,67 @@ describe("digital gate netlist models", () => {
     expect(result).toMatchObject({ changed: true });
     expect(gate.values.trise).toBe("2n");
   });
+
+  it("exports a transmission gate behavioral subcircuit with td delay and rail-limited analog data", () => {
+    const gate = fixtureComponent("transmissionGate", "TG1", 300, 160);
+    gate.values.td = "2n";
+    const document = labeled([[gate, { a: "A", b: "B", en: "EN", enbar: "ENBAR" }]]);
+    const design = buildStructuralNetlist(document);
+    expect(design.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
+    const instance = design.instances.find(candidate => candidate.componentId === gate.id);
+    expect(instance).toMatchObject({
+      kind: "digital",
+      master: "gmking_tg_delay",
+      nodes: ["B", "A", "EN", "ENBAR", "VDD", "0"],
+      params: { td: "2e-9" }
+    });
+    const spice = printNetlist(design, "spice");
+    const spectre = printNetlist(design, "spectre");
+    for (const text of [spice, spectre]) {
+      expect(text).toContain("B_limit");
+      expect(text).toContain("T_line");
+      expect(text).toContain("B_drv");
+      expect(text).toContain("min(max(v(a),v(vss)),v(vdd))");
+      expect(text).toContain("v(enbar)<");
+    }
+    expect(spice).toContain(".subckt gmking_tg_delay b a en enbar vdd vss td=0");
+    expect(spice).toContain("T_line n_lim 0 n_del 0 Z0=50 TD={max(td,0)}");
+    expect(spectre).toContain("subckt gmking_tg_delay (b a en enbar vdd vss)");
+    expect(spectre).toContain("T_line (n_lim 0 n_del 0) tline z0=50 td=max(td,0)");
+  });
+
+  it("uses a direct clamp path at td=0, allows an unconnected ENbar, and diagnoses a missing EN", () => {
+    const direct = fixtureComponent("transmissionGate", "TG1", 300, 160);
+    const directDocument = labeled([[direct, { a: "A", b: "B", en: "EN" }]]);
+    const directDesign = buildStructuralNetlist(directDocument);
+    expect(directDesign.diagnostics.filter(diagnostic => diagnostic.severity === "error")).toEqual([]);
+    expect(directDesign.instances.find(candidate => candidate.componentId === direct.id)).toMatchObject({
+      kind: "digital",
+      master: "gmking_tg_ideal0",
+      nodes: ["B", "A", "EN", "0", "VDD", "0"],
+      params: { td: "0" }
+    });
+    const directSpice = printNetlist(directDesign, "spice");
+    expect(directSpice).toContain(".subckt gmking_tg_ideal0 b a en enbar vdd vss td=0");
+    expect(directSpice).not.toContain("T_line");
+    expect(directSpice).toContain("B_limit");
+
+    const missing = fixtureComponent("transmissionGate", "TG1", 300, 160);
+    const missingDesign = buildStructuralNetlist(labeled([[missing, { a: "A", b: "B", enbar: "ENBAR" }]]));
+    expect(missingDesign.diagnostics).toContainEqual(expect.objectContaining({
+      code: "FLOATING_PIN", severity: "error", componentId: missing.id, pinId: "en"
+    }));
+  });
+
+  it("diagnoses negative or invalid transmission gate td values", () => {
+    for (const raw of ["-1n", "bad value"]) {
+      const gate = fixtureComponent("transmissionGate", "TG1", 300, 160);
+      gate.values.td = raw;
+      const design = buildStructuralNetlist(labeled([[gate, { a: "A", b: "B", en: "EN", enbar: "ENBAR" }]]));
+      expect(design.diagnostics).toContainEqual(expect.objectContaining({
+        code: "DIGITAL_CONFIGURATION", severity: "error", componentId: gate.id
+      }));
+      expect(design.instances.some(instance => instance.componentId === gate.id)).toBe(false);
+    }
+  });
 });
