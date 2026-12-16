@@ -23,7 +23,7 @@ describe("Agent connector bootstrap prompt", () => {
   it("provides the versioned download, integrity hash and local Node.js instructions in Chinese", () => {
     const prompt = createAgentPrompt(details, "zh");
     expect(context(prompt).connector).toEqual({
-      download: "https://www.analog-life.com/tools/schematic/agent/connector-1.1.0.mjs",
+      download: "https://www.analog-life.com/tools/schematic/agent/connector-1.1.1.mjs",
       sha256: AGENT_CONNECTOR_SHA256,
       node: ">=22.13.0"
     });

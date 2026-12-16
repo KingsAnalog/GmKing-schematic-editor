@@ -1,5 +1,5 @@
 export const AGENT_ENDPOINT = "http://127.0.0.1:43765/agent";
-export const AGENT_CONNECTOR_FILE = "connector-1.1.0.mjs";
+export const AGENT_CONNECTOR_FILE = "connector-1.1.1.mjs";
 export const AGENT_CONNECTOR_SHA256 = "23e199a4c62dc51c04deac91b8b0d2322bea4ad162d29218c1ed5c01c9d37403";
 
 interface PairingDetails {

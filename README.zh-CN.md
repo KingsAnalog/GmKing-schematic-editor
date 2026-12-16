@@ -2,20 +2,25 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**1.1.0 正式版。** GmKing Schematic Editor 是一款本地优先的原理图编辑器，支持可编辑符号、布线、层次、总线、图层、TeX 注释、SPICE／Spectre 网表和符号电路分析。它可作为独立 Web 应用、可嵌入库和桌面 Obsidian 插件使用。原项目为 [KingsAnalog/GmKing-schematic-editor](https://github.com/KingsAnalog/GmKing-schematic-editor)，原作者 RarityBrown；本仓库是持续维护的 `analog-life` fork。
+**1.1.1 补丁正式版。** GmKing Schematic Editor 是一款本地优先的原理图编辑器，支持可编辑符号、布线、层次、总线、图层、TeX 注释、SPICE／Spectre 网表和符号电路分析。它可作为独立 Web 应用、可嵌入库和桌面 Obsidian 插件使用。原项目为 [KingsAnalog/GmKing-schematic-editor](https://github.com/KingsAnalog/GmKing-schematic-editor)，原作者 RarityBrown；本仓库是持续维护的 `analog-life` fork。
 
 ## 下载
 
 发布资产位于 [GitHub Releases](https://github.com/analog-life/GmKing-schematic-editor/releases)：
 
-- [GmKing-Schematic-Editor-1.1.0-web.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/GmKing-Schematic-Editor-1.1.0-web.zip)：独立 Web 编辑器、可下载的中英文手册、本地资源、许可和第三方声明。
-- [GmKing-Schematic-Editor-1.1.0-obsidian.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/GmKing-Schematic-Editor-1.1.0-obsidian.zip)：Obsidian 插件（`main.js`、`manifest.json`、`styles.css`、许可和版本元数据）。
-- [SHA256SUMS-1.1.0.txt](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.0/SHA256SUMS-1.1.0.txt)：发布压缩包的 SHA-256 校验和。
+- [GmKing-Schematic-Editor-1.1.1-web.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.1/GmKing-Schematic-Editor-1.1.1-web.zip)：独立 Web 编辑器、可下载的中英文手册、本地资源、许可和第三方声明。
+- [GmKing-Schematic-Editor-1.1.1-obsidian.zip](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.1/GmKing-Schematic-Editor-1.1.1-obsidian.zip)：Obsidian 插件（`main.js`、`manifest.json`、`styles.css`、许可和版本元数据）。
+- [SHA256SUMS-1.1.1.txt](https://github.com/analog-life/GmKing-schematic-editor/releases/download/1.1.1/SHA256SUMS-1.1.1.txt)：发布压缩包的 SHA-256 校验和。
 
-发布说明：[English](RELEASE_NOTES_1.1.0.md) · [简体中文](RELEASE_NOTES_1.1.0.zh-CN.md)。  
+发布说明：[English](RELEASE_NOTES_1.1.1.md) · [简体中文](RELEASE_NOTES_1.1.1.zh-CN.md)。
+1.1.0 累计发布记录：[English](RELEASE_NOTES_1.1.0.md) · [简体中文](RELEASE_NOTES_1.1.0.zh-CN.md)。
 中英文使用手册位于 [apps/web/manual.html](apps/web/manual.html)；同一份手册也包含在 Web 压缩包中，可从编辑器的 **Help** 按钮打开。
 
-## 1.1.0 累计更新
+## 1.1.1 更新
+
+1.1.1 是基于 1.1.0 的补丁版本。它修复独立 Web 编辑器的主工具栏，使桌面布局在深色模式下与浅色模式一样居中。按钮顺序、分组、交互、窄屏行为和 Obsidian 布局保持不变。
+
+## 沿用 1.1.0 的累计变化
 
 1.1.0 是 `1.0.0-beta` 标签（`3f83781`）之后的累计正式版，包含中间的 1.0.1-beta 工作及以下变化。
 
@@ -51,7 +56,7 @@
 
 ### 使用发布压缩包
 
-1. 将 `GmKing-Schematic-Editor-1.1.0-web.zip` 解压到一个文件夹。
+1. 将 `GmKing-Schematic-Editor-1.1.1-web.zip` 解压到一个文件夹。
 2. 用任意本地静态 HTTP 服务提供该文件夹，例如：
 
    ```sh
@@ -80,7 +85,7 @@ npm run dev
 
 插件仅支持桌面版，要求 Obsidian 1.13.4 或更高版本。
 
-1. 将 `GmKing-Schematic-Editor-1.1.0-obsidian.zip` 解压到 `<vault>/.obsidian/plugins/schematic-editor/`（或解压后把文件移动到该目录）。插件目录必须包含 `main.js`、`manifest.json` 和 `styles.css`。
+1. 将 `GmKing-Schematic-Editor-1.1.1-obsidian.zip` 解压到 `<vault>/.obsidian/plugins/schematic-editor/`（或解压后把文件移动到该目录）。插件目录必须包含 `main.js`、`manifest.json` 和 `styles.css`。
 2. 在 Community plugins 中启用 **GmKing**。
 3. 从命令面板运行 **GmKing: Insert schematic**。在 Live Preview 中编辑插入的 JSON 代码块，电路数据保存在笔记中。
 
@@ -88,7 +93,7 @@ npm run dev
 
 ## 兼容性与限制
 
-- 1.1.0 使用当前原理图和项目格式。早期 Beta 版本产生的文档可能被拒绝，或需要重新放置器件、重新接线；不提供旧格式迁移层。请保留备份，在当前编辑器中重建设受影响部分，并导出新的 JSON／项目副本。当前格式的保存重载已测试。
+- 1.1.1 与 1.1.0 使用相同的当前原理图和项目格式。早期 Beta 版本产生的文档可能被拒绝，或需要重新放置器件、重新接线；不提供旧格式迁移层。请保留备份，在当前编辑器中重建设受影响部分，并导出新的 JSON／项目副本。当前格式的保存重载已测试。
 - 早期 Beta 的四端受控源需要用对应的电压探针或电流探针重新接线。
 - Web 剪贴板访问通常需要 HTTPS 或 localhost；Obsidian 插件使用 Obsidian 自身的存储和渲染 API。
 - 通用内置模型是 5 V 学习示例，不是晶圆厂工艺模型。选择工艺模型或自定义模型时，需由测试台或 PDK 提供相应模型。
