@@ -368,9 +368,9 @@ function buildTabShell<T extends object>(ui: UiBuilder<T>) {
             el("option", { value: "common" }, message("analysis.commonGain", "Common mode"))
           )
         ),
-        el("details", { class: "analysis-sweep-controls", "data-analysis-only": "loop" },
+        el("details", { class: "analysis-sweep-controls", "data-analysis-sweep-controls": true },
           el("summary", {}, message("analysis.sweep", "Frequency sweep")),
-          el("label", {},
+          el("label", { "data-analysis-only": "loop" },
             el("input", { type: "checkbox", "data-analysis-sweep-enabled": true }),
             message("analysis.sweepEnable", "Include sweep when computing T(s)")
           ),
@@ -437,12 +437,6 @@ function buildTabShell<T extends object>(ui: UiBuilder<T>) {
           el("select", { id: analysisIds.outputN, "data-net-select": "outputN" }),
           el("button", { type: "button", "data-pick-net": "outputN" }, message("ui.pick", "Pick"))
         ),
-        el("div", { class: "net-pick-row", "data-analysis-only": "normal" },
-          el("label", { for: `${namespace}-analysis-frequency` }, message("analysis.frequency", "Frequency (Hz)")),
-          el("input", { id: `${namespace}-analysis-frequency`, "data-analysis-frequency": true, placeholder: "1M" })
-        ),
-        el("p", { class: "analysis-note", "data-analysis-only": "normal" },
-          message("analysis.frequencyHint", "Enter a frequency, then compute H(s) to evaluate magnitude and phase.")),
         el("div", { class: "analysis-actions" },
           el("button", { type: "button", "data-analysis": "compute" }, message("analysis.runTransfer", "Compute H(s)")),
           el("button", { type: "button", "data-analysis": "cancel", hidden: true }, message("analysis.stop", "Stop")),

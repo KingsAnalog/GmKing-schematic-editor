@@ -812,6 +812,86 @@
   border-bottom: 1px solid var(--schematic-ui-line);
 }
 
+.analysis-bode {
+  --analysis-curve-normal: #205FEA;
+  --analysis-curve-differential: #205FEA;
+  --analysis-curve-common: #C2410C;
+  --analysis-curve-loop: #6D28D9;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.analysis-bode-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.analysis-bode-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.analysis-bode-legend-item::before {
+  content: "";
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--analysis-curve-normal);
+}
+
+.analysis-bode-legend-item.is-differential::before { background: var(--analysis-curve-differential); }
+.analysis-bode-legend-item.is-common::before { background: var(--analysis-curve-common); }
+.analysis-bode-legend-item.is-loop::before { background: var(--analysis-curve-loop); }
+.analysis-bode-legend-item.is-unavailable { opacity: 0.5; }
+
+.analysis-bode-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.analysis-bode-grid {
+  stroke: var(--schematic-ui-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.analysis-bode-axis-label,
+.analysis-bode-section-label {
+  fill: var(--schematic-ui-ink);
+  font-family: var(--schematic-font-family);
+  font-size: 9px;
+}
+
+.analysis-bode-axis-label { fill: var(--schematic-ui-muted); }
+
+.analysis-bode-curve {
+  fill: none;
+  stroke: var(--analysis-curve-normal);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.analysis-bode-curve.is-differential { stroke: var(--analysis-curve-differential); }
+.analysis-bode-curve.is-common { stroke: var(--analysis-curve-common); }
+.analysis-bode-curve.is-loop { stroke: var(--analysis-curve-loop); }
+
+:root[data-effective-theme="dark"] .schematic-shell .analysis-bode {
+  --analysis-curve-normal: #55DFBD;
+  --analysis-curve-differential: #55DFBD;
+  --analysis-curve-common: #F5CB80;
+  --analysis-curve-loop: #C4B5FD;
+}
+
 .analysis-panel [data-analysis-summary] h4 { margin-block: 8px 4px; }
 
 .analysis-panel [data-analysis-transfer-label] { overflow-wrap: anywhere; }

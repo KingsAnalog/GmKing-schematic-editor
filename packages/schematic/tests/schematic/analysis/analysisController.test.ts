@@ -180,6 +180,19 @@ function createRoot() {
   compute.textContent = "Compute H(s), ZIN(s), Zout(s)";
   root.appendChild(compute);
 
+  const sweepEnabled = document.createElement("input");
+  sweepEnabled.dataset.analysisSweepEnabled = "";
+  sweepEnabled.checked = false;
+  root.appendChild(sweepEnabled);
+  const sweepFields = new Map(Object.entries({ start: "100", stop: "100M", points: "512", parameters: "" })
+    .map(([name, value]) => {
+      const field = document.createElement("input");
+      field.dataset.analysisSweepField = name;
+      field.value = value;
+      root.appendChild(field);
+      return [name, field];
+    }));
+
   const progress = document.createElement("div");
   progress.dataset.analysisProgress = "";
   progress.hidden = true;
@@ -209,7 +222,9 @@ function createRoot() {
     diagnostics,
     transfer,
     zin,
-    zout
+    zout,
+    sweepEnabled,
+    sweepFields
   };
 }
 
@@ -331,51 +346,97 @@ function datasetKey(attributeName: string) {
 describe("SchematicAnalysisController", () => {
   it("passes the sweep for a loop and handles disabled and invalid settings", async () => {
     const run = vi.fn<SchematicAnalysisClient["run"]>(async () => successResult("loop"));
-    const { controller, fakeRoot, diagnostics } = createHarness({ client: { run } });
+    const { controller, diagnostics, sweepEnabled, sweepFields } = createHarness({ client: { run } });
     controller.setSelection({ inputP: "", inputN: "", outputP: "", outputN: "", mode: "loop", loopProbeId: "IP1" });
-    const enabled = fakeRoot.ownerDocument.createElement("input");
-    enabled.dataset.analysisSweepEnabled = "";
-    fakeRoot.appendChild(enabled);
-    const fields = new Map(Object.entries({ start: "100 Hz", stop: "1 MHz", points: "256", parameters: "RL=10k\nCL=1n" })
-      .map(([name, value]) => {
-        const field = fakeRoot.ownerDocument.createElement("input");
-        field.dataset.analysisSweepField = name;
-        field.value = value;
-        fakeRoot.appendChild(field);
-        return [name, field];
-      }));
-    enabled.checked = true;
+    sweepFields.get("start")!.value = "100 Hz";
+    sweepFields.get("stop")!.value = "1 MHz";
+    sweepFields.get("points")!.value = "256";
+    sweepFields.get("parameters")!.value = "RL=10k\nCL=1n";
+    sweepEnabled.checked = true;
     await controller.compute("transfer");
     expect(run).toHaveBeenLastCalledWith(expect.any(Number), expect.objectContaining({
       probeLoop: expect.objectContaining({ probeId: "IP1" }),
       sweep: { startHz: 100, stopHz: 1e6, points: 256, parameters: { RL: 1e4, CL: 1e-9 } }
     }));
-    fields.get("stop")!.value = "50";
+    sweepFields.get("stop")!.value = "50";
     await controller.compute("transfer");
     expect(run).toHaveBeenCalledTimes(1);
     expect(diagnosticTexts(diagnostics)).toEqual(["Choose a valid positive loop sweep range."]);
-    enabled.checked = false;
+    sweepEnabled.checked = false;
     await controller.compute("transfer");
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1][1]).not.toHaveProperty("sweep");
   });
 
-  it("passes the exact-delay frequency and localizes invalid input before the worker", async () => {
+  it("passes a frequency sweep and localizes invalid input before the worker", async () => {
     const run = vi.fn<SchematicAnalysisClient["run"]>(async () => successResult("frequency"));
-    const { controller, fakeRoot, diagnostics } = createHarness({ client: { run } });
-    const frequency = fakeRoot.ownerDocument.createElement("input");
-    frequency.dataset.analysisFrequency = "";
-    frequency.value = "1M";
-    fakeRoot.appendChild(frequency);
+    const { controller, diagnostics, sweepFields } = createHarness({ client: { run } });
+    sweepFields.get("start")!.value = "1k";
+    sweepFields.get("stop")!.value = "1M";
+    sweepFields.get("points")!.value = "64";
+    sweepFields.get("parameters")!.value = "R=1k\nC=1n";
     controller.setSelection({ inputP: "IN", inputN: "0", outputP: "OUT", outputN: "0" });
     await controller.compute("transfer");
     expect(run).toHaveBeenLastCalledWith(expect.any(Number), expect.objectContaining({
-      frequencyHz: 1e6
+      sweep: { startHz: 1e3, stopHz: 1e6, points: 64, parameters: { R: 1e3, C: 1e-9 } }
     }));
-    frequency.value = "0";
+    sweepFields.get("stop")!.value = "100";
     await controller.compute("transfer");
     expect(run).toHaveBeenCalledTimes(1);
-    expect(diagnosticTexts(diagnostics)).toEqual(["Enter a positive frequency in Hz."]);
+    expect(diagnosticTexts(diagnostics)).toEqual(["Choose a valid positive frequency sweep range."]);
+    sweepFields.get("stop")!.value = "1M";
+    sweepFields.get("points")!.value = "1";
+    await controller.compute("transfer");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(diagnosticTexts(diagnostics)).toEqual(["Enter a frequency sweep point count between 2 and 8192."]);
+    sweepFields.get("points")!.value = "64";
+    sweepFields.get("parameters")!.value = "R=not-a-number";
+    await controller.compute("transfer");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(diagnosticTexts(diagnostics))
+      .toEqual(["Invalid frequency sweep parameter: R=not-a-number. Use NAME=value in SI units."]);
+  });
+
+  it("passes the shared sweep to differential analysis and cancels on a mode switch", async () => {
+    const run = vi.fn<SchematicAnalysisClient["run"]>(async () => successResult("differential"));
+    const cancel = vi.fn();
+    const { controller, sweepFields } = createHarness({
+      client: { run, cancel }
+    });
+    controller.setSelection({
+      inputP: "INP", inputN: "INN", outputP: "OUTP", outputN: "OUTN", mode: "differential"
+    });
+    sweepFields.get("start")!.value = "1k";
+    sweepFields.get("stop")!.value = "10M";
+    sweepFields.get("points")!.value = "64";
+    sweepFields.get("parameters")!.value = "GT=10m\nRL=10k\nCL=1n";
+    await controller.compute("transfer");
+    expect(run).toHaveBeenLastCalledWith(expect.any(Number), expect.objectContaining({
+      differential: expect.objectContaining({ mode: "differential" }),
+      sweep: { startHz: 1e3, stopHz: 1e7, points: 64, parameters: { GT: 0.01, RL: 1e4, CL: 1e-9 } }
+    }));
+
+    let resolve!: (result: AnalysisResult) => void;
+    const pendingRun = vi.fn<SchematicAnalysisClient["run"]>(() =>
+      new Promise<AnalysisResult>(resolver => { resolve = resolver; }));
+    const pendingCancel = vi.fn();
+    const pendingHarness = createHarness({ client: { run: pendingRun, cancel: pendingCancel } });
+    pendingHarness.controller.bind();
+    const mode = pendingHarness.fakeRoot.ownerDocument.createElement("button");
+    mode.dataset.analysisSetMode = "differential";
+    pendingHarness.fakeRoot.appendChild(mode);
+    pendingHarness.controller.setSelection({
+      inputP: "IN", inputN: "0", outputP: "OUT", outputN: "0", mode: "normal"
+    });
+    const pending = pendingHarness.controller.compute("transfer");
+    expect(pendingHarness.compute.disabled).toBe(true);
+    pendingHarness.fakeRoot.dispatch("click", mode);
+    expect(pendingCancel).toHaveBeenCalledTimes(1);
+    expect(pendingHarness.compute.disabled).toBe(false);
+    expect(pendingHarness.transfer.textContent).toBe("");
+    resolve(successResult("stale-after-mode-switch"));
+    await pending;
+    expect(pendingHarness.transfer.textContent).toBe("");
   });
   afterEach(() => {
     vi.unstubAllGlobals();

@@ -5,6 +5,7 @@ import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { componentPinPoint } from "../../../src/schematic/connectivity";
 import { delayAnalysisPlan, delayExactFrequencyResponse, delayPadeNote, delayPadeResponse, delayPadeSetting } from "../../../src/schematic/delayModel";
 import { parseAnalysisFrequency } from "../../../src/schematic/analysis/analysisFrequencyOptions";
+import { sweepFrequencyResponse } from "../../../src/schematic/analysis/frequencyResponse";
 import { buildStructuralNetlist, printNetlist } from "../../../src/schematic/netlist/index";
 import { buildSchematicPropertyPanelInput } from "../../../src/schematic/propertyPanelProjection";
 import { setFunctionBlockField } from "../../../src/schematic/continuousFunctionBlockModel";
@@ -283,5 +284,38 @@ describe("continuous-time delay model", () => {
         value: expect.objectContaining({ state: "uniform", value: "3" })
       })
     ]);
+  });
+});
+
+describe("exact delay frequency sweeps", () => {
+  it("sweeps the exact exponential response with unit magnitude and unwrapped phase slope", () => {
+    const { document } = delayCircuit({ delay: "1n" });
+    const result = analyzeSchematic(document, selection, "transfer");
+    expect(result.ok, result.diagnostics.join(" ")).toBe(true);
+    const sweep = sweepFrequencyResponse(result.transferSummary, result.transferExpression, {
+      startHz: 1e6, stopHz: 1e9, points: 101, parameters: {}
+    });
+    expect(sweep.diagnostics).toEqual([]);
+    expect(sweep.samples.every(Boolean)).toBe(true);
+    for (const sample of sweep.samples) {
+      expect(sample!.magnitude).toBeCloseTo(1, 8);
+      expect(sample!.phaseDeg).toBeCloseTo(-360 * sample!.frequencyHz * 1e-9, 7);
+    }
+    expect(sweep.samples[0]!.phaseDeg).toBeCloseTo(-0.36, 8);
+    expect(sweep.samples.at(-1)!.phaseDeg).toBeCloseTo(-360, 7);
+  });
+
+  it("uses a symbol assignment only for the sweep and reports a missing value", () => {
+    const sweep = sweepFrequencyResponse(undefined, "e^(-s*T)", {
+      startHz: 1e6, stopHz: 1e8, points: 21, parameters: { T: 1e-9 }
+    });
+    expect(sweep.diagnostics).toEqual([]);
+    for (const sample of sweep.samples) {
+      expect(sample!.magnitude).toBeCloseTo(1, 8);
+      expect(sample!.phaseDeg).toBeCloseTo(-360 * sample!.frequencyHz * 1e-9, 7);
+    }
+    expect(() => sweepFrequencyResponse(undefined, "e^(-s*T)", {
+      startHz: 1e6, stopHz: 1e8, points: 21, parameters: {}
+    })).toThrow("Supply numeric values for T.");
   });
 });

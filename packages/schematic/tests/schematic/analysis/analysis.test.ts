@@ -3,9 +3,10 @@ import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { fixtureDocument } from "../support/fixtureDocument";
 import { describe, expect, it } from "vitest";
 import { analyzeSchematic } from "../../../src/schematic/analysis/analysis";
+import { sweepFrequencyResponse } from "../../../src/schematic/analysis/frequencyResponse";
 import { componentPinPoint } from "../../../src/schematic/netlist";
 import { buildStructuralNetlist, printNetlist } from "../../../src/schematic/netlist/index";
-import type { ComponentInstance, NetLabel, SchematicDocument } from "../../../src/schematic/types";
+import type { AnalysisTransferSummary, ComponentInstance, NetLabel, SchematicDocument } from "../../../src/schematic/types";
 import { fixtureWire } from "../support/fixtures";
 import { slowIt } from "../../support/slowTest";
 import {
@@ -626,5 +627,58 @@ describe("small-signal transfer and measurements", () => {
     expect(printNetlist(design, "spice")).toContain("M2 OUT IN PSRC VDD");
     expect(printNetlist(design, "spectre")).toContain("M2 (OUT IN PSRC VDD)");
     expect(buildStructuralNetlist(doc).diagnostics).toContainEqual(expect.objectContaining({ componentId: "M2", code: "BULK_SUPPLY_MISSING" }));
+  });
+});
+
+describe("frequency sweep evaluation", () => {
+  it("matches the first-order RC low-pass across passband, cutoff, and stopband", () => {
+    const doc: SchematicDocument = fixtureDocument({
+      junctionAppearances: [], netLabels: [], notes: [], junctions: [], wires: [],
+      components: [
+        component("resistor", "R1", 40, 0),
+        component("capacitor", "C1", 80, 40, 90),
+        component("gnd", "GND1", 80, 100)
+      ]
+    });
+    const input = netAt(doc, 0, 0);
+    const output = netAt(doc, 80, 0);
+    const common = netAt(doc, 80, 80);
+    const analysis = analyzeSchematic(doc, { inputP: input, inputN: common, outputP: output, outputN: common });
+    expect(analysis.ok, analysis.diagnostics.join(" ")).toBe(true);
+    const cutoff = 1 / (2 * Math.PI * 1e3 * 1e-9);
+    const sweep = sweepFrequencyResponse(analysis.transferSummary, analysis.transferExpression, {
+      startHz: cutoff / 10, stopHz: cutoff * 10, points: 21, parameters: { R1: 1e3, C1: 1e-9 }
+    });
+    expect(sweep.diagnostics).toEqual([]);
+    expect(sweep.samples).toHaveLength(21);
+    expect(sweep.samples.every(Boolean)).toBe(true);
+    const passband = sweep.samples[0]!;
+    const atCutoff = sweep.samples[10]!;
+    const stopband = sweep.samples[20]!;
+    expect(passband.magnitudeDb).toBeCloseTo(-0.043214, 5);
+    expect(passband.phaseDeg).toBeCloseTo(-5.710593, 4);
+    expect(atCutoff.frequencyHz).toBeCloseTo(cutoff, 6);
+    expect(atCutoff.magnitudeDb).toBeCloseTo(-3.010300, 5);
+    expect(atCutoff.phaseDeg).toBeCloseTo(-45, 5);
+    expect(stopband.magnitudeDb).toBeCloseTo(-20.043214, 5);
+    expect(stopband.phaseDeg).toBeCloseTo(-84.289407, 4);
+    expect(() => sweepFrequencyResponse(analysis.transferSummary, analysis.transferExpression, {
+      startHz: cutoff / 10, stopHz: cutoff * 10, points: 21, parameters: { R1: 1e3 }
+    })).toThrow("Supply numeric values for C1.");
+  });
+
+  it("records undefined sweep points and diagnostics without clearing valid samples", () => {
+    const summary: AnalysisTransferSummary = {
+      numerator: { coefficients: ["1"] },
+      denominator: { coefficients: ["1", "0", "1"] },
+      dcTex: "", compactTex: "", expandedTex: ""
+    };
+    const undefinedFrequency = 1 / (2 * Math.PI);
+    const sweep = sweepFrequencyResponse(summary, undefined, {
+      startHz: undefinedFrequency, stopHz: undefinedFrequency * 2, points: 2, parameters: {}
+    });
+    expect(sweep.samples[0]).toBeNull();
+    expect(sweep.samples[1]).not.toBeNull();
+    expect(sweep.diagnostics).toContain("Some frequencies have zero or undefined gain.");
   });
 });

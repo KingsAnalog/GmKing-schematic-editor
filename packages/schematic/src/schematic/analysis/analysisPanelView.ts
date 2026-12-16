@@ -1,11 +1,21 @@
 import { typesetMath } from "../../shared/mathjax";
+import { formatEngineeringValue } from "../../shared/engineeringUnits";
 import { t } from "../schematicI18n";
 import { localizeAnalysisDiagnostic } from "../schematicUiText";
-import type { AnalysisMode, AnalysisPolynomial, AnalysisPortSelection, AnalysisQuantity, AnalysisResult, SchematicDocument } from "../types";
+import type {
+  AnalysisFrequencySweep,
+  AnalysisMode,
+  AnalysisPolynomial,
+  AnalysisPortSelection,
+  AnalysisQuantity,
+  AnalysisResult,
+  AnalysisSweepSample,
+  SchematicDocument
+} from "../types";
 import { analysisChoices, type AnalysisChoiceField } from "./analysisChoices";
 import { resolveComponentAnalysisModel } from "./componentAnalysisRegistry";
 import { isRequiredSmallSignalParameter, smallSignalParameters, smallSignalParameterTex, smallSignalSetting } from "./smallSignalModel";
-import { parseLoopSweepOptions } from "./loopSweepOptions";
+import { parseFrequencySweepOptions } from "./loopSweepOptions";
 import { parseAnalysisFrequency } from "./analysisFrequencyOptions";
 
 const COMPUTE_BUTTON_TEXT = "Compute H(s), ZIN(s), Zout(s)";
@@ -72,12 +82,18 @@ export function renderAnalysisMode(root: HTMLElement, document: SchematicDocumen
   excitation.value = selection.loopExcitation ?? "differential";
 }
 
-export function readAnalysisLoopSweep(root: HTMLElement) {
-  if (!root.querySelector<HTMLInputElement>("[data-analysis-sweep-enabled]")?.checked) return;
+export function readAnalysisSweep(root: HTMLElement, mode: AnalysisMode) {
+  if (mode === "loop" && !root.querySelector<HTMLInputElement>("[data-analysis-sweep-enabled]")?.checked) return;
   const read = (name: string) => root.querySelector<HTMLInputElement | HTMLTextAreaElement>(
     '[data-analysis-sweep-field="' + name + '"]'
   )?.value ?? "";
-  return parseLoopSweepOptions(read("start"), read("stop"), read("points"), read("parameters"));
+  return parseFrequencySweepOptions(
+    read("start"), read("stop"), read("points"), read("parameters"), mode === "loop" ? "loop" : "frequency"
+  );
+}
+
+export function readAnalysisLoopSweep(root: HTMLElement) {
+  return readAnalysisSweep(root, "loop");
 }
 
 export function readAnalysisFrequency(root: HTMLElement): number | undefined {
@@ -181,7 +197,7 @@ export function renderAnalysisResultOutput(root: HTMLElement, result: AnalysisRe
         const output = document.createElement("output");
         output.textContent = "\\[" + symbol + "(s)=" + gain.transferTex + "\\]";
         group.append(output);
-        elements.push(output, ...appendTransferSummary(group, gain));
+        elements.push(output, ...appendTransferSummary(group, gain, false));
       } else {
         const error = document.createElement("p");
         error.textContent = gain.diagnostics.map(localizeAnalysisDiagnostic).join(" ");
@@ -189,12 +205,31 @@ export function renderAnalysisResultOutput(root: HTMLElement, result: AnalysisRe
       }
       panel?.append(group);
     }
+    const differentialSweep = result.differentialResults.differential.frequencySweep;
+    const commonSweep = result.differentialResults.common.frequencySweep;
+    if (panel && (differentialSweep || commonSweep)) {
+      const curves: BodeCurve[] = [];
+      if (differentialSweep) curves.push({
+        key: "differential",
+        label: t("analysis.differentialGain", "Differential mode"),
+        samples: differentialSweep.samples,
+        diagnostics: differentialSweep.diagnostics
+      });
+      if (commonSweep) curves.push({
+        key: "common",
+        label: t("analysis.commonGain", "Common mode"),
+        samples: commonSweep.samples,
+        diagnostics: commonSweep.diagnostics
+      });
+      const range = differentialSweep ?? commonSweep!;
+      appendBodeChart(panel, curves, range);
+    }
     if (panel && result.cmrr) {
       const formula = appendCmrr(panel, result.cmrr);
       if (formula) elements.push(formula);
     }
   }
-  if (result.transferTex !== undefined) {
+  if (result.transferTex !== undefined && !result.differentialResults) {
     const symbol = result.loopMode === "differential" ? "T_d" : result.loopMode === "common" ? "T_{cm}" : result.loopMode ? "T" : "H";
     targets.transfer.textContent = "\\[" + symbol + "(s)=" + result.transferTex + "\\]";
     elements.push(targets.transfer, ...renderTransferSummary(root, result));
@@ -459,7 +494,7 @@ function appendLoopSweep(panel: HTMLElement, sweep: NonNullable<AnalysisResult["
   panel.append(group);
 }
 
-function appendTransferSummary(panel: HTMLElement, result: AnalysisResult): HTMLElement[] {
+function appendTransferSummary(panel: HTMLElement, result: AnalysisResult, includeFrequencySweep = true): HTMLElement[] {
   const document = panel.ownerDocument;
   const formula = (tex: string) => {
     const output = document.createElement("output");
@@ -478,7 +513,24 @@ function appendTransferSummary(panel: HTMLElement, result: AnalysisResult): HTML
     line.textContent = note;
     panel.append(line);
   }
-  if (result.frequencyResponse) appendFrequencyResponse(panel, result.frequencyResponse);
+  if (includeFrequencySweep) {
+    if (result.frequencySweep) {
+      appendBodeChart(panel, [{
+        key: "normal", label: "H(s)", samples: result.frequencySweep.samples,
+        diagnostics: result.frequencySweep.diagnostics
+      }], result.frequencySweep);
+    } else if (result.loopSweep) {
+      appendBodeChart(panel, [{
+        key: "loop", label: "T(s)",
+        samples: result.loopSweep.samples.map(sample => sample ? {
+          frequencyHz: sample.frequencyHz,
+          magnitude: 10 ** (sample.gainDb / 20),
+          magnitudeDb: sample.gainDb,
+          phaseDeg: sample.phaseDeg
+        } : null)
+      }], result.loopSweep);
+    } else if (result.frequencyResponse) appendFrequencyResponse(panel, result.frequencyResponse);
+  }
   const summary = result.transferSummary;
   if (!summary) {
     panel.append(t("analysis.summaryUnavailable", "The expression could not be expressed as a polynomial within the calculation budget."));
@@ -527,6 +579,179 @@ function appendTransferSummary(panel: HTMLElement, result: AnalysisResult): HTML
     panel.append(details);
   }
   return Array.from(panel.querySelectorAll("output"));
+}
+
+type BodeCurve = {
+  key: string;
+  label: string;
+  samples: ReadonlyArray<Pick<AnalysisSweepSample, "frequencyHz" | "magnitude" | "magnitudeDb" | "phaseDeg"> | null>;
+  diagnostics?: readonly string[];
+};
+
+function createSvgElement(document: Document, tag: string): Element {
+  const owner = document as Document & { createElementNS?: Document["createElementNS"] };
+  return typeof owner.createElementNS === "function"
+    ? owner.createElementNS.call(document, "http://www.w3.org/2000/svg", tag)
+    : document.createElement(tag) as unknown as Element;
+}
+
+function appendBodeChart(
+  panel: HTMLElement,
+  curves: BodeCurve[],
+  range: Pick<AnalysisFrequencySweep, "startHz" | "stopHz">
+) {
+  const document = panel.ownerDocument;
+  const group = document.createElement("section");
+  group.dataset.analysisFrequencySweep = "";
+  group.setAttribute("class", "analysis-bode");
+  const heading = document.createElement("h4");
+  heading.textContent = t("analysis.frequencyResponse", "Frequency response");
+  group.append(heading);
+  const legend = document.createElement("div");
+  legend.setAttribute("class", "analysis-bode-legend");
+  group.append(legend);
+  const validSamples = curves.flatMap(curve => curve.samples.filter((sample): sample is AnalysisSweepSample =>
+    !!sample && Number.isFinite(sample.frequencyHz) && sample.frequencyHz > 0
+    && Number.isFinite(sample.magnitudeDb) && Number.isFinite(sample.phaseDeg)));
+  for (const curve of curves) {
+    const item = document.createElement("span");
+    const hasSamples = curve.samples.some(sample => !!sample && Number.isFinite(sample.magnitudeDb));
+    item.setAttribute("class", "analysis-bode-legend-item is-" + curve.key + (hasSamples ? "" : " is-unavailable"));
+    item.dataset.analysisBodeLegend = curve.key;
+    item.textContent = curve.label;
+    legend.append(item);
+  }
+  if (validSamples.length) {
+    let startHz = range.startHz;
+    let stopHz = range.stopHz;
+    if (!(Number.isFinite(startHz) && startHz > 0 && stopHz > startHz)) {
+      const frequencies = validSamples.map(sample => sample.frequencyHz);
+      startHz = Math.min(...frequencies);
+      stopHz = Math.max(...frequencies);
+      if (!(stopHz > startHz)) {
+        startHz /= 10;
+        stopHz *= 10;
+      }
+    }
+    const magnitudeValues = validSamples.map(sample => sample.magnitudeDb);
+    const phaseValues = validSamples.map(sample => sample.phaseDeg);
+    const domain = (values: number[]) => {
+      let min = Math.min(...values);
+      let max = Math.max(...values);
+      if (min === max) {
+        min -= 1;
+        max += 1;
+      }
+      const padding = (max - min) * 0.08;
+      return [min - padding, max + padding] as const;
+    };
+    const [magMin, magMax] = domain(magnitudeValues);
+    const [phaseMin, phaseMax] = domain(phaseValues);
+    const width = 360;
+    const left = 44;
+    const right = 350;
+    const magTop = 18;
+    const magBottom = 142;
+    const phaseTop = 170;
+    const phaseBottom = 292;
+    const logStart = Math.log10(startHz);
+    const logSpan = Math.log10(stopHz) - logStart;
+    const x = (frequencyHz: number) => left + (Math.log10(frequencyHz) - logStart) / logSpan * (right - left);
+    const y = (value: number, min: number, max: number, top: number, bottom: number) =>
+      top + (max - value) / (max - min) * (bottom - top);
+    const svg = createSvgElement(document, "svg");
+    svg.setAttribute("class", "analysis-bode-svg");
+    svg.setAttribute("viewBox", `0 0 ${width} 310`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", t("analysis.frequencyResponse", "Frequency response"));
+    const addSvgText = (text: string, xValue: number, yValue: number, className: string) => {
+      const node = createSvgElement(document, "text");
+      node.setAttribute("x", String(xValue));
+      node.setAttribute("y", String(yValue));
+      node.setAttribute("class", className);
+      node.textContent = text;
+      svg.append(node);
+    };
+    addSvgText(t("analysis.magnitudeDb", "Magnitude (dB)"), 4, 12, "analysis-bode-section-label");
+    addSvgText(t("analysis.phaseDeg", "Phase (deg)"), 4, 164, "analysis-bode-section-label");
+    for (let index = 0; index <= 4; index += 1) {
+      const xValue = left + (right - left) * index / 4;
+      const line = createSvgElement(document, "line");
+      line.setAttribute("x1", String(xValue));
+      line.setAttribute("x2", String(xValue));
+      line.setAttribute("y1", String(magTop));
+      line.setAttribute("y2", String(phaseBottom));
+      line.setAttribute("class", "analysis-bode-grid");
+      svg.append(line);
+    }
+    for (const top of [magTop, magBottom, phaseTop, phaseBottom]) {
+      const line = createSvgElement(document, "line");
+      line.setAttribute("x1", String(left));
+      line.setAttribute("x2", String(right));
+      line.setAttribute("y1", String(top));
+      line.setAttribute("y2", String(top));
+      line.setAttribute("class", "analysis-bode-grid");
+      svg.append(line);
+    }
+    const formatAxis = (value: number) => String(Number(value.toPrecision(4)));
+    for (const [value, yTop] of [[magMax, magTop], [(magMin + magMax) / 2, (magTop + magBottom) / 2], [magMin, magBottom]] as const) {
+      addSvgText(formatAxis(value), 2, yTop + 8, "analysis-bode-axis-label");
+    }
+    for (const [value, yTop] of [[phaseMax, phaseTop], [(phaseMin + phaseMax) / 2, (phaseTop + phaseBottom) / 2], [phaseMin, phaseBottom]] as const) {
+      addSvgText(formatAxis(value), 2, yTop + 8, "analysis-bode-axis-label");
+    }
+    addSvgText(formatEngineeringValue(startHz, { unit: "Hz", precision: 3 }), left, 306, "analysis-bode-axis-label");
+    const stopLabel = createSvgElement(document, "text");
+    stopLabel.setAttribute("x", String(right));
+    stopLabel.setAttribute("y", "306");
+    stopLabel.setAttribute("text-anchor", "end");
+    stopLabel.setAttribute("class", "analysis-bode-axis-label");
+    stopLabel.textContent = formatEngineeringValue(stopHz, { unit: "Hz", precision: 3 });
+    svg.append(stopLabel);
+    for (const curve of curves) {
+      let magnitudePath = "";
+      let phasePath = "";
+      let magnitudeOpen = false;
+      let phaseOpen = false;
+      for (const sample of curve.samples) {
+        if (!sample || !Number.isFinite(sample.frequencyHz) || sample.frequencyHz <= 0
+          || !Number.isFinite(sample.magnitudeDb) || !Number.isFinite(sample.phaseDeg)) {
+          magnitudeOpen = false;
+          phaseOpen = false;
+          continue;
+        }
+        const xValue = x(sample.frequencyHz).toFixed(2);
+        magnitudePath += `${magnitudeOpen ? "L" : "M"}${xValue} ${y(sample.magnitudeDb, magMin, magMax, magTop, magBottom).toFixed(2)} `;
+        phasePath += `${phaseOpen ? "L" : "M"}${xValue} ${y(sample.phaseDeg, phaseMin, phaseMax, phaseTop, phaseBottom).toFixed(2)} `;
+        magnitudeOpen = true;
+        phaseOpen = true;
+      }
+      for (const [pathData, kind] of [[magnitudePath, "magnitude"], [phasePath, "phase"]] as const) {
+        if (!pathData) continue;
+        const path = createSvgElement(document, "path");
+        path.setAttribute("d", pathData.trim());
+        path.setAttribute("class", `analysis-bode-curve is-${curve.key} is-${kind}`);
+        path.setAttribute("data-analysis-bode-curve", curve.key);
+        path.setAttribute("data-analysis-bode-view", kind);
+        const dataset = (path as unknown as { dataset?: DOMStringMap }).dataset;
+        if (dataset) {
+          dataset.analysisBodeCurve = curve.key;
+          dataset.analysisBodeView = kind;
+        }
+        svg.append(path);
+      }
+    }
+    group.append(svg);
+  }
+  for (const curve of curves) {
+    for (const diagnostic of curve.diagnostics ?? []) {
+      const line = document.createElement("p");
+      line.dataset.analysisSweepDiagnostic = curve.key;
+      line.textContent = (curves.length > 1 ? curve.label + ": " : "") + localizeAnalysisDiagnostic(diagnostic);
+      group.append(line);
+    }
+  }
+  panel.append(group);
 }
 
 function appendFrequencyResponse(panel: HTMLElement, response: NonNullable<AnalysisResult["frequencyResponse"]>) {

@@ -1,11 +1,11 @@
 import type { AnalysisPortSelection, AnalysisQuantity, AnalysisResult, ClosedLoopSelection, ProbeLoopSelection, SchematicDocument } from "../types";
-import type { LoopSweepOptions } from "./loopSweepOptions";
+import type { FrequencySweepOptions, LoopSweepOptions } from "./loopSweepOptions";
 
 const SYMBOLIC_ANALYSIS_WORKER_FAILED_MESSAGE = "Symbolic analysis worker failed.";
 
 export type SchematicAnalysisWorkerPayload = { document: SchematicDocument } & (
-  { selection: AnalysisPortSelection; quantity?: AnalysisQuantity; frequencyHz?: number }
-  | { differential: AnalysisPortSelection }
+  { selection: AnalysisPortSelection; quantity?: AnalysisQuantity; frequencyHz?: number; sweep?: FrequencySweepOptions }
+  | { differential: AnalysisPortSelection; sweep?: FrequencySweepOptions }
   | { closedLoop: ClosedLoopSelection; sweep?: LoopSweepOptions }
   | { probeLoop: ProbeLoopSelection; sweep?: LoopSweepOptions }
 );

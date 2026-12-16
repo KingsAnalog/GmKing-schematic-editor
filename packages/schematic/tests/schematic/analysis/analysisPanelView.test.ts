@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   readAnalysisPortSelection,
+  readAnalysisSweep,
   renderAnalysisDiagnostics,
   renderAnalysisPortOptions,
   renderAnalysisResultOutput,
@@ -336,6 +337,98 @@ describe("modal and loop results", () => {
     expect(sweep.textContent).toContain("88°");
     expect(sweep.textContent).toContain("-6 dB");
     expect(sweep.textContent).toContain("Multiple loop crossings found.");
+  });
+});
+
+describe("frequency sweep results", () => {
+  const samples = [
+    { frequencyHz: 10, magnitude: 1, magnitudeDb: 0, phaseDeg: 0 },
+    { frequencyHz: 100, magnitude: 0.707, magnitudeDb: -3.01, phaseDeg: -45 },
+    { frequencyHz: 1000, magnitude: 0.1, magnitudeDb: -20, phaseDeg: -84.3 }
+  ];
+
+  it("renders a shared magnitude and phase chart with a labeled normal curve", () => {
+    const { root, summary } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, successResult({
+      transferTex: "H",
+      frequencySweep: { startHz: 10, stopHz: 1000, points: 3, samples, diagnostics: [] }
+    }), "transfer");
+    const chart = summary.querySelector("[data-analysis-frequency-sweep]")!;
+    expect(chart.querySelector("[data-analysis-bode-legend='normal']")?.textContent).toBe("H(s)");
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='normal']")).toHaveLength(2);
+    expect(chart.textContent).toContain("Magnitude (dB)");
+    expect(chart.textContent).toContain("Phase (deg)");
+  });
+
+  it("overlays differential and common curves and keeps per-curve zero diagnostics separate", () => {
+    const { root, summary } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, {
+      ok: true, diagnostics: [], transferTex: "Hd(s)",
+      differentialResults: {
+        differential: successResult({
+          transferTex: "H_d(s)",
+          frequencySweep: { startHz: 10, stopHz: 1000, points: 3, samples, diagnostics: [] }
+        }),
+        common: successResult({
+          transferTex: "0",
+          frequencySweep: {
+            startHz: 10, stopHz: 1000, points: 3,
+            samples: [null, null, null],
+            diagnostics: ["Zero transfer function in the sweep range."]
+          }
+        })
+      },
+      cmrr: { status: "infinite" }
+    }, "transfer");
+    const chart = summary.querySelector("[data-analysis-frequency-sweep]")!;
+    expect(chart.querySelector("[data-analysis-bode-legend='differential']")?.textContent).toBe("Differential mode");
+    expect(chart.querySelector("[data-analysis-bode-legend='common']")?.textContent).toBe("Common mode");
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='differential']")).toHaveLength(2);
+    expect(chart.querySelectorAll("[data-analysis-bode-curve='common']")).toHaveLength(0);
+    expect(chart.querySelector("[data-analysis-sweep-diagnostic='common']")?.textContent)
+      .toBe("Common mode: Zero transfer function in the sweep range.");
+    expect(summary.textContent).toContain("H_d(s)");
+  });
+
+  it("keeps the symbolic transfer visible when the sweep reports a failure", () => {
+    const { root, summary, transfer } = createOutputRoot();
+    stubMathJax(root);
+    renderAnalysisResultOutput(root, successResult({
+      transferTex: "H(s)=\\frac{1}{1+s*T}",
+      frequencySweep: {
+        startHz: 10, stopHz: 1000, points: 3, samples: [],
+        diagnostics: ["Supply numeric values for T."]
+      }
+    }), "transfer");
+    expect(transfer?.textContent).toContain("\\[H(s)=");
+    expect(summary.querySelector("[data-analysis-sweep-diagnostic='normal']")?.textContent)
+      .toContain("Supply numeric values for T.");
+  });
+});
+
+describe("frequency sweep controls", () => {
+  it("reads normal and differential sweeps without an enable checkbox and respects the loop switch", () => {
+    const root = createRoot();
+    const document = root.ownerDocument;
+    const enabled = document.createElement("input");
+    enabled.dataset.analysisSweepEnabled = "";
+    enabled.checked = false;
+    root.appendChild(enabled);
+    const values = { start: "10 Hz", stop: "1 MHz", points: "128", parameters: "RL=10k\nCL=1n" };
+    for (const [name, value] of Object.entries(values)) {
+      const field = document.createElement("input");
+      field.dataset.analysisSweepField = name;
+      field.value = value;
+      root.appendChild(field);
+    }
+    const expected = { startHz: 10, stopHz: 1e6, points: 128, parameters: { RL: 1e4, CL: 1e-9 } };
+    expect(readAnalysisSweep(asHTMLElement(root), "normal")).toEqual(expected);
+    expect(readAnalysisSweep(asHTMLElement(root), "differential")).toEqual(expected);
+    expect(readAnalysisSweep(asHTMLElement(root), "loop")).toBeUndefined();
+    enabled.checked = true;
+    expect(readAnalysisSweep(asHTMLElement(root), "loop")).toEqual(expected);
   });
 });
 

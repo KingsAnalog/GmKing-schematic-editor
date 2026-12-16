@@ -309,4 +309,19 @@ describe("Worker failure recovery", () => {
     client.cancel();
     expect(worker.terminateCalls).toBe(1);
   });
+
+  it("forwards the shared frequency sweep options for differential requests", async () => {
+    const { client, workers } = createHarness();
+    const pending = client.run(7, {
+      document: sampleDocument(),
+      differential: sampleSelection(),
+      sweep: { startHz: 10, stopHz: 1e6, points: 64, parameters: { R: 1e3 } }
+    });
+    expect(workers[0].postedMessages[0]).toMatchObject({
+      id: 7,
+      sweep: { startHz: 10, stopHz: 1e6, points: 64, parameters: { R: 1e3 } }
+    });
+    workers[0].emitMessage(7, resultWithDiagnostic("swept"));
+    await expect(pending).resolves.toEqual(resultWithDiagnostic("swept"));
+  });
 });

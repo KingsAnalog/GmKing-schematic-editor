@@ -302,12 +302,20 @@ export function localizeAnalysisDiagnostic(text: string): string {
       "The loop has differential/common-mode coupling. This result is a modal projection.": "该环路存在差模与共模耦合，当前结果为所选模式的投影。",
       "Choose a valid positive loop sweep range.": "请输入有效的扫频范围，终止频率须大于起始频率，且起始频率须大于零。",
       "Enter a loop sweep point count between 2 and 8192.": "请输入 2 至 8192 之间的整数采样点数。",
+      "Choose a valid positive frequency sweep range.": "请输入有效的频率扫描范围，终止频率须大于起始频率，且起始频率须大于零。",
+      "Enter a frequency sweep point count between 2 and 8192.": "请输入 2 至 8192 之间的整数采样点数。",
       "A loop sweep requires a rational transfer polynomial.": "扫频需要能以有理多项式表示的环路回返比。",
       "A loop coefficient is not finite.": "环路系数含有非有限数值。",
       "Some frequencies have zero or undefined loop magnitude.": "部分频率的环路幅值为零或未定义。",
       "No 0 dB crossing found in the sweep range.": "扫频范围内未找到 0 dB 交越。",
       "No negative-real-axis phase crossing found in the sweep range.": "扫频范围内未找到负实轴相位交越。",
       "Multiple loop crossings found.": "在扫频范围内找到了多次环路交越。",
+      "Zero transfer function in the sweep range.": "扫频范围内传递函数为零。",
+      "Some frequencies have zero or undefined gain.": "部分频率的幅值为零或未定义。",
+      "A transfer function is required for frequency sweep.": "频率扫描需要可用的传递函数。",
+      "A frequency sweep requires a transfer function.": "频率扫描需要可用的传递函数。",
+      "A differential sweep requires modal transfer functions.": "差分扫描需要差模与共模传递函数。",
+      "The exact delay phase branch could not be determined reliably; use a denser sweep or a rational approximation.": "无法可靠确定精确延时的相位分支；请使用更密集的扫频或选择有理近似。",
       "Enter a positive frequency in Hz.": "请输入大于零的频率（Hz）。",
       "The transfer function has zero magnitude at this frequency.": "该频率下传递函数的幅值为零。",
       "The transfer function has a non-finite value at this frequency.": "该频率下传递函数的数值不是有限值。",
@@ -320,6 +328,10 @@ export function localizeAnalysisDiagnostic(text: string): string {
     if (invalidAssignment) return "无效的扫频参数：" + invalidAssignment[1] + "。请输入 NAME=value，数值使用 SI 单位。";
     const duplicateAssignment = /^Duplicate loop sweep parameter: (.+)\.$/.exec(text);
     if (duplicateAssignment) return "扫频参数重复：" + duplicateAssignment[1] + "。";
+    const invalidFrequencyAssignment = /^Invalid frequency sweep parameter: (.+)\. Use NAME=value in SI units\.$/.exec(text);
+    if (invalidFrequencyAssignment) return "无效的频率扫描参数：" + invalidFrequencyAssignment[1] + "。请输入 NAME=value，数值使用 SI 单位。";
+    const duplicateFrequencyAssignment = /^Duplicate frequency sweep parameter: (.+)\.$/.exec(text);
+    if (duplicateFrequencyAssignment) return "频率扫描参数重复：" + duplicateFrequencyAssignment[1] + "。";
     const reserved = /^(.+): "(.+)" is reserved in symbolic analysis\. Use a different parameter name\.$/.exec(text);
     if (reserved) return reserved[1] + "：符号分析保留名称“" + reserved[2] + "”，请更换参数名。";
     const paired = /^(Matched unspecified small-signal parameters|Differential parameter mismatch): (.+)$/.exec(text);

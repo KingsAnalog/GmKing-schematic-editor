@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import nerdamer from "nerdamer/all";
 import { describe, expect, it } from "vitest";
 import { analyzeDifferential, analyzeProbeLoop, analyzeSchematic } from "../../../src/schematic/analysis/analysis";
+import { sweepFrequencyResponse } from "../../../src/schematic/analysis/frequencyResponse";
 import { exactRationalPolynomial } from "../../../src/schematic/analysis/rationalPolynomial";
 import { resolveComponentDef } from "../../../src/schematic/catalog";
 import { componentPinPoint } from "../../../src/schematic/connectivity";
@@ -262,5 +263,34 @@ describe("differential and probe loop modes", () => {
     expectExact(common.transferExpression!, "GR*RX*RY/(RX+RY)");
     expect(analyzeSchematic(doc, { inputP: "XP", inputN: "XN", outputP: "YP", outputN: "YN" }, "transfer")
       .transferExpression).toBe("1");
+  });
+});
+
+describe("differential frequency sweeps", () => {
+  it("keeps the differential curve while representing a zero common-mode response", () => {
+    const result = analyzeDifferential(importExample("fully-differential-ota-c"), ports);
+    const options = {
+      startHz: 1e3, stopHz: 1e8, points: 33,
+      parameters: { GT: 0.01, RL: 1e4, CL: 1e-9 }
+    };
+    const differential = result.differentialResults!.differential;
+    const common = result.differentialResults!.common;
+    const differentialSweep = sweepFrequencyResponse(
+      differential.transferSummary, differential.transferExpression, options
+    );
+    const commonSweep = sweepFrequencyResponse(
+      common.transferSummary, common.transferExpression, options
+    );
+    expect(differentialSweep.diagnostics).toEqual([]);
+    expect(differentialSweep.samples.every(Boolean)).toBe(true);
+    const low = differentialSweep.samples[0]!;
+    const omegaTau = 2 * Math.PI * low.frequencyHz * 2 * 1e4 * 1e-9;
+    expect(low.magnitude).toBeCloseTo(200 / Math.sqrt(1 + omegaTau ** 2), 8);
+    expect(low.magnitudeDb).toBeCloseTo(20 * Math.log10(200 / Math.sqrt(1 + omegaTau ** 2)), 8);
+    expect(low.phaseDeg).toBeCloseTo(Math.atan2(200 * omegaTau, -200) * 180 / Math.PI, 7);
+    expect(commonSweep.samples).toHaveLength(33);
+    expect(commonSweep.samples.every(sample => sample === null)).toBe(true);
+    expect(commonSweep.diagnostics).toEqual(["Zero transfer function in the sweep range."]);
+    expect(differentialSweep.diagnostics).toEqual([]);
   });
 });

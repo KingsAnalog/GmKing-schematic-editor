@@ -17,8 +17,7 @@ import {
   renderSmallSignalSettings,
   setAnalysisChoice,
   readAnalysisPortSelection,
-  readAnalysisLoopSweep,
-  readAnalysisFrequency,
+  readAnalysisSweep,
   renderAnalysisDiagnostics,
   renderAnalysisPortOptions,
   renderAnalysisResultOutput,
@@ -273,13 +272,13 @@ export class SchematicAnalysisController {
     try {
       const document = cloneSchematicDocument(this.options.getDocument());
       const selection = this.selection();
-      const sweep = this.mode === "loop" ? readAnalysisLoopSweep(this.root) : undefined;
-      const frequencyHz = this.mode === "normal" ? readAnalysisFrequency(this.root) : undefined;
-      const payload: SchematicAnalysisWorkerPayload = this.mode === "differential" ? { document, differential: selection }
+      const sweep = quantity === "transfer" || quantity === "all" ? readAnalysisSweep(this.root, this.mode) : undefined;
+      const payload: SchematicAnalysisWorkerPayload = this.mode === "differential"
+        ? { document, differential: selection, ...(sweep ? { sweep } : {}) }
         : this.mode === "loop" ? { document, probeLoop: {
           probeId: this.loopProbeId, excitation: this.loopExcitation, smallSignal: selection.smallSignal
         }, ...(sweep ? { sweep } : {}) } : { document, selection,
-          ...(quantity === "all" ? {} : { quantity }), ...(frequencyHz !== undefined ? { frequencyHz } : {}) };
+          ...(quantity === "all" ? {} : { quantity }), ...(sweep ? { sweep } : {}) };
       const result = await this.workerClient.run(runId, payload);
       if (runId !== this.analysisRunId) return;
       this.renderResult(result, quantity);
@@ -336,7 +335,7 @@ export class SchematicAnalysisController {
 
   private handleChange(event: Event) {
     const target = event.target as HTMLElement | null;
-    if (target?.closest("[data-analysis-sweep-enabled], [data-analysis-sweep-field], [data-analysis-frequency]")) {
+    if (target?.closest("[data-analysis-sweep-enabled], [data-analysis-sweep-field]")) {
       this.cancelPendingCompute();
       return;
     }
