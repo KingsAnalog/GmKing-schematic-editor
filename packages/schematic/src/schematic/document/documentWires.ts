@@ -214,6 +214,7 @@ function mergedAppearanceForAtomicWire(
     variant: ownerAppearance.variant,
     ...(ownerAppearance.color ? { color: ownerAppearance.color } : {}),
     lineWidth: ownerAppearance.lineWidth,
+    strokeWidth: ownerAppearance.strokeWidth,
     startMarker,
     endMarker,
     digitalSlash: Boolean(digitalSource),

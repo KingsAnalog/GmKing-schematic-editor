@@ -28,19 +28,19 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
     id: "sources",
     label: "Sources",
     labelKey: "library.sources",
-    types: ["gnd", "vdd", "voltageSource", "currentSource", "battery", "iprobe", "diffProbe"]
+    types: ["gnd", "vdd", "voltageSource", "currentSource", "battery", "iprobe", "diffIProbe", "voltageProbe"]
   },
   {
     id: "passives",
     label: "Passives",
     labelKey: "library.passives",
-    types: ["resistor", "capacitor", "inductor", "diode", "impedance"]
+    types: ["resistor", "capacitor", "inductor", "diode", "impedance", "admittance"]
   },
   {
     id: "transistors",
     label: "Transistors",
     labelKey: "library.transistors",
-    types: ["nmos", "pmos", "npn", "pnp", "switch", "spntSwitch", "transmissionGate"]
+    types: ["nmos", "pmos", "npn", "pnp", "switch", "spntSwitch"]
   },
   {
     id: "amplifiers",
@@ -53,7 +53,6 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
       "diffAmp",
       "diffOta",
       "diffComparator",
-      "idealGm",
       "amp",
       "gm",
       "analogBuffer"
@@ -72,6 +71,7 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
       "nor",
       "xor",
       "xnor",
+      "transmissionGate",
       "dff",
       "adc",
       "dac"
@@ -88,11 +88,11 @@ const GROUPS: readonly DeviceLibraryGroup[] = [
       "differentiator",
       "delay",
       "filter",
+      "slicer",
       "vcvs",
       "vccs",
       "cccs",
-      "ccvs",
-      "slicer"
+      "ccvs"
     ]
   },
   {

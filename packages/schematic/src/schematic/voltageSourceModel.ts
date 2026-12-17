@@ -7,22 +7,36 @@ export interface VoltageSourceField {
   label: string;
   type?: "number";
   options?: readonly string[];
+  segmented?: boolean;
   min?: number;
   max?: number;
 }
 export const DEFAULT_PWL_PAIRS = 2;
 export const MAX_PWL_PAIRS = 1024;
 
+export const SINE_MODE_KEY = "vsource:sine:mode";
+export type SineMode = "single" | "dual";
+
 const field = (type: VoltageSourceType, name: string, label: string): VoltageSourceField =>
   ({ key: `vsource:${type}:${name}`, label });
 const FIELDS: Record<VoltageSourceType, readonly VoltageSourceField[]> = {
   dc: [{ key: "main", label: "DC voltage" }],
-  noise: [{ key: "main", label: "Amplitude" }],
+  noise: [
+    { key: "main", label: "Noise amplitude (Vrms)" },
+    field("noise", "interval", "Sample interval"),
+    field("noise", "duration", "Noise duration"),
+    field("noise", "seed", "Random seed")
+  ],
   sine: [
+    { key: SINE_MODE_KEY, label: "Mode", options: ["single", "dual"], segmented: true },
     field("sine", "frequencyName", "Frequency name 1"),
     field("sine", "frequency", "Frequency 1"),
     field("sine", "amplitude", "Amplitude 1 (Vpk)"),
     field("sine", "phase", "Phase for Sinusoid 1"),
+    field("sine", "frequencyName2", "Frequency name 2"),
+    field("sine", "frequency2", "Frequency 2"),
+    field("sine", "amplitude2", "Amplitude 2 (Vpk)"),
+    field("sine", "phase2", "Phase for Sinusoid 2"),
     field("sine", "dcLevel", "Sine DC level"),
     field("sine", "delay", "Delay time")
   ],
@@ -47,6 +61,8 @@ const FIELDS: Record<VoltageSourceType, readonly VoltageSourceField[]> = {
     field("exp", "period", "Exp period")
   ],
   bit: [
+    field("bit", "sequence", "Bit sequence"),
+    field("bit", "repeats", "Repeat count"),
     field("bit", "delay", "Delay time"),
     field("bit", "zeroValue", "Zero value"),
     field("bit", "oneValue", "One value"),
@@ -80,8 +96,9 @@ export function voltageSourcePairCount(instance: ComponentInstance) {
 }
 
 /** Zero pairs is used only to project a selection with mixed pair counts. */
-export function voltageSourceFields(type: string, pairs = DEFAULT_PWL_PAIRS): readonly VoltageSourceField[] {
+export function voltageSourceFields(type: string, pairs = DEFAULT_PWL_PAIRS, sineMode: SineMode = "single"): readonly VoltageSourceField[] {
   if (!isVoltageSourceType(type)) return [];
+  if (type === "sine" && sineMode === "single") return FIELDS.sine.filter(field => !field.key.endsWith("2"));
   if (type !== "pwl") return FIELDS[type];
   const count = Math.max(0, Math.min(MAX_PWL_PAIRS, Math.trunc(pairs) || 0));
   return [
@@ -95,6 +112,11 @@ export function voltageSourceFields(type: string, pairs = DEFAULT_PWL_PAIRS): re
 }
 
 export function voltageSourceFieldValue(instance: ComponentInstance, key: string): string {
+  if (key === "main" && voltageSourceType(instance) === "noise") {
+    const amplitude = instance.values.main?.trim();
+    return amplitude && amplitude !== instance.ref ? amplitude : "1m";
+  }
+  if (key === SINE_MODE_KEY) return instance.values[key] ?? "single";
   if (key === "vsource:ramp:direction") return instance.values[key] ?? "up";
   if (key === "vsource:pwl:pairs") return String(voltageSourcePairCount(instance));
   return instance.values[key] ?? "";
@@ -118,7 +140,8 @@ export function validVoltageSourceFieldValue(key: string, value: string) {
 export function setVoltageSourceField(instance: ComponentInstance, key: string, value: string) {
   if (instance.type !== "voltageSource"
     || typeof key !== "string" || typeof value !== "string"
-    || !voltageSourceFields(voltageSourceType(instance), voltageSourcePairCount(instance)).some(entry => entry.key === key)
+    || !voltageSourceFields(voltageSourceType(instance), voltageSourcePairCount(instance),
+      voltageSourceFieldValue(instance, SINE_MODE_KEY) === "dual" ? "dual" : "single").some(entry => entry.key === key)
     || !validVoltageSourceFieldValue(key, value.trim())) {
     return { kind: "noop", reason: "invalid-value" } as const;
   }

@@ -1,3 +1,16 @@
+import {
+  AMPLIFIER_PRIMARY_POLE_KEY,
+  AMPLIFIER_SECONDARY_POLE_KEY,
+  isAmplifierPrimaryPoleMode,
+  isAmplifierSecondaryPoleMode,
+  isBehavioralAmplifier,
+  isSingleInputAmplifier,
+  validAmplifierField
+} from "./amplifierModel";
+import { COMPLEX_PASSIVE_VALUE_KEYS, isComplexPassive } from "./complexPassiveModel";
+import { SWITCH_CONTROL_POSITION_KEY, SWITCH_PARAMETERS } from "./switchModel";
+import { CONTROL_PROBE_KEY, isControlledSource } from "./controlledSourceModel";
+import { SHORT_PIN_VALUE_KEY, supportsShortPins } from "./shortPinModel";
 import { resolveComponentDef, resolveComponentPinOptions } from "./catalog";
 import { TRIANGLE_VERTICES, TRIANGLE_MAX_COORDINATE, triangleVertexKey, triangleSettings, validTriangleSettings } from "./triangleComponentModel";
 import { ARC_POINTS_VALUE_KEY, parseArcPoints } from "./arcComponentModel";
@@ -6,17 +19,35 @@ import { POLYGON_POINTS_VALUE_KEY, parsePolygonPoints } from "./polygonComponent
 import { parsePolylinePoints, POLYLINE_MAX_POINTS, POLYLINE_POINTS_VALUE_KEY } from "./polylineComponentModel";
 import { GRID_SIZE } from "./types";
 import { COMPONENT_CLOCK_OPTIONS, COMPONENT_CLOCK_VALUE_KEY, supportsOptionalClock } from "./clockModel";
-import { DFF_VALUE_KEYS, DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
+import {
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY
+} from "./converterModel";
+import {
+  DFF_TIMING_KEYS,
+  DFF_VALUE_KEYS,
+  DFF_SETTING_OPTIONS,
+  type DffSettingProperty,
+  validDffTimingValue
+} from "./dffModel";
 import { DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY } from "./differentialOutputModel";
 import { FILTER_KIND_OPTIONS, FILTER_KIND_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS, FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, isFunctionBlockType } from "./functionBlockModel";
-import { INDUCTOR_DOT_VALUE_KEY, INDUCTOR_TAP_VALUE_KEY, INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS } from "./inductorModel";
+import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
+import { DIGITAL_TIMING_KEYS, isDigitalLogicType, supportsDigitalTiming, validDigitalTimingValue } from "./digitalModel";
+import {
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY
+} from "./continuousFunctionBlockModel";
+import { INDUCTOR_DOT_VALUE_KEY, INDUCTOR_TAP_VALUE_KEY, INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS, INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS } from "./inductorModel";
 import { RECTANGLE_WIDTH_VALUE_KEY, RECTANGLE_HEIGHT_VALUE_KEY, RECTANGLE_FREE_SHAPE_MIN_SIZE_GRID, RECTANGLE_MAX_SIZE_GRID } from "./rectangleComponentModel";
 import { SPNT_POSITION_VALUE_KEY, validSpntPosition } from "./spntSwitchModel";
 import { isTransistorComponentType, TRANSISTOR_CIRCLE_VALUE_KEY } from "./transistorCircleModel";
 import { isMosComponentType, MOS_THICK_GATE_VALUE_KEY } from "./mosViewModel";
 import { validVoltageSourceFieldValue } from "./voltageSourceModel";
 import { blockPorts, PORT_SIDES, PORT_TYPES, validSheetPort, readSheetPort } from "./hierarchyPins";
-import { isDeviceKind, isNetlistModelText, NETLIST_MODEL_VALUE_KEY } from "./netlist/profiles";
+import { DIODE_INSTANCE_PARAMETERS, isDeviceKind, isNetlistModelText, NETLIST_MODEL_VALUE_KEY } from "./netlist/profiles";
 import {
   isLibraryShapeType,
   isOpenLibraryShapeType,
@@ -42,6 +73,7 @@ import {
   normalizeLibraryShapeStrokeWidth
 } from "./libraryShapeStyleModel";
 import { normalizeHexColor } from "../shared/color";
+import { referenceFontSize, supportsReferenceStyle } from "./componentReferenceStyle";
 import type { ComponentInstance, ComponentType } from "./types";
 
 export interface ComponentValueIssue { key: string; expected: string }
@@ -75,7 +107,15 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
   { key: "sheet:name", supports: only("sheetBlock"), valid: value => value.length > 0 && value.length <= 128, expected: "a sheet name" },
   { key: "sheet:ports", supports: only("sheetBlock"), valid: (value, component) =>
     value === "[]" || blockPorts(component).length > 0, expected: "a projected list of valid sheet ports" },
+  enumeration(SHORT_PIN_VALUE_KEY, booleanValues, component => supportsShortPins(component.type)),
   enumeration("labelVisible", booleanValues),
+  { key: "refFontSize", supports: component => supportsReferenceStyle(component.type),
+    valid: value => referenceFontSize(value) !== undefined, expected: "an integer font size from 6 to 72" },
+  ...["refOffsetX", "refOffsetY"].map(key => ({
+    key, supports: (component: ComponentInstance) => supportsReferenceStyle(component.type),
+    valid: (value: string) => /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value)),
+    expected: "an integer reference-label offset"
+  })),
   enumeration("valueVisible", booleanValues),
   enumeration(MOS_THICK_GATE_VALUE_KEY, booleanValues, component => isMosComponentType(component.type)),
   {
@@ -90,15 +130,62 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     valid: (value: string) => value.length <= 256 && !/[\r\n]/.test(value),
     expected: "a MOS parameter expression on one line"
   })),
+  ...Object.keys(DIODE_INSTANCE_PARAMETERS).map(parameter => ({
+    key: `diode:${parameter}`, supports: only("diode"),
+    valid: isNetlistModelText, expected: "a diode instance parameter on one line"
+  })),
+  ...COMPLEX_PASSIVE_VALUE_KEYS.map(key => ({
+    key, supports: (component: ComponentInstance) => isComplexPassive(component.type),
+    valid: isNetlistModelText, expected: "an instance parameter on one line"
+  })),
+  { key: CONTROL_PROBE_KEY, supports: component => isControlledSource(component.type),
+    valid: isNetlistModelText, expected: "a probe reference on one line" },
   enumeration("gainPolarity", ["default", "positive", "negative"]),
   enumeration(DIFFERENTIAL_OUTPUTS_SAME_VALUE_KEY, booleanValues),
   { ...enumeration(TRANSISTOR_CIRCLE_VALUE_KEY, booleanValues, component => isTransistorComponentType(component.type)), unsupportedExpected: "a setting for an NMOS, PMOS, NPN, or PNP transistor" },
   enumeration(COMPONENT_CLOCK_VALUE_KEY, COMPONENT_CLOCK_OPTIONS.map(option => option.id), component => supportsOptionalClock(component.type)),
+  ...([CONVERTER_REF_LOW_VALUE_KEY, CONVERTER_REF_HIGH_VALUE_KEY] as const).map(key => ({
+    key,
+    supports: (component: ComponentInstance) => component.type === "adc" || component.type === "dac",
+    valid: isNetlistModelText,
+    expected: "a voltage expression or parameter name on one line"
+  })),
   enumeration(FUNCTION_BLOCK_TIME_DOMAIN_VALUE_KEY, FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS.map(option => option.value), component => isFunctionBlockType(component.type)),
   enumeration(FILTER_KIND_VALUE_KEY, FILTER_KIND_OPTIONS.map(option => option.value), only("filter")),
+  { key: "gain", supports: component => isFunctionBlockType(component.type),
+    valid: isNetlistModelText, expected: "a function-block gain expression on one line" },
+  { key: FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, supports: only("integrator"),
+    valid: isNetlistModelText, expected: "an integrator leakage-pole frequency on one line" },
+  { key: DIFFERENTIATOR_HIGH_FREQUENCY_KEY, supports: only("differentiator"),
+    valid: isNetlistModelText, expected: "a differentiator high-frequency pole on one line" },
+  { key: FILTER_F0_VALUE_KEY, supports: only("filter"),
+    valid: isNetlistModelText, expected: "a filter natural frequency on one line" },
+  { key: FILTER_Q_VALUE_KEY, supports: only("filter"),
+    valid: isNetlistModelText, expected: "a filter Q value on one line" },
+  enumeration(DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS, only("delay")),
+  ...DIGITAL_TIMING_KEYS.map(key => ({
+    key,
+    supports: (component: ComponentInstance) => isDigitalLogicType(component.type)
+      || component.type === "dff" && (key === "trise" || key === "tfall")
+      || supportsDigitalTiming(component.type, key),
+    valid: validDigitalTimingValue,
+    expected: "a nonnegative time or parameter name on one line"
+  })),
   ...(Object.keys(DFF_VALUE_KEYS) as DffSettingProperty[]).map(property => enumeration(DFF_VALUE_KEYS[property], DFF_SETTING_OPTIONS[property].map(option => option.value), only("dff"))),
+  ...DFF_TIMING_KEYS.filter(key => !(DIGITAL_TIMING_KEYS as readonly string[]).includes(key)).map(key => ({
+    key,
+    supports: only("dff"),
+    valid: validDffTimingValue,
+    expected: "a nonnegative time or parameter name on one line"
+  })),
   enumeration(INDUCTOR_DOT_VALUE_KEY, ["none", "p", "n"], only("inductor")),
-  enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top", "bottom"], only("inductor")),
+  enumeration(INDUCTOR_TAP_VALUE_KEY, ["none", "top"], only("inductor")),
+  { key: SWITCH_CONTROL_POSITION_KEY, supports: only("switch"), valid: value => value === "top" || value === "bottom", expected: "top or bottom" },
+  ...SWITCH_PARAMETERS.map(({ key }) => ({
+    key, supports: (component: ComponentInstance) => component.type === "switch" || component.type === "spntSwitch",
+    valid: isNetlistModelText, expected: "a switch parameter on one line"
+  })),
+  enumeration(INDUCTOR_SYMBOL_VALUE_KEY, INDUCTOR_SYMBOL_OPTIONS.map(option => option.value), only("inductor")),
   enumeration(INDUCTOR_LAYOUT_VALUE_KEY, INDUCTOR_LAYOUT_OPTIONS.map(option => option.id), only("inductor")),
   { key: POLYLINE_POINTS_VALUE_KEY, supports: only("polyline"), valid: value => parsePolylinePoints(value) !== null,
     expected: `2 to ${POLYLINE_MAX_POINTS} valid local points without consecutive duplicates` },
@@ -163,6 +250,20 @@ export const COMPONENT_VALUE_RULES: readonly ComponentValueRule[] = [
     expected: "a number from 0 to 1"
   },
   { key: SPNT_POSITION_VALUE_KEY, supports: only("spntSwitch"), valid: (value, component) => validSpntPosition(component, value), expected: "a switch position from 0 (open) to the number of throws" },
+  {
+    key: AMPLIFIER_PRIMARY_POLE_KEY,
+    supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
+    valid: value => isAmplifierPrimaryPoleMode(value),
+    expected: "one of off, gbw, fp1"
+  },
+  {
+    key: AMPLIFIER_SECONDARY_POLE_KEY,
+    supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
+    valid: value => isAmplifierSecondaryPoleMode(value),
+    expected: "one of off, fp2, rc"
+  },
+  { key: "amp:", prefix: true, supports: component => isBehavioralAmplifier(component.type) || isSingleInputAmplifier(component.type),
+    valid: (value, component, key) => value.length <= 128 && validAmplifierField(component, key), expected: "a valid amplifier setting" },
   { key: "vsource:", prefix: true, supports: only("voltageSource"), valid: (value, _component, key) => validVoltageSourceFieldValue(key, value), expected: "a valid voltage source setting" },
   {
     key: "layer:",
@@ -193,21 +294,9 @@ export function componentValueIssue(component: ComponentInstance): ComponentValu
     return { key: "sheet:target", expected: "a target sheet ID" };
   }
   for (const [key, value] of Object.entries(component.values)) {
-    // Older files could contain electrical configuration on library artwork.
-    // Decoding accepts it once; document restoration removes it before use.
-    if ((component.type === "rectangle" || component.type === "triangle")
-      && (key === "labelVisible"
-        || key === "valueVisible"
-        || key.startsWith("rectanglePinCount:")
-        || key.startsWith("trianglePinCount:")
-        || key.startsWith("pinVisible:")
-        || key.startsWith("pinSymbolVisible:")
-        || key.startsWith("pinMode:"))) {
-      continue;
-    }
     const rule = componentValueRule(key);
     if (!rule) {
-      if (key === resolveComponentDef(component).valueKey) continue;
+      if (key === resolveComponentDef(component).valueKey || key === "main" && isComplexPassive(component.type)) continue;
       return { key, expected: "a declared component value or setting" };
     }
     if (!rule.supports(component)) return { key, expected: rule.unsupportedExpected ?? "a setting supported by this component type" };

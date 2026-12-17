@@ -13,7 +13,6 @@
       "name": "rc_top",
       "ports": [],
       "content": {
-        "symbolTemplate": "razavi",
         "components": [
           {
             "id": "top-vin",
@@ -467,7 +466,6 @@
         }
       ],
       "content": {
-        "symbolTemplate": "razavi",
         "components": [
           {
             "id": "stage-in",
@@ -765,7 +763,6 @@
         }
       ],
       "content": {
-        "symbolTemplate": "razavi",
         "components": [
           {
             "id": "cell-in",

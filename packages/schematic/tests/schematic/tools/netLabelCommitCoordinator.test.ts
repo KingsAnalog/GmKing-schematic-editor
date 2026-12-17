@@ -99,4 +99,22 @@ describe("SchematicNetLabelCommitCoordinator", () => {
       { id: "label-2", name: "OUT", point: { x: 80, y: 0 } }
     ]);
   });
+
+  it("commits the preview rotation and mirror into a fresh label", () => {
+    const { coordinator, document, labelTool } = coordinatorHarness();
+    document.wires = [fixtureWire("wire-1", [{ x: 0, y: 0 }, { x: 100, y: 0 }])];
+    authorFixture(document);
+    labelTool.arm("OUT<3>");
+    labelTool.rotatePreview();
+    labelTool.mirrorPreview("x");
+
+    expect(coordinator.commitPlacement({ x: 40, y: 0 }, "wire-1").kind).toBe("commit");
+    expect(document.netLabels).toEqual([{
+      id: "label-1",
+      name: "OUT<3>",
+      rotation: 270,
+      mirrored: true,
+      attachment: { wireId: "wire-1", point: { x: 40, y: 0 } }
+    }]);
+  });
 });

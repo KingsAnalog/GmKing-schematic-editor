@@ -5,7 +5,8 @@ export function quantizerThresholdBarsSymbol(
   height: number,
   levels: number,
   lineWidth = SYMBOL_STROKE_WIDTH,
-  offsetX = 0
+  offsetX = 0,
+  joinedEnds = false
 ) {
   const normalizedLevels = Math.max(0, Math.min(12, Math.round(levels)));
   const cx = width / 2;
@@ -17,15 +18,14 @@ export function quantizerThresholdBarsSymbol(
   const bottomY = cy + halfSpineLength;
   const leftX = spineX - halfBarWidth;
   const rightX = spineX + halfBarWidth;
-  const commands = [
-    line(spineX, topY, spineX, bottomY),
-    line(spineX, topY, rightX, topY)
-  ];
+  const commands = joinedEnds
+    ? [`M ${leftX} ${bottomY} L ${spineX} ${bottomY} L ${spineX} ${topY} L ${rightX} ${topY}`]
+    : [line(spineX, topY, spineX, bottomY), line(spineX, topY, rightX, topY)];
   for (let index = 1; index <= normalizedLevels; index += 1) {
     const y = topY + (index * (bottomY - topY)) / (normalizedLevels + 1);
     commands.push(line(leftX, y, rightX, y));
   }
-  commands.push(line(leftX, bottomY, spineX, bottomY));
+  if (!joinedEnds) commands.push(line(leftX, bottomY, spineX, bottomY));
   return path(commands);
 }
 

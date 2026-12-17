@@ -1,0 +1,52 @@
+{
+  "format": "adc-helper/schematic",
+  "schematic": {
+    "components": [
+      {
+        "type": "voltageSource", "ref": "V1", "x": 130, "y": 180, "rotation": 90, "mirrored": false, "variantId": "dc", "id": "V1",
+        "values": {"main": "1"}
+      },
+      {"type": "gnd", "ref": "GND1", "x": 130, "y": 790, "rotation": 0, "mirrored": false, "id": "GND1",
+        "values": {}},
+      {"type": "opAmp", "ref": "U1", "x": 700, "y": 330, "rotation": 0, "mirrored": false, "id": "U1",
+        "values": {"main": "A"}},
+      {
+        "type": "resistor", "ref": "RI1", "x": 420, "y": 170, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "RI1",
+        "values": {"main": "RI"}
+      },
+      {
+        "type": "resistor", "ref": "RF1", "x": 690, "y": 150, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "RF1",
+        "values": {"main": "RF"}
+      },
+      {
+        "type": "resistor", "ref": "RI2", "x": 420, "y": 500, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "RI2",
+        "values": {"main": "RI"}
+      },
+      {
+        "type": "resistor", "ref": "RF2", "x": 690, "y": 540, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "RF2",
+        "values": {"main": "RF"}
+      }
+    ],
+    "wires": [
+      {"points": [{"x": 130, "y": 140}, {"x": 130, "y": 110}], "routeMode": "orthogonal", "id": "wire-V1-p"},
+      {"points": [{"x": 130, "y": 220}, {"x": 130, "y": 250}], "routeMode": "orthogonal", "id": "wire-V1-n"},
+      {"points": [{"x": 130, "y": 770}, {"x": 130, "y": 740}], "routeMode": "orthogonal", "id": "wire-GND1-g"},
+      {"points": [{"x": 640, "y": 310}, {"x": 610, "y": 310}], "routeMode": "orthogonal", "id": "wire-U1-inp"},
+      {"points": [{"x": 640, "y": 350}, {"x": 610, "y": 350}], "routeMode": "orthogonal", "id": "wire-U1-inn"},
+      {"points": [{"x": 760, "y": 330}, {"x": 810, "y": 330}], "routeMode": "orthogonal", "id": "wire-U1-out"},
+      {"points": [{"x": 380, "y": 170}, {"x": 350, "y": 170}], "routeMode": "orthogonal", "id": "wire-RI1-p"},
+      {"points": [{"x": 460, "y": 170}, {"x": 490, "y": 170}], "routeMode": "orthogonal", "id": "wire-RI1-n"},
+      {"points": [{"x": 650, "y": 150}, {"x": 620, "y": 150}], "routeMode": "orthogonal", "id": "wire-RF1-p"},
+      {"points": [{"x": 730, "y": 150}, {"x": 760, "y": 150}], "routeMode": "orthogonal", "id": "wire-RF1-n"},
+      {"points": [{"x": 380, "y": 500}, {"x": 350, "y": 500}], "routeMode": "orthogonal", "id": "wire-RI2-p"},
+      {"points": [{"x": 460, "y": 500}, {"x": 490, "y": 500}], "routeMode": "orthogonal", "id": "wire-RI2-n"},
+      {"points": [{"x": 650, "y": 540}, {"x": 620, "y": 540}], "routeMode": "orthogonal", "id": "wire-RF2-p"},
+      {"points": [{"x": 730, "y": 540}, {"x": 760, "y": 540}], "routeMode": "orthogonal", "id": "wire-RF2-n"}
+    ],
+    "connections": {"wires": {"wire-V1-p": ["node-28", "node-1"], "wire-V1-n": ["node-29", "node-3"], "wire-GND1-g": ["node-30", "node-5"], "wire-U1-inp": ["node-31", "node-7"], "wire-U1-inn": ["node-32", "node-9"], "wire-U1-out": ["node-33", "node-11"], "wire-RI1-p": ["node-34", "node-13"], "wire-RI1-n": ["node-35", "node-15"], "wire-RF1-p": ["node-36", "node-17"], "wire-RF1-n": ["node-37", "node-19"], "wire-RI2-p": ["node-38", "node-21"], "wire-RI2-n": ["node-39", "node-23"], "wire-RF2-p": ["node-40", "node-25"], "wire-RF2-n": ["node-41", "node-27"]}, "pins": {"V1": {"p": "node-28", "n": "node-29"}, "GND1": {"g": "node-30"}, "U1": {"inp": "node-31", "inn": "node-32", "out": "node-33"}, "RI1": {"p": "node-34", "n": "node-35"}, "RF1": {"p": "node-36", "n": "node-37"}, "RI2": {"p": "node-38", "n": "node-39"}, "RF2": {"p": "node-40", "n": "node-41"}}},
+    "junctionAppearances": [],
+    "netLabels": [{"id": "label-wire-V1-p", "name": "INP", "attachment": {"wireId": "wire-V1-p", "point": {"x": 130, "y": 110}}}, {"id": "label-wire-V1-n", "name": "0", "attachment": {"wireId": "wire-V1-n", "point": {"x": 130, "y": 250}}}, {"id": "label-wire-GND1-g", "name": "0", "attachment": {"wireId": "wire-GND1-g", "point": {"x": 130, "y": 740}}}, {"id": "label-wire-U1-inp", "name": "NPLUS", "attachment": {"wireId": "wire-U1-inp", "point": {"x": 610, "y": 310}}}, {"id": "label-wire-U1-inn", "name": "NMINUS", "attachment": {"wireId": "wire-U1-inn", "point": {"x": 610, "y": 350}}}, {"id": "label-wire-U1-out", "name": "OUTP", "attachment": {"wireId": "wire-U1-out", "point": {"x": 810, "y": 330}}}, {"id": "label-wire-RI1-p", "name": "INP", "attachment": {"wireId": "wire-RI1-p", "point": {"x": 350, "y": 170}}}, {"id": "label-wire-RI1-n", "name": "NPLUS", "attachment": {"wireId": "wire-RI1-n", "point": {"x": 490, "y": 170}}}, {"id": "label-wire-RF1-p", "name": "NPLUS", "attachment": {"wireId": "wire-RF1-p", "point": {"x": 620, "y": 150}}}, {"id": "label-wire-RF1-n", "name": "0", "attachment": {"wireId": "wire-RF1-n", "point": {"x": 760, "y": 150}}}, {"id": "label-wire-RI2-p", "name": "0", "attachment": {"wireId": "wire-RI2-p", "point": {"x": 350, "y": 500}}}, {"id": "label-wire-RI2-n", "name": "NMINUS", "attachment": {"wireId": "wire-RI2-n", "point": {"x": 490, "y": 500}}}, {"id": "label-wire-RF2-p", "name": "NMINUS", "attachment": {"wireId": "wire-RF2-p", "point": {"x": 620, "y": 540}}}, {"id": "label-wire-RF2-n", "name": "OUTP", "attachment": {"wireId": "wire-RF2-n", "point": {"x": 760, "y": 540}}}],
+    "layers": [{"id": "layer-1", "name": "Layer 1", "visible": true, "locked": false}],
+    "notes": []
+  }
+}

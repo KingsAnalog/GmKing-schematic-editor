@@ -8,6 +8,7 @@ import {
   resolveComponentDef
 } from "./catalog";
 import { normalizeHexColor } from "../shared/color";
+import { amplifierGainValueFromDb, isDbGainAmplifier } from "./amplifierModel";
 import { isMosComponentType, mosThickGate, setMosThickGate } from "./mosViewModel";
 import { validSpntPosition } from "./spntSwitchModel";
 import {
@@ -136,8 +137,8 @@ export function setComponentLabelVisibility(instance: ComponentInstance, visible
   return { kind: "changed", visible };
 }
 
-export function componentValueVisible(instance: ComponentInstance) {
-  if (!resolveComponentDef(instance).valueKey) return false;
+export function componentValueVisible(instance: ComponentInstance, def = resolveComponentDef(instance)) {
+  if (!def.valueKey) return false;
   return instance.values[VALUE_VISIBLE_VALUE_KEY] === "true";
 }
 
@@ -372,13 +373,18 @@ export function setComponentValue(instance: ComponentInstance, value: string): C
   const valueKey = def.valueKey;
   if (!valueKey) return { kind: "noop", reason: "hidden-value" };
 
+  const previousValue = instance.values[valueKey] ?? def.defaultValues?.[valueKey] ?? "";
   let nextValue = value.trim();
   if (instance.type === "spntSwitch") {
     if (nextValue === "") nextValue = "1";
     if (!validSpntPosition(instance, nextValue)) return { kind: "noop", reason: "invalid-value" };
     nextValue = String(Number(nextValue));
   }
-  const previousValue = instance.values[valueKey] ?? def.defaultValues?.[valueKey] ?? "";
+  if (isDbGainAmplifier(instance.type)) {
+    const converted = amplifierGainValueFromDb(nextValue, previousValue);
+    if (converted === null) return { kind: "noop", reason: "invalid-value" };
+    nextValue = converted;
+  }
   if (previousValue === nextValue) return { kind: "noop", reason: "unchanged" };
 
   if (nextValue) {

@@ -1,64 +1,9 @@
+import type { InductorSymbol } from "../inductorModel";
 import { line, path, SYMBOL_STROKE_WIDTH } from "./symbolPrimitives";
 import {
-  variableSymbolArrowHeadSize,
   variableSymbolArrowMarkerSymbol,
   variableSymbolArrowShaftSymbol
 } from "./variableSymbolDecoration";
-
-const INDUCTOR_REFERENCE_STROKE_WIDTH = 20;
-const INDUCTOR_REFERENCE_CENTER_X = 165;
-const INDUCTOR_REFERENCE_START_Y = 0;
-const INDUCTOR_REFERENCE_END_Y = 665;
-const INDUCTOR_REFERENCE_CENTER_Y = (INDUCTOR_REFERENCE_START_Y + INDUCTOR_REFERENCE_END_Y) / 2;
-const INDUCTOR_REFERENCE_BODY_HEIGHT = INDUCTOR_REFERENCE_END_Y - INDUCTOR_REFERENCE_START_Y;
-const INDUCTOR_REFERENCE_BODY_WIDTH = 293 - 48;
-const INDUCTOR_TAP_JOIN_HALF_THICKNESS = 12;
-
-type ReferencePoint = readonly [number, number];
-type ReferenceCurve = readonly [ReferencePoint, ReferencePoint, ReferencePoint];
-
-const INDUCTOR_SPINE_START: ReferencePoint = [165, 0];
-const INDUCTOR_SPINE_NECK: ReferencePoint = [165, 137];
-const INDUCTOR_SPINE_END: ReferencePoint = [165, 665];
-
-const INDUCTOR_SPINE_CURVES: ReferenceCurve[] = [
-  [
-    [205, 145],
-    [287, 157],
-    [293, 194]
-  ],
-  [
-    [298, 216],
-    [278, 228],
-    [258, 237]
-  ],
-  [
-    [298, 263],
-    [298, 308],
-    [258, 342]
-  ],
-  [
-    [297, 368],
-    [298, 408],
-    [258, 449]
-  ],
-  [
-    [298, 474],
-    [300, 515],
-    [258, 539]
-  ],
-  [
-    [229, 551],
-    [195, 556],
-    [165, 560]
-  ]
-];
-
-const INDUCTOR_LOOP_TURNS = [
-  { join: [258, 237], left: [48, 199], bottom: [113, 255] },
-  { join: [258, 342], left: [48, 311], bottom: [113, 368] },
-  { join: [258, 449], left: [49, 416], bottom: [113, 474] }
-] as const;
 
 export function resistorSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
   const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
@@ -91,7 +36,7 @@ export function resistorSymbol(width: number, height: number, lineWidth = SYMBOL
 export function variableResistorSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
   return path([
     resistorSymbol(width, height, lineWidth),
-    variableSymbolArrowShaftSymbol(width, height, lineWidth)
+    variableSymbolArrowShaftSymbol(width, height, lineWidth, 9, variablePassiveArrowHeadSize(lineWidth))
   ]);
 }
 
@@ -104,7 +49,7 @@ export function capacitorSymbol(width: number, height: number, lineWidth = SYMBO
 export function variableCapacitorSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
   return path([
     capacitorSymbol(width, height, lineWidth),
-    variableSymbolArrowShaftSymbol(width, height, lineWidth)
+    variableSymbolArrowShaftSymbol(width, height, lineWidth, 9, variablePassiveArrowHeadSize(lineWidth))
   ]);
 }
 
@@ -120,50 +65,56 @@ export function capacitorPlateStrokeWidth(lineWidth = SYMBOL_STROKE_WIDTH) {
 }
 
 export function variablePassiveArrowMarkerSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
-  return variableSymbolArrowMarkerSymbol(width, height, lineWidth);
+  return variableSymbolArrowMarkerSymbol(width, height, lineWidth, variablePassiveArrowHeadSize(lineWidth));
 }
 
 export function variablePassiveArrowHeadSize(lineWidth = SYMBOL_STROKE_WIDTH) {
-  return variableSymbolArrowHeadSize(lineWidth);
+  return { base: 3 * lineWidth, height: 5 * lineWidth };
 }
+
+const INDUCTOR_COIL_CROWN_HEIGHT = 5 * SYMBOL_STROKE_WIDTH;
 
 export function inductorSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
   const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
-  const terminalSpan = rightPin - leftPin;
-  const scale = Math.min(
-    lineWidth / INDUCTOR_REFERENCE_STROKE_WIDTH,
-    terminalSpan / INDUCTOR_REFERENCE_BODY_HEIGHT,
-    (height - 4 * lineWidth) / INDUCTOR_REFERENCE_BODY_WIDTH
-  );
-  const point = (reference: ReferencePoint) => {
-    const mapped = referencePointToSymbol(reference, cx, cy, scale);
-    return { x: round(2 * cx - mapped.x), y: round(2 * cy - mapped.y) };
-  };
-  const spineStart = point(INDUCTOR_SPINE_START);
-  const spineNeck = point(INDUCTOR_SPINE_NECK);
-  const spineEnd = point(INDUCTOR_SPINE_END);
-  const spine = [
-    line(rightPin, cy, spineStart.x, spineStart.y),
-    `L ${spineNeck.x} ${spineNeck.y}`,
-    ...INDUCTOR_SPINE_CURVES.map((curve) => referenceCurveToSymbol(curve, point)),
-    `L ${spineEnd.x} ${spineEnd.y}`,
-    `L ${leftPin} ${cy}`
-  ];
-  const loops = INDUCTOR_LOOP_TURNS.map((turn) => inductorLoopTurn(turn.join, turn.left, turn.bottom, point));
-
-  return path([...spine, ...loops]);
+  const unit = lineWidth / SYMBOL_STROKE_WIDTH;
+  const x = (offset: number) => cx + offset * unit;
+  const y = (offset: number) => cy + offset * unit;
+  const crown = y(-INDUCTOR_COIL_CROWN_HEIGHT);
+  const turns = [-15, -5, 5, 15].map(center => {
+    const turnX = (offset: number) => x(center + offset);
+    // Cross the same point on both sides of the eye before climbing to the next crown.
+    const crossing = `${turnX(0)} ${y(-8)}`;
+    const bottom = `${turnX(0)} ${y(11)}`;
+    return path([
+      `C ${turnX(-3)} ${crown}, ${turnX(-1)} ${y(-9)}, ${crossing}`,
+      `C ${turnX(5)} ${y(-3)}, ${turnX(4)} ${y(11)}, ${bottom}`,
+      `C ${turnX(-4)} ${y(11)}, ${turnX(-5)} ${y(-3)}, ${crossing}`,
+      `C ${turnX(1)} ${y(-9)}, ${turnX(3)} ${crown}, ${turnX(5)} ${crown}`
+    ]);
+  });
+  return path([
+    line(leftPin, cy, x(-28), cy),
+    `C ${x(-27)} ${y(-6)}, ${x(-24)} ${crown}, ${x(-20)} ${crown}`,
+    ...turns,
+    `C ${x(24)} ${crown}, ${x(27)} ${y(-6)}, ${x(28)} ${cy} L ${rightPin} ${cy}`
+  ]);
 }
 
-export function inductorCenterTapSymbol(
-  width: number,
-  height: number,
-  side: "top" | "bottom"
-) {
+export function inductorPlanSymbol(width: number, height: number, lineWidth = SYMBOL_STROKE_WIDTH) {
+  const { cx, cy, leftPin, rightPin } = twoTerminalGeometry(width, height);
+  const radius = 3.5 * lineWidth;
+  const bodyStart = cx - 4 * radius;
+  const turns = Array.from({ length: 4 }, (_, index) =>
+    `A ${radius} ${radius} 0 0 1 ${bodyStart + 2 * (index + 1) * radius} ${cy}`
+  );
+  return path([line(leftPin, cy, bodyStart, cy), ...turns, `L ${rightPin} ${cy}`]);
+}
+
+export function inductorCenterTapSymbol(width: number, height: number, symbol: InductorSymbol = "3d") {
   const cx = width / 2;
   const cy = height / 2;
-  const pinY = side === "top" ? cy - 20 : cy + 20;
-  const joinY = cy + (side === "top" ? -INDUCTOR_TAP_JOIN_HALF_THICKNESS : INDUCTOR_TAP_JOIN_HALF_THICKNESS);
-  return path([line(cx, joinY, cx, pinY)]);
+  const joinY = symbol === "3d" ? cy - INDUCTOR_COIL_CROWN_HEIGHT : cy;
+  return line(cx, joinY, cx, cy - 20);
 }
 
 export function inductorDotMarkerSymbol(
@@ -183,62 +134,6 @@ export function inductorDotMarkerSymbol(
     `A ${radius} ${radius} 0 1 0 ${x - radius} ${y}`,
     "Z"
   ].join(" ");
-}
-
-function inductorLoopTurn(
-  joinReference: ReferencePoint,
-  leftReference: ReferencePoint,
-  bottomReference: ReferencePoint,
-  point: (reference: ReferencePoint) => { x: number; y: number }
-) {
-  const [joinX, joinY] = joinReference;
-  const [leftX, leftY] = leftReference;
-  const [bottomX, bottomY] = bottomReference;
-  const join = point(joinReference);
-  return path([
-    `M ${join.x} ${join.y}`,
-    referenceCurveToSymbol(
-      [
-        [210, joinY - 30],
-        [92, leftY - 22],
-        [leftX, leftY]
-      ],
-      point
-    ),
-    referenceCurveToSymbol(
-      [
-        [8, leftY + 24],
-        [39, bottomY],
-        [bottomX, bottomY]
-      ],
-      point
-    ),
-    referenceCurveToSymbol(
-      [
-        [178, bottomY + 1],
-        [225, joinY + 15],
-        [joinX, joinY]
-      ],
-      point
-    )
-  ]);
-}
-
-function referencePointToSymbol([referenceX, referenceY]: ReferencePoint, cx: number, cy: number, scale: number) {
-  return {
-    x: round(cx + (referenceY - INDUCTOR_REFERENCE_CENTER_Y) * scale),
-    y: round(cy + (referenceX - INDUCTOR_REFERENCE_CENTER_X) * scale)
-  };
-}
-
-function referenceCurveToSymbol(curve: ReferenceCurve, point: (reference: ReferencePoint) => { x: number; y: number }) {
-  const [control1, control2, end] = curve.map(point);
-  return `C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${end.x} ${end.y}`;
-}
-
-function round(value: number) {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 function twoTerminalGeometry(width: number, height: number) {

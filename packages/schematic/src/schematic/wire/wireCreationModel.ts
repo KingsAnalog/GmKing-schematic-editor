@@ -112,10 +112,10 @@ export function handleWirePinRouteClick(session: WireRouteSession, point: Point)
       kind: "pending",
       session: { variant: session.variant, routeMode: session.routeMode, points: [snapped] },
       previewPoint: snapped,
-      status: "Wire started from pin. Click to add bends. Double-click or press Enter to finish."
+      status: "Wire started from a connection. Click a pin or wire to finish, or double-click on the grid."
     };
   }
-  return handleWireBlankRouteClick(session, snapped);
+  return finishWireRoute(session, snapped);
 }
 
 export function finishWireRoute(session: WireRouteSession, point: Point | null): WireRouteIntent {

@@ -1,10 +1,10 @@
-import { pointKey, pointOnSegment, snapPoint, wireSegments } from "./geometry";
+import { mirrorComponentOrientation, pointKey, pointOnSegment, rotatePoint, snapPoint, wireSegments } from "./geometry";
 import { GRID_SIZE, type NetLabel, type Point, type SchematicDocument, type Wire } from "./types";
 
 export const NET_LABEL_FONT_SIZE = 12;
-export const NET_LABEL_OFFSET_X = 6;
-export const NET_LABEL_OFFSET_Y = -18;
 export const NET_LABEL_HEIGHT = 18;
+export const NET_LABEL_ROTATIONS = [0, 90, 180, 270] as const;
+export type NetLabelRotation = typeof NET_LABEL_ROTATIONS[number];
 
 export function netLabelWidth(name: string) {
   const textWidth = Array.from(name, character => /[^\x00-\x7f]/u.test(character) ? NET_LABEL_FONT_SIZE : 7.2)
@@ -12,20 +12,111 @@ export function netLabelWidth(name: string) {
   return Math.max(24, Math.ceil(textWidth + 4));
 }
 
+export function netLabelRotation(label: Pick<NetLabel, "rotation">): NetLabelRotation {
+  const rotation = Number(label.rotation ?? 0);
+  return NET_LABEL_ROTATIONS.includes(rotation as NetLabelRotation) ? rotation as NetLabelRotation : 0;
+}
+
+export function netLabelMirrored(label: Pick<NetLabel, "mirrored">) {
+  return label.mirrored === true;
+}
+
+export function netLabelLocalAnchor(name: string): Point {
+  return { x: netLabelWidth(name) / 2, y: NET_LABEL_HEIGHT };
+}
+
 export function netLabelPosition(label: NetLabel) {
+  const anchor = netLabelLocalAnchor(label.name);
   return {
-    x: label.attachment.point.x + NET_LABEL_OFFSET_X,
-    y: label.attachment.point.y + NET_LABEL_OFFSET_Y
+    x: label.attachment.point.x - anchor.x,
+    y: label.attachment.point.y - anchor.y
   };
 }
 
-export function netLabelAttachmentPointFromPosition(position: Point) {
-  return snapPoint({ x: position.x - NET_LABEL_OFFSET_X, y: position.y - NET_LABEL_OFFSET_Y });
+export function netLabelAttachmentPointFromPosition(position: Point, name: string) {
+  const anchor = netLabelLocalAnchor(name);
+  return snapPoint({ x: position.x + anchor.x, y: position.y + anchor.y });
 }
 
 export function netLabelVisualBounds(label: NetLabel) {
+  const anchor = netLabelLocalAnchor(label.name);
+  const width = netLabelWidth(label.name);
+  const corners = [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: NET_LABEL_HEIGHT },
+    { x: 0, y: NET_LABEL_HEIGHT }
+  ].map(point => transformNetLabelLocalPoint(point, anchor, label.attachment.point, label));
+  const xs = corners.map(point => point.x);
+  const ys = corners.map(point => point.y);
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys)
+  };
+}
+
+export function netLabelTransform(label: Pick<NetLabel, "name" | "rotation" | "mirrored">): string {
+  return transformNetLabelMatrix(label, netLabelLocalAnchor(label.name));
+}
+
+export function netLabelWorldTransform(label: NetLabel): string {
   const position = netLabelPosition(label);
-  return { x: position.x, y: position.y, width: netLabelWidth(label.name), height: NET_LABEL_HEIGHT };
+  const anchor = netLabelLocalAnchor(label.name);
+  return transformNetLabelMatrix(label, { x: position.x + anchor.x, y: position.y + anchor.y });
+}
+
+export function rotateNetLabelOrientation(label: NetLabel) {
+  const rotation = ((netLabelRotation(label) + 90) % 360) as NetLabelRotation;
+  if (rotation === 0) delete label.rotation;
+  else label.rotation = rotation;
+}
+
+export function mirrorNetLabelOrientation(label: NetLabel, axis: "x" | "y") {
+  const orientation = {
+    rotation: netLabelRotation(label),
+    mirrored: netLabelMirrored(label)
+  };
+  mirrorComponentOrientation(orientation, axis);
+  if (orientation.rotation === 0) delete label.rotation;
+  else label.rotation = orientation.rotation;
+  if (orientation.mirrored) label.mirrored = true;
+  else delete label.mirrored;
+}
+
+function transformNetLabelLocalPoint(
+  point: Point,
+  anchor: Point,
+  worldAnchor: Point,
+  label: Pick<NetLabel, "rotation" | "mirrored">
+) {
+  const local = { x: point.x - anchor.x, y: point.y - anchor.y };
+  const mirrored = netLabelMirrored(label) ? { x: -local.x, y: local.y } : local;
+  const rotated = rotatePoint(mirrored, netLabelRotation(label));
+  return { x: worldAnchor.x + rotated.x, y: worldAnchor.y + rotated.y };
+}
+
+function transformNetLabelMatrix(
+  label: Pick<NetLabel, "rotation" | "mirrored">,
+  anchor: Point
+) {
+  const radians = netLabelRotation(label) * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  const scaleX = netLabelMirrored(label) ? -1 : 1;
+  const a = cosine * scaleX;
+  const b = sine * scaleX;
+  const c = -sine;
+  const d = cosine;
+  const e = anchor.x - a * anchor.x - c * anchor.y;
+  const f = anchor.y - b * anchor.x - d * anchor.y;
+  return `matrix(${formatNumber(a)} ${formatNumber(b)} ${formatNumber(c)} ${formatNumber(d)} ${formatNumber(e)} ${formatNumber(f)})`;
+}
+
+function formatNumber(value: number) {
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
 }
 
 export function wireAttachmentAtPoint(document: SchematicDocument, point: Point, preferredWireId?: string | null) {

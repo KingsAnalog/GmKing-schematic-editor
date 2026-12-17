@@ -16,6 +16,7 @@ export type TransientInteractionCleanupPolicy = "rollback" | "discard";
 
 export interface SchematicTransientToolSessionHooks {
   clearToolCursorFeedback?(): void;
+  clearCanvasToolPress?(): void;
   clearWireSegmentMove(): void;
   resetWireTool(): void;
   clearActiveNetPick(): void;
@@ -67,6 +68,7 @@ export class SchematicTransientToolSessionCoordinator {
   }
 
   transition(mode: ToolMode, reason: TransientToolTransitionReason) {
+    this.hooks.clearCanvasToolPress?.();
     const previousMode = this.modeState;
     this.hooks.clearToolCursorFeedback?.();
     this.hooks.clearShapeDraft?.();
@@ -83,6 +85,7 @@ export class SchematicTransientToolSessionCoordinator {
   }
 
   prepareHistoryRestore() {
+    this.hooks.clearCanvasToolPress?.();
     this.hooks.clearToolCursorFeedback?.();
     this.hooks.clearShapeDraft?.();
     this.hooks.clearWireSegmentMove();
@@ -99,6 +102,7 @@ export class SchematicTransientToolSessionCoordinator {
   }
 
   prepareDocumentSwitch(preserveCopyState: boolean) {
+    this.hooks.clearCanvasToolPress?.();
     this.hooks.clearToolCursorFeedback?.();
     this.hooks.clearShapeDraft?.();
     this.modeState = "select";

@@ -1,7 +1,6 @@
 {
   "format": "adc-helper/schematic",
   "schematic": {
-    "symbolTemplate": "razavi",
     "components": [
       {
         "type": "voltageSource", "ref": "V1", "x": 220, "y": 250, "rotation": 90, "mirrored": false, "variantId": "dc", "id": "v1",

@@ -13,7 +13,6 @@ import type { SchematicDocument } from "./types";
 export type SchematicPropertyEditKind =
   | `source-field:${string}`
   | `library-shape-style:${string}`
-  | `triangle-pins:${"ab" | "bc" | "ca"}`
   | "component-ref"
   | "component-value"
   | "component-color"
@@ -24,11 +23,7 @@ export type SchematicPropertyEditKind =
   | "note-fill-opacity"
   | "note-text-color"
   | "rectangle-width"
-  | "rectangle-height"
-  | "rectangle-left-pins"
-  | "rectangle-right-pins"
-  | "rectangle-top-pins"
-  | "rectangle-bottom-pins";
+  | "rectangle-height";
 
 export interface SchematicPropertyEditFrameScheduler {
   request(callback: () => void): number;

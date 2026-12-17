@@ -26,7 +26,8 @@ export const InductorCouplingElement = (dia.Element as any).define(
         fontWeight: 700,
         textAnchor: "middle",
         dominantBaseline: "central",
-        pointerEvents: "none"
+        pointerEvents: "all",
+        cursor: "move"
       }
     }
   },

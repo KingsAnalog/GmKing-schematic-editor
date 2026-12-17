@@ -67,7 +67,7 @@ try {
   await clickSelector(page, "[data-schematic-open-options]");
   assert.deepEqual(await evaluate(page, () =>
     [...document.querySelectorAll("[data-schematic-options-dialog] select")].map(select => select.closest("label").firstElementChild.textContent)
-  ), ["Language", "Color mode", "Default text font", "Process", "Symbol template", "Wire crossings", "Wire angle"]);
+  ), ["Language", "Color mode", "Default text font", "Process", "Wire crossings", "Line ends and corners", "Junction dot size", "Wire angle"]);
   await change("[data-netlist-process]", "custom");
   await clickSelector(page, "[data-schematic-options-close]");
 
@@ -80,14 +80,14 @@ try {
         placeholder: row.querySelector("[data-property-model-input]:not([hidden])")?.placeholder,
         section: row.dataset.propertyDeviceModel,
         next: row.nextElementSibling?.getAttributeNames().filter(name => name.startsWith("data-property-")),
-        separator: getComputedStyle(row).borderTopWidth
+        separator: getComputedStyle(row.parentElement.querySelector(".property-divider")).borderTopWidth
       };
     });
     assert.equal(control.placeholder, defaultModel);
     const passive = ["R", "L", "C"].includes(defaultModel);
     assert.equal(control.section, passive ? "passive" : "transistor");
     assert(control.next.includes(passive ? "data-property-value-row" : "data-property-mos-params"));
-    if (passive) assert.equal(control.separator, "1px");
+    assert.equal(control.separator, "1px");
   }
 
   await selectDevice("R1");
@@ -146,10 +146,14 @@ try {
   await selectDevice("M1");
   assert.equal(await evaluate(page, () => document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]").value), "my_nmos");
   await selectDevice("M2");
-  const presetModel = await evaluate(page, () => {
+  const models = await evaluate(page, () => {
     const select = document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]");
-    return [...select.options].find(option => option.value.includes("_pfet_") && option.value !== select.options[1].value)?.value;
+    return { selected: select.value, defaultLabel: select.options[0].text,
+      foundry: [...select.options].find(option => option.value.includes("gf180mcu_fd_pr__pfet_"))?.value };
   });
+  assert.equal(models.selected, "", "changing the process must keep the generic default selected");
+  assert.equal(models.defaultLabel, "Process default (PMOS)");
+  const presetModel = models.foundry;
   assert(presetModel, "the GF180MCU PMOS list did not offer a model override");
   await change("[data-property-device-model='transistor'] [data-property-model-select]", presetModel);
   assert.equal(await evaluate(page, () => document.querySelector("[data-property-device-model='transistor'] [data-property-model-select]").value), presetModel);

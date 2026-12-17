@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { resolveComponentAnalysisModel } from "../../../src/schematic/analysis/componentAnalysisRegistry";
-import { resolveComponentDef } from "../../../src/schematic/catalog";
+import { getComponentVariants, resolveComponentDef } from "../../../src/schematic/catalog";
 import { componentPinPoint } from "../../../src/schematic/netlist";
 import { rotatePoint } from "../../../src/schematic/geometry";
 import { makeComponentCell } from "../../../src/schematic/renderer";
+import { renderComponentSvg } from "../../../src/schematic/componentSvgRenderer";
 import {
   bjtBaseSymbol,
   bjtMarkerSymbol,
   parseBjtSymbol
 } from "../../../src/schematic/symbols/bjtSymbols";
-import {
-  symbolMarkerPath,
-  symbolPath
-} from "../../../src/schematic/symbols/symbolRegistry";
-import { SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
+import { symbolMarkerPath } from "../../../src/schematic/symbols/symbolRegistry";
+import { circlePath, SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
 import { transistorCirclePath } from "../../../src/schematic/symbols/transistorSymbols";
 import { componentFrameBox } from "../../../src/schematic/view-geometry";
 import { component } from "../support/testHelpers";
@@ -65,28 +63,48 @@ describe("schematic BJT and transistor-circle symbols", () => {
     expect(triangleTip(pnpMarker).x).toBeLessThan(triangleBaseCenter(pnpMarker).x);
   });
 
-  it("adds a 20a outer and 18a inner circle without changing the 4 by 2 grid frame", () => {
+  it.each(["npn", "pnp"] as const)("adds clearance around %s while keeping its body and pins fixed", type => {
     const a = SYMBOL_STROKE_WIDTH;
-    const npn = component("npn", "Q1", 0, 0);
-    const nmos = component("nmos", "M1", 0, 0);
-    const npnDefaultPath = symbolPath(resolveComponentDef(npn).symbol, 100, 100);
-    const nmosDefaultPath = symbolPath(resolveComponentDef(nmos).symbol, 100, 100);
-    npn.values.transistorCircle = "true";
-    nmos.values.transistorCircle = "true";
-    const npnCircleDef = resolveComponentDef(npn);
-    const nmosCircleDef = resolveComponentDef(nmos);
-    const circle = transistorCirclePath(100, 100, a);
+    const instance = component(type, "Q1", 0, 0);
+    const normal = resolveComponentDef(instance);
+    const before = makeComponentCell(instance);
+    const circle = circlePath(37, 50, 27);
+    instance.values.transistorCircle = "true";
+    const circled = resolveComponentDef(instance);
+    const after = makeComponentCell(instance);
 
-    expect(npnCircleDef.symbol).toBe("npn-circle");
-    expect(nmosCircleDef.symbol).toBe("nmos-3pin-current-circle");
-    expect(symbolPath(npnCircleDef.symbol, 100, 100)).toContain(circle);
-    expect(symbolPath(nmosCircleDef.symbol, 100, 100)).toContain(circle);
-    expect(symbolPath(resolveComponentDef("npn").symbol, 100, 100)).toBe(npnDefaultPath);
-    expect(symbolPath(resolveComponentDef("nmos").symbol, 100, 100)).toBe(nmosDefaultPath);
-    expect(2 * (9.5 * a + a / 2)).toBe(20 * a);
-    expect(2 * (9.5 * a - a / 2)).toBe(18 * a);
-    expect(componentFrameBox(npnCircleDef)).toEqual({ x: 10, y: 10, width: 40, height: 80 });
-    expect(componentFrameBox(nmosCircleDef)).toEqual({ x: 10, y: 10, width: 40, height: 80 });
+    expect(circled.symbol).toBe(type + "-circle");
+    expect(circled.pins).toEqual(normal.pins);
+    expect(transistorCirclePath(100, 100, a)).toBe(circle);
+    expect(after.attr("symbolBody/d")).toBe(before.attr("symbolBody/d") + " " + circle);
+    expect(after.attr("symbolAccent/d")).toBe(before.attr("symbolAccent/d"));
+    expect(after.attr("symbolMarker/d")).toBe(before.attr("symbolMarker/d"));
+    expect(componentFrameBox(circled)).toEqual({ x: 10, y: 10, width: 60, height: 80 });
+    expect(renderComponentSvg(instance)).toContain(circle);
+  });
+
+  it.each(["nmos", "pmos"] as const)("encloses the full-size %s without moving its pins", type => {
+    const circle = circlePath(33, 50, 23);
+    for (const variant of getComponentVariants(type)) {
+      for (const rotation of [0, 90, 180, 270]) {
+        for (const mirrored of [false, true]) {
+          const instance = { ...component(type, "M1", 200, 200, rotation), variantId: variant.id, mirrored };
+          const def = resolveComponentDef(instance);
+          const before = makeComponentCell(instance);
+          const pins = def.pins.map(({ id }) => componentPinPoint(instance, id));
+          instance.values.transistorCircle = "true";
+          const circledDef = resolveComponentDef(instance);
+          const after = makeComponentCell(instance);
+          expect(circledDef.pins).toEqual(def.pins);
+          expect(circledDef.pins.map(({ id }) => componentPinPoint(instance, id))).toEqual(pins);
+          expect(after.attr("symbolBody/d")).toBe(`${before.attr("symbolBody/d")} ${circle}`);
+          expect(after.attr("symbolAccent/d")).toBe(before.attr("symbolAccent/d"));
+          expect(after.attr("symbolMarker/d")).toBe(before.attr("symbolMarker/d"));
+          expect(componentFrameBox(circledDef)).toEqual({ x: 10, y: 10, width: 50, height: 80 });
+          expect(renderComponentSvg(instance)).toContain(circle);
+        }
+      }
+    }
   });
 
   it("keeps every BJT pin on grid after rotation and mirroring", () => {
@@ -133,8 +151,13 @@ describe("schematic BJT and transistor-circle symbols", () => {
           }
           instance.values.transistorCircle = "true";
           const circledCell = makeComponentCell(instance);
-          expect(circledCell.attr("refLabel/x")).toBe(anchorX);
-          expect(circledCell.attr("refLabel/y")).toBe(anchorY + baselineOffset);
+          if (type === "nmos" || type === "pmos") {
+            expect(circledCell.attr("refLabel/x")).toBe(mirrored ? 27 : 23);
+            expect(circledCell.attr("refLabel/y")).toBe((biasedPinIsAbove ? 10.5 : 69.5) + baselineOffset);
+          } else {
+            expect(circledCell.attr("refLabel/x")).toBe(mirrored ? 33 : 27);
+            expect(circledCell.attr("refLabel/y")).toBe((biasedPinIsAbove ? 6.5 : 73.5) + baselineOffset);
+          }
         }
       }
     }

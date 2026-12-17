@@ -173,7 +173,7 @@ export class SchematicViewportController {
     this.options.listeners?.remove();
   }
 
-  handleTouchPointerDown(event: PointerEvent) {
+  handleTouchPointerDown(event: PointerEvent, capturePointer = true) {
     if (event.pointerType !== "touch") return false;
     const startedInSchematic = isTouchStartedInSchematic(event.target);
     const startedOnNavigableCanvas = startedInSchematic && isTouchStartedOnNavigableCanvas(event.target);
@@ -186,10 +186,12 @@ export class SchematicViewportController {
       startedInSchematic,
       startedOnNavigableCanvas
     });
-    try {
-      this.options.host.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Capture can fail if the pointer is no longer active; keep handling delivered events.
+    if (capturePointer) {
+      try {
+        this.options.host.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Capture can fail if the pointer is no longer active; keep handling delivered events.
+      }
     }
     if (this.touchPointPair()) {
       event.preventDefault();

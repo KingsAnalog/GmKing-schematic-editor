@@ -1,14 +1,15 @@
+import { SWITCH_PARAMETERS } from "./switchModel";
+import { COMPLEX_PASSIVE_VALUE_KEYS } from "./complexPassiveModel";
 import { NOTE_ANCHORS } from "./types";
 import { NOTE_ANCHOR_LABELS } from "./notes/noteDialog";
 import { domUi, markupUi, type UiBuilder } from "./schematicUiElements";
 import { message, parameterMessage } from "./schematicI18n";
-import { MAX_NETLIST_MODEL_LENGTH } from "./netlist/profiles";
+import { DIODE_INSTANCE_PARAMETERS, MAX_NETLIST_MODEL_LENGTH } from "./netlist/profiles";
 import { DFF_SETTING_OPTIONS, type DffSettingProperty } from "./dffModel";
 import { FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS } from "./functionBlockModel";
 import { DEFAULT_COMPONENT_COLOR } from "./componentPropertyModel";
 import { MAX_NOTE_FONT_SIZE_PX, MIN_NOTE_FONT_SIZE_PX } from "./notes/noteSizing";
 import { PAPER_COLOR_PRESETS, NOTE_BACKGROUND_COLOR_PRESETS } from "../shared/color";
-import { SYMBOL_TEMPLATES } from "./symbolTemplateModel";
 import {
   DEFAULT_LIBRARY_SHAPE_STYLE,
   LIBRARY_SHAPE_ARROW_FIELDS,
@@ -59,35 +60,15 @@ function buildPropertyEditor<T extends object>(el: UiBuilder<T>["el"], placement
   );
 }
 
-export function buildSymbolTemplateControl<T extends object>(el: UiBuilder<T>["el"]) {
-  const label = message("options.symbolTemplate", "Symbol template");
-  return el("div", { class: "symbol-template-panel" },
-    el("label", { class: "symbol-template-control" },
-      el("span", {}, label),
-      el("select", { "data-symbol-template": true, "aria-label": label },
-        ...SYMBOL_TEMPLATES.map(template =>
-          el("option", { value: template.id, disabled: !template.available }, template.available
-            ? template.label
-            : message("options.templatePending", "{name} (not ready)", { name: template.label }))
-        )
-      )
-    ),
-    el("div", { class: "property-error", "data-symbol-template-error": true, role: "status", hidden: true })
-  );
-}
-
 export function buildSchematicEditorSidebar<T extends object>(
   el: UiBuilder<T>["el"],
-  namespace = "schematic-sidebar",
-  { templateInOptions = false } = {}
+  namespace = "schematic-sidebar"
 ) {
   const libraryPanelId = `${namespace}-library`;
   const propertiesPanelId = `${namespace}-properties`;
   const layersPanelId = `${namespace}-layers`;
   return el("aside", { class: "schematic-palette", "aria-label": message("ui.schematicControls", "Schematic controls"), "data-schematic-palette": true },
-    templateInOptions
-      ? el("h2", { class: "schematic-sidebar-heading" }, "Schematic Editor")
-      : buildSymbolTemplateControl(el),
+    el("h2", { class: "schematic-sidebar-heading" }, "Schematic Editor"),
     el("div", { class: "schematic-sidebar-tabs", role: "tablist", "aria-label": message("ui.schematicSidebar", "Schematic sidebar") },
       el("button", {
         type: "button",
@@ -188,9 +169,9 @@ function netProperties<T extends object>(el: UiBuilder<T>["el"]) {
       el("span", {}, message("ui.color", "Color")),
       propertyColorControl(el, "network")
     ),
-    el("div", { class: "property-row", "data-property-wire-line-width-row": true, hidden: true },
-      el("span", {}, message("ui.width", "Width")),
-      el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.wireLineWidth", "Wire line width"), "data-property-wire-line-width": true })
+    el("label", { class: "property-row", "data-property-wire-stroke-width-row": true, hidden: true },
+      el("span", {}, message("ui.lineWidth", "Line width")),
+      el("input", { type: "number", min: 0.5, max: 40, step: 0.5, "data-property-wire-stroke-width": true })
     ),
     el("div", { class: "property-row", "data-property-wire-start-marker-row": true, hidden: true },
       el("span", {}, message("ui.start", "Start")),
@@ -230,51 +211,295 @@ function netProperties<T extends object>(el: UiBuilder<T>["el"]) {
 
 function componentProperties<T extends object>(el: UiBuilder<T>["el"]) {
   return el("div", { class: "property-form", "data-property-component-form": true, hidden: true },
-    el("label", { class: "property-row", "data-property-cell-row": true },
-      el("span", {}, message("ui.cell", "Cell")),
-      el("select", { "data-property-cell": true })
-    ),
-    el("div", { class: "property-component-identity-fields", "data-property-component-identity-fields": true },
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.name", "Name")),
-        el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-ref": true })
+    componentPropertyGroup(el, "basic",
+      el("label", { class: "property-row", "data-property-cell-row": true },
+        el("span", {}, message("ui.cell", "Cell")),
+        el("select", { "data-property-cell": true })
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.showLabel", "Show label")),
-        el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showLabel", "Show label"), "data-property-label-visible": true })
+      el("div", { class: "property-component-identity-fields", "data-property-component-identity-fields": true },
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.name", "Name")),
+          el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-ref": true })
+        ),
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.showLabel", "Show label")),
+          el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showLabel", "Show label"), "data-property-label-visible": true })
+        ),
+        el("label", { class: "property-row", "data-property-ref-size-row": true, hidden: true },
+          el("span", {}, message("ui.referenceFontSize", "Reference font size")),
+          el("input", { type: "number", min: 6, max: 72, step: 1, "data-property-ref-size": true })
+        )
+      ),
+      el("label", { class: "property-row", "data-property-value-visibility-row": true, hidden: true },
+        el("span", {}, message("ui.showValue", "Show value")),
+        el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showValue", "Show value"), "data-property-value-visible": true })
+      ),
+      el("div", { class: "property-row", "data-property-component-color-row": true },
+        el("span", {}, message("ui.color", "Color")),
+        propertyColorControl(el, "component")
+      ),
+      el("div", {
+        class: "property-library-shape-stroke-fields",
+        "data-property-library-shape-stroke-fields": true,
+        hidden: true
+      },
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.lineWidth", "Line width")),
+          el("input", {
+            type: "number",
+            min: String(LIBRARY_SHAPE_MIN_STROKE_WIDTH),
+            max: String(LIBRARY_SHAPE_MAX_STROKE_WIDTH),
+            step: "0.5",
+            "aria-label": message("ui.shapeLineWidth", "Shape line width"),
+            "data-property-library-shape-stroke-width": true
+          })
+        ),
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.lineStyle", "Line style")),
+          el("select", { "aria-label": message("ui.shapeLineStyle", "Shape line style"), "data-property-library-shape-line-style": true },
+            ...LIBRARY_SHAPE_LINE_STYLE_OPTIONS.map(option =>
+              el("option", { value: option.value }, parameterMessage(option.label))
+            )
+          )
+        ),
+        el("label", { class: "property-row", "data-property-library-shape-corner-radius-row": true, hidden: true },
+          el("span", {}, message("ui.cornerRadius", "Corner radius")),
+          el("input", {
+            type: "number",
+            min: "0",
+            max: String(LIBRARY_SHAPE_MAX_CORNER_RADIUS),
+            step: "0.5",
+            "aria-label": message("ui.rectangleCornerRadius", "Rectangle corner radius"),
+            "data-property-library-shape-corner-radius": true
+          })
+        )
+      ),
+      el("div", { class: "property-row", "data-property-scale-row": true, hidden: true },
+        el("span", {}, message("ui.size", "Size")),
+        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.componentSize", "Component size"), "data-property-scale-segmented": true })
       )
     ),
-    el("label", { class: "property-row", "data-property-value-visibility-row": true, hidden: true },
-      el("span", {}, message("ui.showValue", "Show value")),
-      el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showValue", "Show value"), "data-property-value-visible": true })
+    componentPropertyGroup(el, "dimensions",
+      el("div", { class: "property-rectangle-fields", "data-property-rectangle-fields": true, hidden: true },
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.widthGrid", "Width (grid)")),
+          el("input", { type: "number", min: "0.5", max: "4096", step: "0.5", "data-property-rectangle": "width" })
+        ),
+        el("label", { class: "property-row" },
+          el("span", {}, message("ui.heightGrid", "Height (grid)")),
+          el("input", { type: "number", min: "0.5", max: "4096", step: "0.5", "data-property-rectangle": "height" })
+        )
+      )
     ),
-    el("div", { class: "property-row", "data-property-component-color-row": true },
-      el("span", {}, message("ui.color", "Color")),
-      propertyColorControl(el, "component")
-    ),
-    el("div", {
-      class: "property-library-shape-stroke-fields",
-      "data-property-library-shape-stroke-fields": true,
-      hidden: true
-    },
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.lineWidth", "Line width")),
-        el("input", {
-          type: "number",
-          min: String(LIBRARY_SHAPE_MIN_STROKE_WIDTH),
-          max: String(LIBRARY_SHAPE_MAX_STROKE_WIDTH),
-          step: "0.5",
-          "aria-label": message("ui.shapeLineWidth", "Shape line width"),
-          "data-property-library-shape-stroke-width": true
-        })
+    componentPropertyGroup(el, "parameters",
+      el("div", { class: "property-row", "data-property-variant-row": true, hidden: true },
+        el("span", { "data-property-variant-label": true }, message("ui.view", "View")),
+        el("div", { class: "property-choice-control" },
+          el("select", { "data-property-variant": true }),
+          el("div", {
+            class: "property-segmented",
+            role: "group",
+            "aria-label": message("ui.componentView", "Component view"),
+            "data-property-variant-segmented": true,
+            hidden: true
+          })
+        )
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.lineStyle", "Line style")),
-        el("select", { "aria-label": message("ui.shapeLineStyle", "Shape line style"), "data-property-library-shape-line-style": true },
-          ...LIBRARY_SHAPE_LINE_STYLE_OPTIONS.map(option =>
-            el("option", { value: option.value }, parameterMessage(option.label))
+      el("div", { class: "property-row", "data-property-time-domain-row": true, hidden: true },
+        el("span", {}, message("ui.domain", "Domain")),
+        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.functionBlockDomain", "Function block domain"), "data-property-time-domain": true },
+          ...FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS.map(option =>
+            el("button", { type: "button", "aria-pressed": "false", "data-property-time-domain-value": option.value },
+              option.label
+            )
           )
         )
+      ),
+      el("label", { class: "property-row", "data-property-filter-kind-row": true, hidden: true },
+        el("span", {}, message("ui.filter", "Filter")),
+        el("select", { "aria-label": message("ui.filterKind", "Filter kind"), "data-property-filter-kind": true })
+      ),
+      deviceModelRow(el, "passive"),
+      el("label", { class: "property-row", "data-property-value-row": true, hidden: true },
+        el("span", { "data-property-value-label": true }, message("ui.value", "Value")),
+        el("span", { class: "property-value-control" },
+          el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-value": true }),
+          el("span", { class: "property-value-unit", "data-property-value-unit": true, hidden: true })
+        )
+      ),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "complex", hidden: true },
+        ...COMPLEX_PASSIVE_VALUE_KEYS.map(key => el("label", { class: "property-row" },
+          el("span", { "data-complex-label": true }),
+          el("span", { class: "property-value-control" },
+            el("input", { type: "text", spellcheck: "false", autocomplete: "off", maxlength: 256,
+              "data-property-instance-param": key }),
+            el("span", { "data-complex-unit": true })
+          )
+        ))
+      ),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "switch", hidden: true },
+        ...SWITCH_PARAMETERS.map(({ key, label, unit, defaultValue }) =>
+          instanceParamRow(el, key, message("parameter." + key, label + " (" + unit + ")"), defaultValue))
+      ),
+      deviceModelRow(el, "transistor"),
+      el("div", { class: "property-instance-params", "data-property-mos-params": true, "data-property-instance-params": "mos", hidden: true },
+        instanceParamRow(el, "mos:w", "W", "1u"),
+        instanceParamRow(el, "mos:l", "L", "0.15u"),
+        instanceParamRow(el, "mos:m", "M", "1"),
+        instanceParamRow(el, "mos:nf", "NF", "1")
+      ),
+      el("div", { class: "property-row", "data-control-probe-row": true, hidden: true },
+        el("span", { "data-control-probe-label": true }),
+        el("span", { class: "property-value-control" },
+          el("input", { type: "text", maxlength: MAX_NETLIST_MODEL_LENGTH, spellcheck: "false", autocomplete: "off",
+            "data-control-probe-input": true }),
+          el("button", { type: "button", "data-control-probe-pick": true }, message("ui.pick", "Pick"))
+        )
+      ),
+      deviceModelRow(el, "diode"),
+      el("div", { class: "property-instance-params", "data-property-instance-params": "diode", hidden: true },
+        instanceParamRow(el, "diode:w", "W", DIODE_INSTANCE_PARAMETERS.w),
+        instanceParamRow(el, "diode:l", "L", DIODE_INSTANCE_PARAMETERS.l),
+        el("label", { class: "property-row" },
+          el("span", {}, message("parameter.diodeArea", "Area")),
+          el("input", { type: "text", readonly: true, "data-property-diode-area": true })
+        ),
+        instanceParamRow(el, "diode:m", "M", DIODE_INSTANCE_PARAMETERS.m)
+      ),
+      el("div", { class: "property-vsource-fields", "data-property-vsource-fields": true, hidden: true }),
+      el("div", { class: "property-row", "data-property-gain-polarity-row": true, hidden: true },
+        el("span", {}, message("ui.polarity", "Polarity")),
+        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.gainPolarity", "Gain polarity"), "data-property-gain-polarity": true },
+          el("button", { type: "button", "aria-pressed": "false", "data-property-gain-polarity-value": "default" },
+            message("ui.default", "Default")
+          ),
+          el("button", {
+            type: "button",
+            "aria-label": message("ui.nonInverting", "Non-inverting"),
+            title: message("ui.nonInverting", "Non-inverting"),
+            "aria-pressed": "false",
+            "data-property-gain-polarity-value": "positive"
+          }, "+"),
+          el("button", {
+            type: "button",
+            "aria-label": message("ui.inverting", "Inverting"),
+            title: message("ui.inverting", "Inverting"),
+            "aria-pressed": "false",
+            "data-property-gain-polarity-value": "negative"
+          }, "−")
+        )
+      ),
+      el("div", { class: "property-row", "data-property-clock-row": true, hidden: true },
+        el("span", {}, message("ui.clock", "Clock")),
+        el("div", { class: "property-choice-control" },
+          el("select", { "data-property-clock": true }),
+          el("div", {
+            class: "property-segmented",
+            role: "group",
+            "aria-label": message("ui.componentClock", "Component clock"),
+            "data-property-clock-segmented": true,
+            hidden: true
+          })
+        )
+      ),
+      ...dffControls(el),
+      el("div", { class: "property-inductor-fields", "data-property-inductor-fields": true, hidden: true },
+        el("div", { class: "property-row" },
+          el("span", {}, message("ui.centerTap", "Center tap")),
+          el("div", {
+            class: "property-segmented",
+            role: "group",
+            "aria-label": message("ui.inductorCenterTapSide", "Inductor center tap side"),
+            "data-property-inductor-tap": true
+          },
+            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "none" }, message("ui.none", "None")),
+            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "top" }, message("ui.top", "Top"))
+          )
+        ),
+        el("div", { class: "property-coupling-list", "data-property-inductor-coupling-list": true }),
+        el("div", { class: "property-row property-row-action" },
+          el("span", {}, message("ui.couple", "Couple")),
+          el("span", { class: "property-inline-action" },
+            el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-add-coupling": true }, message("ui.add", "Add"))
+          )
+        )
+      )
+    ),
+    componentPropertyGroup(el, "symbol",
+      el("label", { class: "property-row", "data-property-inductor-layout-row": true, hidden: true },
+        el("span", {}, message("ui.layout", "Layout")),
+        el("select", { "aria-label": message("ui.inductorLayout", "Inductor layout"), "data-property-inductor-layout": true })
+      ),
+      el("label", { class: "property-row", "data-property-differential-outputs-row": true, hidden: true },
+        el("span", {}, message("ui.sameIOPolarity", "Same I/O polarity")),
+        el("input", {
+          class: "property-toggle",
+          type: "checkbox",
+          "aria-label": message("ui.useTheSameTopAndBottomPolarityOrderForDifferentialInputsAndOutputs", "Use the same top and bottom polarity order for differential inputs and outputs"),
+          "data-property-differential-outputs-same": true
+        })
+      ),
+      el("div", { class: "property-row", "data-property-mos-pins-row": true, hidden: true },
+        el("span", {}, message("ui.pins", "Pins")),
+        el("div", { class: "property-choice-control" },
+          el("div", {
+            class: "property-segmented",
+            role: "group",
+            "aria-label": message("ui.mosPinCount", "MOS pin count"),
+            "data-property-mos-pins-segmented": true
+          })
+        )
+      ),
+      el("div", { class: "property-row", "data-property-mos-arrow-row": true, hidden: true },
+        el("span", {}, message("ui.arrow", "Arrow")),
+        el("div", { class: "property-choice-control" },
+          el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.mosArrow", "MOS arrow"), "data-property-mos-arrow-segmented": true })
+        )
+      ),
+      el("div", { class: "property-row", "data-property-mos-thick-gate-row": true, hidden: true },
+        el("span", {}, message("ui.thickGate", "Thick gate")),
+        el("div", {
+          class: "property-segmented", role: "group",
+          "aria-label": message("ui.thickGate", "Thick gate"), "data-property-mos-thick-gate": true
+        })
+      ),
+      el("div", { class: "property-row", "data-property-transistor-circle-row": true, hidden: true },
+        el("span", {}, message("ui.circle", "Circle")),
+        el("div", {
+          class: "property-segmented",
+          role: "group",
+          "aria-label": message("ui.transistorCircle", "Transistor circle"),
+          "data-property-transistor-circle": true
+        },
+          el("button", { type: "button", "aria-pressed": "false", "data-property-transistor-circle-value": "false" },
+            message("ui.off", "Off")
+          ),
+          el("button", { type: "button", "aria-pressed": "false", "data-property-transistor-circle-value": "true" },
+            message("ui.on", "On")
+          )
+        )
+      ),
+      el("div", { class: "property-pin-list", "data-property-pin-visibility-row": true, hidden: true }),
+      el("div", { class: "property-row", "data-property-inductor-symbol-row": true, hidden: true },
+        el("span", {}, message("ui.symbol", "Symbol")),
+        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.symbol", "Symbol"), "data-property-inductor-symbol": true })
+      ),
+      el("div", { class: "property-row", "data-property-inductor-dot-row": true, hidden: true },
+        el("span", {}, message("ui.dot", "Dot")),
+        el("div", {
+          class: "property-segmented",
+          role: "group",
+          "aria-label": message("ui.inductorDottedTerminal", "Inductor dotted terminal"),
+          "data-property-inductor-dot": true
+        },
+          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "none" }, message("ui.none", "None")),
+          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "p" }, "P"),
+          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "n" }, "N")
+        )
+      ),
+      el("div", { class: "property-row", "data-property-short-pin-row": true, hidden: true },
+        el("span", {}, message("ui.shortPin", "Short pin")),
+        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.shortPin", "Short pin"), "data-property-short-pin": true })
       ),
       ...LIBRARY_SHAPE_ARROW_FIELDS.flatMap(([typeField, sizeField]) => {
         const typeLabel = message(`polyline.${typeField}`, typeField === "startArrow" ? "Start arrow" : "End arrow");
@@ -297,209 +522,22 @@ function componentProperties<T extends object>(el: UiBuilder<T>["el"]) {
             )
           )
         ];
-      }),
-      el("label", { class: "property-row", "data-property-library-shape-corner-radius-row": true, hidden: true },
-        el("span", {}, message("ui.cornerRadius", "Corner radius")),
-        el("input", {
-          type: "number",
-          min: "0",
-          max: String(LIBRARY_SHAPE_MAX_CORNER_RADIUS),
-          step: "0.5",
-          "aria-label": message("ui.rectangleCornerRadius", "Rectangle corner radius"),
-          "data-property-library-shape-corner-radius": true
-        })
-      )
-    ),
-    el("div", { class: "property-row", "data-property-gain-polarity-row": true, hidden: true },
-      el("span", {}, message("ui.polarity", "Polarity")),
-      el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.gainPolarity", "Gain polarity"), "data-property-gain-polarity": true },
-        el("button", { type: "button", "aria-pressed": "false", "data-property-gain-polarity-value": "default" },
-          message("ui.default", "Default")
-        ),
-        el("button", {
-          type: "button",
-          "aria-label": message("ui.nonInverting", "Non-inverting"),
-          title: message("ui.nonInverting", "Non-inverting"),
-          "aria-pressed": "false",
-          "data-property-gain-polarity-value": "positive"
-        }, "+"),
-        el("button", {
-          type: "button",
-          "aria-label": message("ui.inverting", "Inverting"),
-          title: message("ui.inverting", "Inverting"),
-          "aria-pressed": "false",
-          "data-property-gain-polarity-value": "negative"
-        }, "−")
-      )
-    ),
-    el("label", { class: "property-row", "data-property-differential-outputs-row": true, hidden: true },
-      el("span", {}, message("ui.sameIOPolarity", "Same I/O polarity")),
-      el("input", {
-        class: "property-toggle",
-        type: "checkbox",
-        "aria-label": message("ui.useTheSameTopAndBottomPolarityOrderForDifferentialInputsAndOutputs", "Use the same top and bottom polarity order for differential inputs and outputs"),
-        "data-property-differential-outputs-same": true
       })
     ),
-    deviceModelRow(el, "passive"),
-    el("label", { class: "property-row", "data-property-value-row": true, hidden: true },
-      el("span", { "data-property-value-label": true }, message("ui.value", "Value")),
-      el("span", { class: "property-value-control" },
-        el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-value": true }),
-        el("span", { class: "property-value-unit", "data-property-value-unit": true, hidden: true })
-      )
-    ),
-    el("div", { class: "property-inductor-fields", "data-property-inductor-fields": true, hidden: true },
-      el("div", { class: "property-row" },
-        el("span", {}, message("ui.centerTap", "Center tap")),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.inductorCenterTapSide", "Inductor center tap side"),
-          "data-property-inductor-tap": true
-        },
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "none" }, message("ui.none", "None")),
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "top" }, message("ui.top", "Top")),
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-tap-value": "bottom" },
-            message("ui.bot", "Bot")
-          )
-        )
-      ),
-      el("div", { class: "property-row" },
-        el("span", {}, message("ui.dot", "Dot")),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.inductorDottedTerminal", "Inductor dotted terminal"),
-          "data-property-inductor-dot": true
-        },
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "none" }, message("ui.none", "None")),
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "p" }, "P"),
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-dot-value": "n" }, "N")
-        )
-      ),
-      el("div", { class: "property-coupling-list", "data-property-inductor-coupling-list": true }),
-      el("div", { class: "property-row property-row-action" },
-        el("span", {}, message("ui.couple", "Couple")),
-        el("span", { class: "property-inline-action" },
-          el("button", { type: "button", "aria-pressed": "false", "data-property-inductor-add-coupling": true }, message("ui.add", "Add"))
-        )
-      )
-    ),
-    el("div", { class: "property-rectangle-fields", "data-property-rectangle-fields": true, hidden: true },
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.widthGrid", "Width (grid)")),
-        el("input", { type: "number", min: "0.5", max: "4096", step: "0.5", "data-property-rectangle": "width" })
-      ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.heightGrid", "Height (grid)")),
-        el("input", { type: "number", min: "0.5", max: "4096", step: "0.5", "data-property-rectangle": "height" })
-      )
-    ),
-    el("div", { class: "property-row", "data-property-time-domain-row": true, hidden: true },
-      el("span", {}, message("ui.domain", "Domain")),
-      el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.functionBlockDomain", "Function block domain"), "data-property-time-domain": true },
-        ...FUNCTION_BLOCK_TIME_DOMAIN_OPTIONS.map(option =>
-          el("button", { type: "button", "aria-pressed": "false", "data-property-time-domain-value": option.value },
-            option.label
-          )
-        )
-      )
-    ),
-    el("div", { class: "property-row", "data-property-scale-row": true, hidden: true },
-      el("span", {}, message("ui.size", "Size")),
-      el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.componentSize", "Component size"), "data-property-scale-segmented": true })
-    ),
-    fillProperties(el, "library-shape-fill"),
-    el("div", { class: "property-row", "data-property-variant-row": true, hidden: true },
-      el("span", { "data-property-variant-label": true }, message("ui.view", "View")),
-      el("div", { class: "property-choice-control" },
-        el("select", { "data-property-variant": true }),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.componentView", "Component view"),
-          "data-property-variant-segmented": true,
-          hidden: true
-        })
-      )
-    ),
-    el("label", { class: "property-row", "data-property-inductor-layout-row": true, hidden: true },
-      el("span", {}, message("ui.layout", "Layout")),
-      el("select", { "aria-label": message("ui.inductorLayout", "Inductor layout"), "data-property-inductor-layout": true })
-    ),
-    el("div", { class: "property-vsource-fields", "data-property-vsource-fields": true, hidden: true }),
-    el("div", { class: "property-row", "data-property-clock-row": true, hidden: true },
-      el("span", {}, message("ui.clock", "Clock")),
-      el("div", { class: "property-choice-control" },
-        el("select", { "data-property-clock": true }),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.componentClock", "Component clock"),
-          "data-property-clock-segmented": true,
-          hidden: true
-        })
-      )
-    ),
-    ...dffControls(el),
-    el("label", { class: "property-row", "data-property-filter-kind-row": true, hidden: true },
-      el("span", {}, message("ui.filter", "Filter")),
-      el("select", { "aria-label": message("ui.filterKind", "Filter kind"), "data-property-filter-kind": true })
-    ),
-    el("div", { class: "property-row", "data-property-mos-pins-row": true, hidden: true },
-      el("span", {}, message("ui.pins", "Pins")),
-      el("div", { class: "property-choice-control" },
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.mosPinCount", "MOS pin count"),
-          "data-property-mos-pins-segmented": true
-        })
-      )
-    ),
-    deviceModelRow(el, "transistor"),
-    el("div", { class: "property-mos-params", "data-property-mos-params": true, hidden: true },
-      mosParamRow(el, "w", "W", "1u"),
-      mosParamRow(el, "l", "L", "0.15u"),
-      mosParamRow(el, "m", "M", "1"),
-      mosParamRow(el, "nf", "NF", "1")
-    ),
-    el("label", { class: "property-row", "data-property-mos-gate-style-row": true, hidden: true },
-      el("span", {}, message("ui.gateStyle", "Gate style")),
-      el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.gateStyle", "Gate style"), "data-property-mos-gate-style": true })
-    ),
-    el("label", { class: "property-row", "data-property-mos-thick-gate-row": true, hidden: true },
-      el("span", {}, message("ui.thickGate", "Thick gate")),
-      el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.thickGate", "Thick gate"), "data-property-mos-thick-gate": true })
-    ),
-    el("div", { class: "property-row", "data-property-mos-arrow-row": true, hidden: true },
-      el("span", {}, message("ui.arrow", "Arrow")),
-      el("div", { class: "property-choice-control" },
-        el("div", { class: "property-segmented", role: "group", "aria-label": message("ui.mosArrow", "MOS arrow"), "data-property-mos-arrow-segmented": true })
-      )
-    ),
-    el("div", { class: "property-row", "data-property-transistor-circle-row": true, hidden: true },
-      el("span", {}, message("ui.circle", "Circle")),
-      el("div", {
-        class: "property-segmented",
-        role: "group",
-        "aria-label": message("ui.transistorCircle", "Transistor circle"),
-        "data-property-transistor-circle": true
-      },
-        el("button", { type: "button", "aria-pressed": "false", "data-property-transistor-circle-value": "false" },
-          message("ui.off", "Off")
-        ),
-        el("button", { type: "button", "aria-pressed": "false", "data-property-transistor-circle-value": "true" },
-          message("ui.on", "On")
-        )
-      )
-    ),
-    el("div", { class: "property-pin-list", "data-property-pin-visibility-row": true, hidden: true })
+    componentPropertyGroup(el, "fill",
+      fillProperties(el, "library-shape-fill")
+    )
   );
 }
 
-function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "passive" | "transistor") {
+function componentPropertyGroup<T extends object>(el: UiBuilder<T>["el"], group: string, ...rows: T[]) {
+  return el("div", { "data-property-component-group": group },
+    ...(group === "basic" ? [] : [el("div", { class: "property-divider", "aria-hidden": "true" })]),
+    ...rows
+  );
+}
+
+function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "passive" | "transistor" | "diode") {
   const caption = message("parameter.deviceModel", "Device model");
   return el("div", { class: "property-row property-device-model", "data-property-device-model": section, hidden: true },
     el("span", {}, caption),
@@ -511,21 +549,24 @@ function deviceModelRow<T extends object>(el: UiBuilder<T>["el"], section: "pass
   );
 }
 
-function mosParamRow<T extends object>(
+function instanceParamRow<T extends object>(
   el: UiBuilder<T>["el"],
-  param: "w" | "l" | "m" | "nf",
-  label: string,
+  key: string,
+  label: string | ReturnType<typeof message>,
   placeholder: string
 ) {
-  return el("label", { class: "property-row", "data-property-mos-param-row": true },
+  const mosParameter = key.startsWith("mos:") ? key.slice(4) : undefined;
+  return el("label", { class: "property-row", "data-property-mos-param-row": !!mosParameter },
     el("span", {}, label),
     el("input", {
       type: "text",
       spellcheck: "false",
       autocomplete: "off",
       placeholder,
-      "data-property-mos-param": param,
-      "aria-label": `MOS ${label}`
+      maxlength: 256,
+      "data-property-instance-param": key,
+      "data-property-mos-param": mosParameter,
+      "aria-label": mosParameter ? `MOS ${label}` : label
     })
   );
 }
@@ -538,44 +579,53 @@ function couplingProperties<T extends object>(el: UiBuilder<T>["el"]) {
     ),
     el("div", { "data-property-coupling-existing-fields": true, hidden: true },
       el("label", { class: "property-row" },
-        el("span", {}, message("ui.parameter", "Parameter")),
+        el("span", {}, message("ui.showLabel", "Show label")),
+        el("input", { class: "property-toggle", type: "checkbox",
+          "aria-label": message("ui.showLabel", "Show label"), "data-property-coupling-show-label": true })
+      ),
+      el("label", { class: "property-row" },
+        el("span", {}, message("ui.labelFontSize", "Label font size")),
+        el("input", { type: "number", min: 6, max: 72, step: 1, "data-property-coupling-label-size": true })
+      ),
+      el("div", { class: "property-row" },
+        el("span", {}, message("ui.color", "Color")),
+        propertyColorControl(el, "coupling")
+      ),
+      el("div", { class: "property-divider", "aria-hidden": "true" }),
+      el("div", { class: "property-row" },
+        el("span", {}, message("ui.couplingLabel", "Coupling label")),
+        el("div", { class: "property-segmented", role: "group",
+          "aria-label": message("ui.couplingLabel", "Coupling label"), "data-property-coupling-label-mode": true })
+      ),
+      el("label", { class: "property-row", "data-property-coupling-coefficient-row": true },
+        el("span", {}, "K"),
         el("span", { class: "property-inline-action" },
           el("input", { type: "text", spellcheck: "false", autocomplete: "off", "data-property-coupling-coefficient": true }),
           el("button", { type: "button", "data-property-coupling-auto": true }, message("ui.auto", "Auto"))
         )
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.showLabel", "Show label")),
-        el("input", { class: "property-toggle", type: "checkbox", "data-property-coupling-show-label": true })
-      ),
-      el("div", { class: "property-row" },
-        el("span", {}, message("ui.label", "Label")),
-        el("div", {
-          class: "property-segmented",
-          role: "group",
-          "aria-label": message("ui.couplingLabel", "Coupling label"),
-          "data-property-coupling-label-mode": true
-        })
+      el("div", { class: "property-row", "data-property-coupling-turns-row": true, hidden: true },
+        el("span", {}, message("ui.turnsRatio", "Turns ratio")),
+        el("span", { class: "property-inline-action" },
+          el("input", { type: "number", step: "any", "aria-label": message("ui.firstWindingTurns", "First winding turns"),
+            "data-property-coupling-turns": "0" }),
+          el("span", { "aria-hidden": "true" }, ":"),
+          el("input", { type: "number", step: "any", "aria-label": message("ui.secondWindingTurns", "Second winding turns"),
+            "data-property-coupling-turns": "1" })
+        )
       ),
       el("div", { class: "property-row" },
         el("span", {}, message("ui.arc", "Arc")),
         el("span", { class: "property-inline-toggle-action" },
-          el("input", {
-            class: "property-toggle",
-            type: "checkbox",
-            "aria-label": message("ui.showCouplingArc", "Show coupling arc"),
-            "data-property-coupling-show-arc": true
-          }),
+          el("input", { class: "property-toggle", type: "checkbox", "aria-label": message("ui.showCouplingArc", "Show coupling arc"),
+            "data-property-coupling-show-arc": true }),
           el("button", { type: "button", "data-property-coupling-flip": true }, message("ui.flipArc", "Flip arc"))
         )
       ),
-      el("label", { class: "property-row" },
-        el("span", {}, message("ui.core", "Core")),
-        el("input", { class: "property-toggle", type: "checkbox", "data-property-coupling-show-core": true })
-      ),
       el("div", { class: "property-row" },
-        el("span", {}, message("ui.color", "Color")),
-        propertyColorControl(el, "coupling")
+        el("span", {}, message("ui.core", "Core")),
+        el("div", { class: "property-segmented", role: "group",
+          "aria-label": message("ui.core", "Core"), "data-property-coupling-show-core": true })
       )
     ),
     el("button", { type: "button", class: "property-primary-command", "data-property-coupling-create": true, hidden: true },

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { transformSingleComponentOrientationDocumentOp } from "../../../src/schematic/document/documentOps";
+import { applyNormalizedDocumentWires } from "../../../src/schematic/document/documentWires";
 import { pointKey, transformPin } from "../../../src/schematic/geometry";
+import { resolveSchematicNets } from "../../../src/schematic/netResolution";
 import { junctionId } from "../../../src/schematic/renderer";
 import { projectSchematicSelection, remapSelectedJunctionIds } from "../../../src/schematic/selection/selectionProjection";
 import { setMixedSelection } from "../../../src/schematic/selection/selectionModel";
@@ -12,6 +14,7 @@ import {
 import { componentVisualBounds, noteVisualBounds, type Rect } from "../../../src/schematic/view-geometry";
 import { normalizeWirePath } from "../../../src/schematic/wire/wireGeometry";
 import type { PinDef, Point, SchematicDocument } from "../../../src/schematic/types";
+import { fixtureDocument } from "../support/fixtureDocument";
 import { emptyDoc, fixtureComponent, mixedSelectionDoc } from "../support/fixtures";
 
 describe("schematic selection transform model", () => {
@@ -115,6 +118,118 @@ describe("schematic selection transform model", () => {
     const transformedAffectedWireIntent = transform({ x: 320, y: 200 });
     expect(junctionColorKeys(document)).toEqual([pointKey(transformedAffectedWireIntent)]);
     expect(result.transformedJunctionIds).toEqual([junctionId(transformedSelectedJunction)]);
+  });
+
+  it.each(["rotate", "mirror-x", "mirror-y"] as const)(
+    "keeps an attached bus label on its unselected carrier wire for %s",
+    kind => {
+      const document = fixtureDocument({
+        components: [fixtureComponent("resistor", "R1", 260, 180)],
+        wires: [{ id: "carrier", points: [{ x: 0, y: 0 }, { x: 80, y: 0 }], routeMode: "orthogonal" }],
+        netLabels: [{
+          id: "data",
+          name: "DATA<3>",
+          attachment: { wireId: "carrier", point: { x: 40, y: 0 } }
+        }],
+        junctionAppearances: [],
+        notes: []
+      });
+      const wire = document.wires[0];
+      const label = document.netLabels[0];
+      const previousPoint = { ...label.attachment.point };
+      const previousWirePoints = wire.points.map(point => ({ ...point }));
+      const previousState = resolveSchematicNets(document).labelStates.get(label.id);
+      const selection = projectSchematicSelection(document, setMixedSelection(["R1", label.id], []));
+      const center = rectCenter(selection.transformBounds!);
+      expect(center.x).not.toBe(previousPoint.x);
+
+      transformSelectionDocumentGeometry({ document, selection, kind });
+      applyNormalizedDocumentWires(document);
+
+      expect(center).not.toEqual(previousPoint);
+      expect(wire.points).toEqual(previousWirePoints);
+      expect(label.attachment).toEqual({ wireId: "carrier", point: previousPoint });
+      expect(label.name).toBe("DATA<3>");
+      expect(resolveSchematicNets(document).labelStates.get(label.id)).toMatchObject({
+        status: "valid",
+        netName: "DATA<3>",
+        netNames: ["DATA<3>"]
+      });
+      expect(previousState?.status).toBe("valid");
+      if (kind === "rotate") {
+        expect(label.rotation).toBe(90);
+        expect(label.mirrored).toBeUndefined();
+      } else if (kind === "mirror-x") {
+        expect(label.rotation).toBeUndefined();
+        expect(label.mirrored).toBe(true);
+      } else {
+        expect(label.rotation).toBe(180);
+        expect(label.mirrored).toBe(true);
+      }
+    }
+  );
+
+  it("moves a selected label with its selected carrier wire and survives normalization", () => {
+    const document = fixtureDocument({
+      components: [],
+      wires: [
+        { id: "main", points: [{ x: 0, y: 0 }, { x: 80, y: 0 }], routeMode: "orthogonal" },
+        { id: "branch", points: [{ x: 40, y: 0 }, { x: 40, y: 40 }], routeMode: "orthogonal" }
+      ],
+      netLabels: [{
+        id: "data",
+        name: "DATA<3>",
+        attachment: { wireId: "main", point: { x: 60, y: 0 } }
+      }],
+      junctionAppearances: [],
+      notes: []
+    });
+    const label = document.netLabels[0];
+    const selection = projectSchematicSelection(document, setMixedSelection(["main", label.id], []));
+    const transform = transformFor(selection.transformBounds!, "rotate");
+    const transformedPoint = transform(label.attachment.point);
+
+    transformSelectionDocumentGeometry({ document, selection, kind: "rotate" });
+    expect(label.attachment).toEqual({ wireId: "main", point: transformedPoint });
+    applyNormalizedDocumentWires(document);
+
+    expect(label.attachment.point).toEqual(transformedPoint);
+    expect(label.attachment.wireId).toBe("branch");
+    expect(document.wires.map(wire => wire.id)).toEqual(["branch"]);
+    expect(label.rotation).toBe(90);
+    expect(resolveSchematicNets(document).labelStates.get(label.id)).toMatchObject({
+      status: "valid",
+      netName: "DATA<3>",
+      netNames: ["DATA<3>"]
+    });
+  });
+
+  it("moves a label with its selected carrier wire without changing its orientation", () => {
+    const document = fixtureDocument({
+      components: [],
+      wires: [{ id: "carrier", points: [{ x: 0, y: 0 }, { x: 80, y: 0 }], routeMode: "orthogonal" }],
+      netLabels: [{
+        id: "data",
+        name: "DATA<3>",
+        rotation: 90,
+        mirrored: true,
+        attachment: { wireId: "carrier", point: { x: 60, y: 0 } }
+      }],
+      junctionAppearances: [],
+      notes: []
+    });
+    const label = document.netLabels[0];
+    const selection = projectSchematicSelection(document, setMixedSelection(["carrier"], []));
+    const transform = transformFor(selection.transformBounds!, "mirror-x");
+    const transformedPoint = transform(label.attachment.point);
+
+    transformSelectionDocumentGeometry({ document, selection, kind: "mirror-x" });
+    applyNormalizedDocumentWires(document);
+
+    expect(label.attachment.point).toEqual(transformedPoint);
+    expect(label).toMatchObject({ rotation: 90, mirrored: true });
+    expect(label.name).toBe("DATA<3>");
+    expect(resolveSchematicNets(document).labelStates.get(label.id)?.status).toBe("valid");
   });
 
   it("does not change an empty selection", () => {

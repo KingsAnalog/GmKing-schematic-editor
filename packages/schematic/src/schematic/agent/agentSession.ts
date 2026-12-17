@@ -17,7 +17,7 @@ interface AgentHost {
   render(): void;
 }
 
-const PAIR_MS = 2 * 60_000;
+const PAIR_MS = 15 * 60_000;
 const SESSION_MS = 2 * 60 * 60_000;
 const MAX_RECEIPTS = 512;
 const PAGE_ENDPOINT = AGENT_ENDPOINT.replace(/agent$/, "page");

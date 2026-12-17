@@ -95,6 +95,10 @@ export class SchematicCellGeometryInteractionCoordinator<
 
   constructor(private readonly options: SchematicCellGeometryInteractionCoordinatorOptions<Cell>) {}
 
+  get hasActiveInteraction() {
+    return this.activeInteractionGeneration !== null;
+  }
+
   beginComponentMove(input: CellGeometryInteractionBeginInput) {
     this.clearInteractionState();
     this.selectionMove = beginSelectionMoveTransaction({

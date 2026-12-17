@@ -359,18 +359,18 @@ async function main() {
     await clickSelector(page,"[data-command='fit']");
     await checkSelectionBoxAndZoom(page);
     await clickSelector(page,"[model-id='inv']");
-    await waitFor(page,()=>Boolean(document.querySelector("[data-property-pin-visibility-id='vdd']")),"Supply pin controls missing");
-    await clickSelector(page,"[data-property-pin-visibility-id='vdd']");
-    await clickSelector(page,"[data-property-pin-visibility-id='gnd']");
-    await waitFor(page,()=>document.querySelectorAll("[model-id='inv'] [joint-selector='symbolPinMarks']").length===1 && document.querySelector("[data-property-pin-visibility-id='gnd']")?.checked,"Supply edits failed");
+    await waitFor(page,()=>Boolean(document.querySelector("[data-property-pin-id='vdd'][data-property-pin-visible-value='true']")),"Supply pin controls missing");
+    await clickSelector(page,"[data-property-pin-id='vdd'][data-property-pin-visible-value='true']");
+    await clickSelector(page,"[data-property-pin-id='gnd'][data-property-pin-visible-value='true']");
+    await waitFor(page,()=>document.querySelectorAll("[model-id='inv'] [joint-selector='symbolPinMarks']").length===1 && document.querySelector("[data-property-pin-id='gnd'][data-property-pin-visible-value='true']")?.ariaPressed === "true","Supply edits failed");
     await clickSelector(page,"[data-command='undo']");
     await clickSelector(page,"[model-id='inv']");
-    await waitFor(page,()=>document.querySelector("[data-property-pin-visibility-id='vdd']")?.checked && !document.querySelector("[data-property-pin-visibility-id='gnd']")?.checked,"Standalone Undo failed");
+    await waitFor(page,()=>document.querySelector("[data-property-pin-id='vdd'][data-property-pin-visible-value='true']")?.ariaPressed === "true" && document.querySelector("[data-property-pin-id='gnd'][data-property-pin-visible-value='false']")?.ariaPressed === "true","Standalone Undo failed");
     await clickSelector(page,"[data-command='redo']");
     await navigate(page,server.url);
     await waitFor(page,()=>Boolean(document.querySelector("[model-id='inv']")),"Reload failed");
     await clickSelector(page,"[data-command='fit']");await clickSelector(page,"[model-id='inv']");
-    await waitFor(page,()=>document.querySelector("[data-property-pin-visibility-id='vdd']")?.checked && document.querySelector("[data-property-pin-visibility-id='gnd']")?.checked,"Edits were not saved across reload");
+    await waitFor(page,()=>document.querySelector("[data-property-pin-id='vdd'][data-property-pin-visible-value='true']")?.ariaPressed === "true" && document.querySelector("[data-property-pin-id='gnd'][data-property-pin-visible-value='true']")?.ariaPressed === "true","Edits were not saved across reload");
     // The inverter is an annotation with floating nets; use only the grounded resistor for analysis.
     await evaluate(page,()=>{
       const key="adc-helper-schematic:smoke";
@@ -394,9 +394,13 @@ async function main() {
       }
     });
     await clickSelector(page,"[data-analysis='compute']");
-    await waitFor(page,()=>document.querySelector("[data-analysis-progress]")?.hidden &&
-      ["transfer", "zin", "zout"].every(output => document.querySelector(`[data-analysis-${output}] mjx-container svg`)),
-    "First Analysis Worker result did not typeset");
+    await waitFor(page,()=>document.querySelector("[data-analysis-transfer] mjx-container svg") &&
+      document.querySelector("[data-analysis-summary] mjx-container svg"), "First Analysis Worker result did not typeset");
+    for (const quantity of ["zin", "zout"]) {
+      await clickSelector(page, `[data-analysis='${quantity}']`);
+      await waitFor(page, key => document.querySelector(`[data-analysis-${key}] mjx-container svg`),
+        `Analysis ${quantity} did not typeset`, { args: [quantity] });
+    }
     await checkBlankCanvasPaste(page);
     await checkVoltageSourceConfiguration(page, server.url);
     await checkNoteAppearance(page, server.url);
@@ -468,7 +472,7 @@ async function checkDisabledPins(page, url) {
       throw new Error("No component body point available for selection");
     });
     await clickAt(page, point.x, point.y);
-    await waitFor(page, () => !!document.querySelector('[data-property-pin-visibility-id]'), "Pin settings missing after selection");
+    await waitFor(page, () => !!document.querySelector('[data-property-pin-visible-value]'), "Pin settings missing after selection");
   }
   async function dragComponent() {
     const point = await evaluate(page, () => {
@@ -531,8 +535,8 @@ async function checkDisabledPins(page, url) {
     await clickSelector(page, '[data-command="undo"]');
     await waitForStoredX(before.components[0].x);
     await selectComponent();
-    const toggle = '[data-property-pin-visibility-id="' + pinId + '"]';
-    await clickSelector(page, toggle);
+    const toggle = value => '[data-property-pin-id="' + pinId + '"][data-property-pin-visible-value="' + value + '"]';
+    await clickSelector(page, toggle(true));
     await expectPort(pinId, true);
     await dragComponent();
     await waitForStoredX(moved.components[0].x);
@@ -540,14 +544,14 @@ async function checkDisabledPins(page, url) {
     await clickSelector(page, '[data-command="undo"]');
     await waitForStoredX(before.components[0].x);
     await selectComponent();
-    await clickSelector(page, toggle);
+    await clickSelector(page, toggle(false));
     await waitFor(page, (pin, fallback) => (JSON.parse(localStorage.getItem("adc-helper-schematic:smoke")).state.document.components[0].values["pinVisible:" + pin] ?? fallback) === "false", "Disabled pin setting was not saved", { args: [pinId, def.defaultValues?.["pinVisible:" + pinId] ?? "true"] });
     await navigate(page, url);
     await waitFor(page, () => !!document.querySelector('[model-id="pin-test"]'), "Disabled-pin reload failed");
     await expectPort(pinId, false);
     await selectComponent();
-    const toggleState = await evaluate(page, toggle => document.querySelector(toggle)?.checked, toggle);
-    if (toggleState !== false) throw new SmokeError("Disabled pin lost its configuration control after reload", { type, pinId });
+    const toggleState = await evaluate(page, toggle => document.querySelector(toggle)?.ariaPressed, toggle(false));
+    if (toggleState !== "true") throw new SmokeError("Disabled pin lost its configuration control after reload", { type, pinId });
   }
   console.log("[disabled-pins] all seven component families, wire endpoints/interiors, re-enable, Undo/Redo and reload passed");
 }
@@ -651,6 +655,16 @@ async function checkVoltageSourceConfiguration(page, url) {
   await type("sine", 6);
   await field("vsource:sine:frequency", "100Meg");
   await field("vsource:sine:amplitude", "500m");
+  await clickSelector(page, "[data-property-vsource-segment-value='dual']");
+  await field("vsource:sine:frequency2", "101Meg");
+  await field("vsource:sine:phase2", "-30");
+  await clickSelector(page, "[data-property-vsource-segment-value='single']");
+  if (await evaluate(page, () => !!document.querySelector('[data-property-vsource-field="vsource:sine:frequency2"]'))) {
+    throw new SmokeError("Single tone still shows the second tone fields");
+  }
+  await clickSelector(page, "[data-property-vsource-segment-value='dual']");
+  await type("noise", 4);
+  await field("vsource:noise:seed", "42");
   await type("pulse", 9);
   await evaluate(page, () => {
     const select = document.querySelector("[data-property-vsource-option]");
@@ -660,7 +674,7 @@ async function checkVoltageSourceConfiguration(page, url) {
   await field("vsource:pulse:period", "10n");
   await type("exp", 7);
   await field("vsource:exp:riseConstant", "20p");
-  await type("bit", 8);
+  await type("bit", 10);
   await field("vsource:bit:riseDelay", "30p");
   await type("pwl", 7);
   await field("vsource:pwl:pairs", "4");
@@ -686,7 +700,9 @@ async function checkVoltageSourceConfiguration(page, url) {
   });
   if (saved.variant !== "pwl" || saved.fields !== 11 || saved.values["vsource:pwl:time4"] !== "3n"
     || saved.values["vsource:pwl:voltage3"] !== "0.4" || saved.values["vsource:sine:frequency"] !== "100Meg"
-    || saved.values["vsource:pulse:edgeType"] !== "halfsine") {
+    || saved.values["vsource:pulse:edgeType"] !== "halfsine" || saved.values["vsource:sine:mode"] !== "dual"
+    || saved.values["vsource:sine:frequency2"] !== "101Meg" || saved.values["vsource:sine:phase2"] !== "-30"
+    || saved.values["vsource:noise:seed"] !== "42") {
     throw new SmokeError("vsource settings did not survive type changes and reload", saved);
   }
   console.log("[vsource] all source types, dynamic PWL pairs, Undo/Redo and reload passed");

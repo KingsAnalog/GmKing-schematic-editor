@@ -163,9 +163,9 @@ function buildEndpointConnectivity(document: SchematicContent): ConnectivityResu
 
 function pinApproachDirectionKey(instance: ComponentInstance, pin: PinDef) {
   const horizontal = Math.abs(pin.x) >= Math.abs(pin.y) && pin.x !== 0;
-  const localDirection = horizontal
+  const localDirection = pin.approach ?? (horizontal
     ? { x: -Math.sign(pin.x), y: 0 }
-    : { x: 0, y: -Math.sign(pin.y) };
+    : { x: 0, y: -Math.sign(pin.y) });
   const mirroredDirection = instance.mirrored
     ? { x: -localDirection.x, y: localDirection.y }
     : localDirection;

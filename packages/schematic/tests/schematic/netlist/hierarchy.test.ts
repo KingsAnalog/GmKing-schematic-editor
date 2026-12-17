@@ -109,7 +109,7 @@ describe("schematic hierarchy", () => {
     expect(mismatch.diagnostics).toContainEqual(expect.objectContaining({ code: "BUS_WIDTH_MISMATCH", componentId: invalid.id }));
     expect(mismatch.instances.find(item => item.componentId === invalid.id)?.nodes[0]).not.toMatch(/^DATA_/);
   });
-  it("prints dependency-first SPICE and Spectre and round-trips the project package", () => {
+  it("prints the top subcircuit first in SPICE and Spectre and round-trips the project package", () => {
     const project = projectFixture();
     const divider = project.sheets[1];
     const middle = instance("mid-x", "X1", "sheetBlock", 300, 300, blockFields(divider));
@@ -121,10 +121,57 @@ describe("schematic hierarchy", () => {
     expect(spice).toMatch(/\.subckt divider IN OUT\n  R1 IN OUT 2k/);
     expect(spice).toMatch(/X1 net\d+ net\d+ divider/);
     expect(spectre).toContain("subckt divider (IN OUT)\n  R1 (IN OUT) resistor r=2k");
-    expect(spectre.indexOf("subckt divider")).toBeLessThan(spectre.indexOf("subckt middle"));
-    expect(spectre.indexOf("subckt middle")).toBeLessThan(spectre.indexOf("subckt top"));
+    for (const netlist of [spice, spectre]) {
+      expect(netlist.indexOf("subckt top")).toBeLessThan(netlist.indexOf("subckt divider"));
+      expect(netlist.indexOf("subckt divider")).toBeLessThan(netlist.indexOf("subckt middle"));
+    }
     expect(print(decodeSchematicProject(JSON.parse(serializeSchematicProject(project))))).toEqual([spice, spectre]);
     expect(canReferenceSheet(project, divider.id, "top")).toBe(false);
+  });
+
+  it("isolates SPNT and SUM definitions for differently configured hierarchical instances", () => {
+    const project = projectFixture();
+    const child = project.sheets[1];
+    const firstSwitch = {
+      ...instance("spnt-a", "S1", "spntSwitch", 100, 300, {
+        switchPosition: "1", "switch:ron": "1k", "switch:roff": "3k"
+      }),
+      variantId: "2-throw"
+    };
+    const secondSwitch = {
+      ...instance("spnt-b", "S2", "spntSwitch", 200, 300, {
+        switchPosition: "2", "switch:ron": "2k", "switch:roff": "4k"
+      }),
+      variantId: "3-throw"
+    };
+    const firstSum = instance("sum-a", "SUM1", "plus", 300, 300);
+    const secondSum = instance("sum-b", "SUM2", "plus", 400, 300, {
+      "pinVisible:top": "true"
+    });
+    child.content = contentFromDocument(createSchematicDocument({
+      ...child.content,
+      components: [...child.content.components, firstSwitch, secondSwitch, firstSum, secondSum]
+    }));
+    refreshProjectSymbols(project);
+    const design = buildProjectNetlist(project);
+    const childDesign = design.sheets!.find(sheet => sheet.name === "divider")!;
+    const componentInstances = (id: string) => childDesign.instances.filter(item => item.componentId === id);
+    expect(componentInstances("spnt-a")).toHaveLength(1);
+    expect(componentInstances("spnt-b")).toHaveLength(1);
+    expect(componentInstances("sum-a")).toHaveLength(1);
+    expect(componentInstances("sum-b")).toHaveLength(1);
+    const switchMasters = [componentInstances("spnt-a")[0].master, componentInstances("spnt-b")[0].master];
+    const sumMasters = [componentInstances("sum-a")[0].master, componentInstances("sum-b")[0].master];
+    expect(new Set(switchMasters).size).toBe(2);
+    expect(new Set(sumMasters).size).toBe(2);
+    const spice = printNetlist(design, "spice");
+    const spectre = printNetlist(design, "spectre");
+    for (const master of [...switchMasters, ...sumMasters]) {
+      expect(spice.match(new RegExp(`^\\.subckt ${master} `, "gm"))).toHaveLength(1);
+      expect(spectre.match(new RegExp(`^subckt ${master} `, "gm"))).toHaveLength(1);
+    }
+    expect(spice.indexOf(".subckt top")).toBeLessThan(spice.indexOf(`.subckt ${switchMasters[0]}`));
+    expect(spectre.indexOf("subckt top")).toBeLessThan(spectre.indexOf(`subckt ${switchMasters[0]}`));
   });
 
   it("keeps parent wires and pin IDs when renaming, and leaves old ends open after moving or deleting a pin", () => {

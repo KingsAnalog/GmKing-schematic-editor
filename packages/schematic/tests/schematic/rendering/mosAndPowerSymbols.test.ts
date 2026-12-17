@@ -91,12 +91,12 @@ describe("schematic MOS and power symbols", () => {
     const styleCases = [
       ["nmos", "3pin-gate", ""],
       ["nmos", "3pin-gate-current", nmosCurrentMarker],
-      ["nmos", "3pin-bulk", nmosBulkMarker],
-      ["nmos", "3pin-gate-bulk", nmosBulkMarker],
+      ["nmos", "4pin-bulk", nmosBulkMarker],
+      ["nmos", "3pin-gate-bulk", nmosCurrentMarker],
       ["pmos", "3pin-gate", ""],
       ["pmos", "3pin-gate-current", pmosCurrentMarker],
-      ["pmos", "3pin-bulk", pmosBulkMarker],
-      ["pmos", "3pin-gate-bulk", pmosBulkMarker]
+      ["pmos", "4pin-bulk", pmosBulkMarker],
+      ["pmos", "3pin-gate-bulk", pmosCurrentMarker]
     ] as const;
     const styleDefs = styleCases.map(([type, variantId, marker], index) => {
       const { def } = resolveMos(type, `Mstyle${index}`, variantId);
@@ -115,7 +115,7 @@ describe("schematic MOS and power symbols", () => {
     expect(gateCircleCx + gateCircleRadius - a / 2).toBe(gateInnerX - a);
     expect(symbolStrokeWidth(nmosGateOnly.symbol)).toBe(a);
     expect(symbolPath(nmosBulk.symbol, nmosBulk.size.width, nmosBulk.size.height)).toContain(`M ${rightInnerX} ${cy} L ${channelX} ${cy}`);
-    expect(nmosBulk.pins.map((pin) => pin.id)).toEqual(["d", "g", "s"]);
+    expect(nmosBulk.pins.map((pin) => pin.id)).toEqual(["d", "g", "s", "b"]);
 
     const nmosCell = makeComponentCell(component("nmos", "MN1", 100, 120));
     const pmosCell = makeComponentCell(component("pmos", "MP1", 100, 120));
@@ -182,7 +182,7 @@ describe("schematic MOS and power symbols", () => {
     expect(resolvedClockedComparator.symbol).toBe("comparator");
     expect(resolvedClockedComparator.terminalClass).toBe("fourTerminal");
     expect(resolvedClockedComparator.pins.map((pin) => pin.id)).toEqual(["inp", "inn", "out", "clk"]);
-    expect(resolvedClockedComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 60 });
+    expect(resolvedClockedComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 40 });
 
     const clockedDiffComparator = component("diffComparator", "DCMPclk", 0, 0);
     clockedDiffComparator.values.clock = "falling";
@@ -190,7 +190,7 @@ describe("schematic MOS and power symbols", () => {
     expect(resolvedClockedDiffComparator.symbol).toBe("differentialComparator");
     expect(resolvedClockedDiffComparator.terminalClass).toBe("fiveTerminal");
     expect(resolvedClockedDiffComparator.pins.map((pin) => pin.id)).toEqual(["inp", "inn", "outp", "outn", "clk"]);
-    expect(resolvedClockedDiffComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 80 });
+    expect(resolvedClockedDiffComparator.pins.find((pin) => pin.id === "clk")).toMatchObject({ role: "clk", x: 0, y: 40 });
 
     const doc: SchematicDocument = fixtureDocument({
 

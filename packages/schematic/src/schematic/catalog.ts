@@ -1,4 +1,6 @@
-import { SYMBOL_GRID_SIZE, type ComponentDef, type ComponentInstance, type ComponentType, type ComponentVariantDef, type ComponentVariantId, type PinDef, type TerminalClass } from "./types";
+import { switchControlPosition } from "./switchModel";
+import { GRID_SIZE, SYMBOL_GRID_SIZE, type ComponentDef, type ComponentInstance, type ComponentType, type ComponentVariantDef, type ComponentVariantId, type PinDef, type TerminalClass } from "./types";
+import { AMPLIFIER_PIN_ROW, COMPARATOR_CLOCK_PIN_Y, DIFFERENTIAL_AMPLIFIER_PINS, SINGLE_ENDED_AMPLIFIER_PINS } from "./amplifierPinGeometry";
 import { arcPoints, arcSize, DEFAULT_ARC_POINTS } from "./arcComponentModel";
 import { circleSize } from "./circleComponentModel";
 import { libraryPathSize } from "./libraryPathPoints";
@@ -7,6 +9,7 @@ import { DEFAULT_POLYLINE_POINTS, polylinePoints, polylineSize } from "./polylin
 import { componentScale, scaleComponentDefinition } from "./componentScaleModel";
 import { DEFAULT_TRIANGLE_SETTINGS, TRIANGLE_VERTICES, triangleSettings, triangleSettingsValues, triangleSize } from "./triangleComponentModel";
 import { blockGeometry, blockPorts, PORT_TERMINAL, readSheetPort, roleForPort } from "./hierarchyPins";
+import { shortPinsEnabled, resolveShortPinGeometry } from "./shortPinModel";
 import {
   boxedComponentPinPoint,
   boxedComponentSize,
@@ -52,6 +55,9 @@ import {
 import {
   DEFAULT_LOGIC_GATE_INPUT_COUNT,
   logicGatePins,
+  logicGateTerminalClass,
+  optionalLogicSupplyPins,
+  logicSupplyPins,
   logicGateSize,
   logicGateSymbolId,
   logicGateVariantId,
@@ -65,7 +71,16 @@ import {
   dffSettings
 } from "./dffModel";
 import {
+  ADC_CLOCK_PIN_X,
+  ADC_SUPPLY_PIN_X,
   CONVERTER_BITS_VALUE_KEY,
+  CONVERTER_CLOCK_PIN_Y,
+  CONVERTER_SUPPLY_PIN_Y,
+  DAC_CLOCK_PIN_X,
+  DAC_SUPPLY_PIN_X,
+  converterBitCount,
+  converterBitsValue,
+  converterBusName,
   DEFAULT_CONVERTER_BITS
 } from "./converterModel";
 import { componentClockForInstance } from "./clockModel";
@@ -80,13 +95,14 @@ import {
   isPlanarInductor,
   planarInductorPins,
   inductorTap,
+  inductorSymbolStyle,
   tappedInductorPins
 } from "./inductorModel";
 
 const TWO_TERMINAL_SIZE = { width: 100, height: 56 };
 const ONE_TERMINAL_SIZE = { width: 60, height: 52 };
 const THREE_TERMINAL_SIZE = { width: 116, height: 92 };
-const FOUR_TERMINAL_SIZE = { width: 120, height: 88 };
+const VERTICAL_SOURCE_SIZE = { width: TWO_TERMINAL_SIZE.height, height: TWO_TERMINAL_SIZE.width };
 const DIFFERENTIAL_FOUR_PORT_SIZE = { width: 240, height: 176 };
 const INVERTER_SIZE = { width: 100, height: 64 };
 const CONVERTER_SIZE = { width: 100, height: 4 * SYMBOL_GRID_SIZE };
@@ -110,48 +126,45 @@ const DIODE_PINS: PinDef[] = [
 const GROUND_PINS: PinDef[] = [{ id: "g", label: "0", role: "gnd", x: 0, y: -20 }];
 const VDD_PINS: PinDef[] = [{ id: "vdd", label: "VDD", role: "p", x: 0, y: 20 }];
 
-const THREE_TERMINAL_AMP_PINS: PinDef[] = [
-  { id: "inp", label: "+", role: "ctrlP", x: -60, y: -20 },
-  { id: "inn", label: "-", role: "ctrlN", x: -60, y: 20 },
-  { id: "out", label: "out", role: "out", x: 80, y: 0 }
-];
+function threeTerminalAmplifierPins(outputX: number): PinDef[] {
+  const { inputX } = SINGLE_ENDED_AMPLIFIER_PINS;
+  return [
+    { id: "inp", label: "+", role: "ctrlP", x: inputX, y: -AMPLIFIER_PIN_ROW },
+    { id: "inn", label: "-", role: "ctrlN", x: inputX, y: AMPLIFIER_PIN_ROW },
+    { id: "out", label: "out", role: "out", x: outputX, y: 0 }
+  ];
+}
+
+const THREE_TERMINAL_AMP_PINS = threeTerminalAmplifierPins(SINGLE_ENDED_AMPLIFIER_PINS.triangleOutputX);
 
 const CLOCKED_THREE_TERMINAL_AMP_PINS: PinDef[] = [
   ...THREE_TERMINAL_AMP_PINS,
-  { id: "clk", label: "clk", role: "clk", x: 0, y: 60 }
+  { id: "clk", label: "clk", role: "clk", x: 0, y: COMPARATOR_CLOCK_PIN_Y }
 ];
 
-const VOLTAGE_CONTROLLED_PINS: PinDef[] = [
-  { id: "p", label: "+", role: "p", x: -40, y: -20 },
-  { id: "n", label: "-", role: "n", x: -40, y: 20 },
-  { id: "cp", label: "cp", role: "ctrlP", x: 40, y: -20 },
-  { id: "cn", label: "cn", role: "ctrlN", x: 40, y: 20 }
+const VERTICAL_SOURCE_PINS: PinDef[] = TWO_TERMINAL_PINS.map(pin => ({ ...pin, x: 0, y: pin.x }));
+const DIFFERENTIAL_PROBE_PINS: PinDef[] = [
+  { id: "pPlus", label: "P+", role: "p", x: -40, y: -20 },
+  { id: "nPlus", label: "N+", role: "n", x: 40, y: -20 },
+  { id: "pMinus", label: "P−", role: "p", x: -40, y: 20 },
+  { id: "nMinus", label: "N−", role: "n", x: 40, y: 20 }
 ];
 
-const CURRENT_CONTROLLED_PINS: PinDef[] = [
-  { id: "p", label: "+", role: "p", x: -40, y: -20 },
-  { id: "n", label: "-", role: "n", x: -40, y: 20 },
-  { id: "sp", label: "sp", role: "senseP", x: 40, y: -20 },
-  { id: "sn", label: "sn", role: "senseN", x: 40, y: 20 }
-];
+function differentialAmplifierPins(outputX: number): PinDef[] {
+  const { inputX } = DIFFERENTIAL_AMPLIFIER_PINS;
+  return [
+    { id: "inp", label: "in+", role: "ctrlP", x: inputX, y: -AMPLIFIER_PIN_ROW },
+    { id: "inn", label: "in-", role: "ctrlN", x: inputX, y: AMPLIFIER_PIN_ROW },
+    { id: "outp", label: "out+", role: "outP", x: outputX, y: -AMPLIFIER_PIN_ROW },
+    { id: "outn", label: "out-", role: "outN", x: outputX, y: AMPLIFIER_PIN_ROW }
+  ];
+}
 
-const DIFFERENTIAL_FOUR_PORT_PINS: PinDef[] = [
-  { id: "inp", label: "in+", role: "ctrlP", x: -80, y: -40 },
-  { id: "inn", label: "in-", role: "ctrlN", x: -80, y: 40 },
-  { id: "outp", label: "out+", role: "outP", x: 60, y: -40 },
-  { id: "outn", label: "out-", role: "outN", x: 60, y: 40 }
-];
+const DIFFERENTIAL_FOUR_PORT_PINS = differentialAmplifierPins(DIFFERENTIAL_AMPLIFIER_PINS.triangleOutputX);
 
 const CLOCKED_DIFFERENTIAL_FIVE_PORT_PINS: PinDef[] = [
   ...DIFFERENTIAL_FOUR_PORT_PINS,
-  { id: "clk", label: "clk", role: "clk", x: 0, y: 80 }
-];
-
-const IDEAL_GM_PINS: PinDef[] = [
-  { id: "inp", label: "in+", role: "ctrlP", x: -40, y: -20 },
-  { id: "inn", label: "in-", role: "ctrlN", x: -40, y: 20 },
-  { id: "out", label: "out", role: "out", x: 40, y: -20 },
-  { id: "ref", label: "ref", role: "n", x: 40, y: 20 }
+  { id: "clk", label: "clk", role: "clk", x: 0, y: COMPARATOR_CLOCK_PIN_Y }
 ];
 
 const INVERTER_PINS: PinDef[] = [
@@ -160,13 +173,27 @@ const INVERTER_PINS: PinDef[] = [
 ];
 const INVERTER_SUPPLY_PINS: PinDef[] = [
   ...INVERTER_PINS,
-  { id: "vdd", label: "VDD", role: "p", x: 0, y: -SYMBOL_GRID_SIZE },
-  // A supply return is an explicit terminal; only a wired GND symbol grounds its net.
-  { id: "gnd", label: "GND", role: "n", x: 0, y: SYMBOL_GRID_SIZE }
+  ...logicSupplyPins(0, 3 * GRID_SIZE)
 ];
-const CONVERTER_CLOCKED_PINS: PinDef[] = [
+function converterSupplyPins(x: number): PinDef[] {
+  return [
+    { id: "vdd", label: "VDD", role: "p", x, y: -CONVERTER_SUPPLY_PIN_Y },
+    { id: "vss", label: "VSS", role: "n", x, y: CONVERTER_SUPPLY_PIN_Y }
+  ];
+}
+const ADC_SUPPLY_PINS = converterSupplyPins(ADC_SUPPLY_PIN_X);
+const DAC_SUPPLY_PINS = converterSupplyPins(DAC_SUPPLY_PIN_X);
+const ADC_PINS: PinDef[] = [...INVERTER_PINS, ...ADC_SUPPLY_PINS];
+const DAC_PINS: PinDef[] = [...INVERTER_PINS, ...DAC_SUPPLY_PINS];
+const ADC_CLOCKED_PINS: PinDef[] = [
   ...INVERTER_PINS,
-  { id: "clk", label: "clk", role: "clk", x: 0, y: 2 * SYMBOL_GRID_SIZE }
+  { id: "clk", label: "clk", role: "clk", x: ADC_CLOCK_PIN_X, y: CONVERTER_CLOCK_PIN_Y },
+  ...ADC_SUPPLY_PINS
+];
+const DAC_CLOCKED_PINS: PinDef[] = [
+  ...INVERTER_PINS,
+  { id: "clk", label: "clk", role: "clk", x: DAC_CLOCK_PIN_X, y: CONVERTER_CLOCK_PIN_Y },
+  ...DAC_SUPPLY_PINS
 ];
 const SLICER_PINS = boxedHorizontalPins(SLICER_SIZE);
 const SLICER_CLOCKED_PINS: PinDef[] = [
@@ -234,7 +261,6 @@ function mainValue(valueLabel: string, valuePlaceholder: string, valueUnit?: str
 const RESISTANCE_VALUE = mainValue("Resistance", "1k", "Ω");
 const CAPACITANCE_VALUE = mainValue("Capacitance", "1p", "F");
 const INDUCTANCE_VALUE = mainValue("Inductance", "1n", "H");
-const IMPEDANCE_VALUE = mainValue("Impedance", "50", "Ω");
 const VOLTAGE_VALUE = mainValue("Voltage", "1", "V");
 const CURRENT_VALUE = mainValue("Current", "1m", "A");
 const GAIN_VALUE = mainValue("Gain", "1");
@@ -311,7 +337,9 @@ function circularOperator(
   type: Extract<ComponentType, "plus" | "multiply">,
   label: string,
   valuePrefix: string,
-  editablePinMode = false
+  editablePinMode = false,
+  valueField?: ValueFieldDef,
+  extraDefaults: Record<string, string> = {}
 ) {
   return component({
     type,
@@ -321,9 +349,11 @@ function circularOperator(
     valuePrefix,
     defaultLabelVisible: false,
     editablePinVisibility: true,
+    ...(valueField ?? {}),
     ...(editablePinMode ? { editablePinMode: true } : {}),
     defaultValues: {
       "pinVisible:top": "false",
+      ...extraDefaults,
       ...(editablePinMode
         ? {
             "pinMode:left": "positive",
@@ -344,9 +374,10 @@ function logicGate(type: LogicGateType, label: string) {
     type,
     label,
     hotLabel: type,
-    terminalClass: "threeTerminal",
+    terminalClass: logicGateTerminalClass(DEFAULT_LOGIC_GATE_INPUT_COUNT),
     valuePrefix: label,
     nameFormat: "indexed",
+    ...optionalLogicSupplyPins(),
     size: logicGateSize(DEFAULT_LOGIC_GATE_INPUT_COUNT),
     pins: logicGatePins(DEFAULT_LOGIC_GATE_INPUT_COUNT),
     symbol: logicGateSymbolId(type, DEFAULT_LOGIC_GATE_INPUT_COUNT),
@@ -381,27 +412,44 @@ function twoTerminal(
   });
 }
 
-function fourTerminal(
-  type: ComponentType,
-  label: string,
+function probe(
+  type: "iprobe" | "diffIProbe" | "voltageProbe",
+  prefix: string,
   hotLabel: string,
-  valuePrefix: string,
+  size: ComponentDef["size"],
   pins: PinDef[],
-  valueField?: ValueFieldDef,
-  symbol = "diamond"
+  terminalClass: TerminalClass,
+  views: readonly (readonly [string, string, string])[]
 ) {
   return component({
-    type,
-    label,
-    hotLabel,
-    terminalClass: "fourTerminal",
-    valuePrefix,
-    ...valueField,
-    size: FOUR_TERMINAL_SIZE,
-    pins,
-    symbol
+    type, label: type === "diffIProbe" ? "DIP" : prefix, hotLabel, valuePrefix: prefix, terminalClass, size, pins,
+    symbol: views[0][2], defaultVariantId: views[0][0],
+    variants: views.map(([id, label, symbol]) => ({ id, label, symbol, terminalClass, size, pins }))
   });
 }
+
+function controlledSource(
+  type: "vcvs" | "vccs" | "cccs" | "ccvs", label: string, valuePrefix: string, valueField: ValueFieldDef
+) {
+  return component({
+    type, label, hotLabel: type, valuePrefix, ...valueField, terminalClass: "twoTerminal",
+    size: VERTICAL_SOURCE_SIZE, pins: VERTICAL_SOURCE_PINS,
+    symbol: type === "vccs" || type === "cccs" ? "controlledCurrentSource" : "controlledVoltageSource"
+  });
+}
+
+function amplifierSupplyPins(x: number): PinDef[] {
+  return [
+    { id: "vdd", label: "VDD", role: "p", x, y: -5 * GRID_SIZE },
+    { id: "vss", label: "VSS", role: "n", x, y: 5 * GRID_SIZE }
+  ];
+}
+
+const amplifierSupplyOptions = {
+  editablePinVisibility: true,
+  editablePinVisibilityIds: ["vdd", "vss"],
+  defaultValues: { "pinVisible:vdd": "false", "pinVisible:vss": "false" }
+};
 
 function threeTerminalAmplifier(
   type: ThreeTerminalAmplifierType,
@@ -420,7 +468,9 @@ function threeTerminalAmplifier(
     ...valueField,
     centeredRefLabel: true,
     size: THREE_TERMINAL_SIZE,
-    pins: THREE_TERMINAL_AMP_PINS,
+    pins: [...(type === "ota" ? threeTerminalAmplifierPins(SINGLE_ENDED_AMPLIFIER_PINS.trapezoidOutputX) : THREE_TERMINAL_AMP_PINS),
+      ...amplifierSupplyPins(-2 * GRID_SIZE)],
+    ...amplifierSupplyOptions,
     symbol
   });
 }
@@ -442,7 +492,9 @@ function differentialAmplifier(
     ...valueField,
     centeredRefLabel: true,
     size: DIFFERENTIAL_FOUR_PORT_SIZE,
-    pins: DIFFERENTIAL_FOUR_PORT_PINS,
+    pins: [...(type === "diffOta" ? differentialAmplifierPins(DIFFERENTIAL_AMPLIFIER_PINS.trapezoidOutputX) : DIFFERENTIAL_FOUR_PORT_PINS),
+      ...amplifierSupplyPins(-4 * GRID_SIZE)],
+    ...amplifierSupplyOptions,
     symbol
   });
 }
@@ -618,7 +670,8 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     ]
   },
   diode: twoTerminal("diode", "D", "diode", "D", "diode", undefined, DIODE_PINS),
-  impedance: twoTerminal("impedance", "Z", "impedance", "Z", "impedance", IMPEDANCE_VALUE),
+  impedance: twoTerminal("impedance", "Z", "impedance", "Z", "impedance"),
+  admittance: twoTerminal("admittance", "Y", "admittance", "Y", "impedance"),
   voltageSource: component({
     type: "voltageSource",
     label: "V",
@@ -634,10 +687,17 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
   }),
   currentSource: twoTerminal("currentSource", "I", "isource", "I", "currentSource", CURRENT_VALUE),
   battery: twoTerminal("battery", "BAT", "battery", "V", "battery", VOLTAGE_VALUE),
-  iprobe: twoTerminal("iprobe", "IP", "iprobe", "IP", "iprobe"),
-  diffProbe: twoTerminal("diffProbe", "VP", "diffprobe", "VP", "diffProbe"),
+  iprobe: probe("iprobe", "IP", "iprobe", TWO_TERMINAL_SIZE, TWO_TERMINAL_PINS, "twoTerminal", [
+    ["triangle", "Triangle", "iprobe"], ["arrow", "Arrow", "iprobe-arrow"]
+  ]),
+  diffIProbe: probe("diffIProbe", "IP", "different_iprobe", { width: 80, height: 80 }, DIFFERENTIAL_PROBE_PINS, "fourTerminal", [
+    ["triangle", "Triangle", "diffIProbe"], ["arrow", "Arrow", "diffIProbe-arrow"]
+  ]),
+  voltageProbe: probe("voltageProbe", "VP", "vprobe", VERTICAL_SOURCE_SIZE, VERTICAL_SOURCE_PINS, "twoTerminal", [
+    ["meter", "Voltmeter", "voltageProbe"], ["polarity", "Plus and minus", "voltageProbe-polarity"]
+  ]),
   plus: circularOperator("plus", "+", "SUM", true),
-  multiply: circularOperator("multiply", "×", "MUL"),
+  multiply: circularOperator("multiply", "×", "MUL", false, GAIN_VALUE, { main: "1" }),
   adc: component({
     type: "adc",
     label: "ADC",
@@ -645,12 +705,13 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     terminalClass: "twoTerminal",
     valuePrefix: "ADC",
     ...CONVERTER_BITS_VALUE,
-    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+    ...amplifierSupplyOptions,
+    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS, ...amplifierSupplyOptions.defaultValues },
     defaultLabelVisible: false,
     editablePinVisibility: true,
-    editablePinVisibilityIds: ["out"],
+    editablePinVisibilityIds: ["out", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: INVERTER_PINS,
+    pins: ADC_PINS,
     symbol: "adc",
     defaultVariantId: "plain",
     variants: [
@@ -659,7 +720,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Plain",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: INVERTER_PINS,
+        pins: ADC_PINS,
         symbol: "adc"
       },
       {
@@ -667,7 +728,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
         label: "Quantizer",
         terminalClass: "twoTerminal",
         size: CONVERTER_SIZE,
-        pins: INVERTER_PINS,
+        pins: ADC_PINS,
         symbol: "adc-quantizer"
       }
     ]
@@ -679,12 +740,13 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     terminalClass: "twoTerminal",
     valuePrefix: "DAC",
     ...CONVERTER_BITS_VALUE,
-    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+    ...amplifierSupplyOptions,
+    defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS, ...amplifierSupplyOptions.defaultValues },
     defaultLabelVisible: false,
     editablePinVisibility: true,
-    editablePinVisibilityIds: ["in"],
+    editablePinVisibilityIds: ["in", "vdd", "vss"],
     size: CONVERTER_SIZE,
-    pins: INVERTER_PINS,
+    pins: DAC_PINS,
     symbol: "dac"
   }),
   integrator: functionBlock(
@@ -715,23 +777,25 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     "FLT",
     functionBlockVariants("filter")
   ),
-  vcvs: fourTerminal("vcvs", "E", "vcvs", "A", VOLTAGE_CONTROLLED_PINS, GAIN_VALUE),
-  vccs: fourTerminal("vccs", "G", "vccs", "gm", VOLTAGE_CONTROLLED_PINS, TRANSCONDUCTANCE_VALUE),
-  cccs: fourTerminal("cccs", "F", "cccs", "beta", CURRENT_CONTROLLED_PINS, GAIN_VALUE),
-  ccvs: fourTerminal("ccvs", "H", "ccvs", "Rm", CURRENT_CONTROLLED_PINS, TRANSRESISTANCE_VALUE),
-  opAmp: threeTerminalAmplifier("opAmp", "OA", "opamp", "Aop", "opAmp", GAIN_VALUE),
+  vcvs: controlledSource("vcvs", "E", "A", GAIN_VALUE),
+  vccs: controlledSource("vccs", "G", "gm", TRANSCONDUCTANCE_VALUE),
+  cccs: controlledSource("cccs", "F", "beta", GAIN_VALUE),
+  ccvs: controlledSource("ccvs", "H", "Rm", TRANSRESISTANCE_VALUE),
+  opAmp: threeTerminalAmplifier("opAmp", "OPA", "opamp", "Aop", "opAmp", GAIN_VALUE),
   ota: threeTerminalAmplifier("ota", "OTA", "ota", "Gm", "ota", TRANSCONDUCTANCE_VALUE),
   comparator: component({
     type: "comparator",
     label: "CMP",
     hotLabel: "comparator",
+    nameFormat: "indexed",
     terminalClass: "threeTerminal",
     valueKey: "levels",
     valueLabel: "Levels",
     valuePlaceholder: "1",
-    defaultValues: { levels: "1" },
+    ...amplifierSupplyOptions,
+    defaultValues: { levels: "1", ...amplifierSupplyOptions.defaultValues },
     size: THREE_TERMINAL_SIZE,
-    pins: THREE_TERMINAL_AMP_PINS,
+    pins: [...THREE_TERMINAL_AMP_PINS, ...amplifierSupplyPins(-2 * GRID_SIZE)],
     symbol: "comparator"
   }),
   slicer: component({
@@ -754,28 +818,28 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     type: "diffComparator",
     label: "DCMP",
     hotLabel: "diffcomparator",
+    nameFormat: "indexed",
     terminalClass: "fourTerminal",
     valueKey: "levels",
     valueLabel: "Levels",
     valuePlaceholder: "1",
-    defaultValues: { levels: "1", differentialOutputsSame: "true" },
+    ...amplifierSupplyOptions,
+    defaultValues: {
+      levels: "1",
+      differentialOutputsSame: "true",
+      ...amplifierSupplyOptions.defaultValues
+    },
     size: DIFFERENTIAL_FOUR_PORT_SIZE,
-    pins: DIFFERENTIAL_FOUR_PORT_PINS,
+    pins: [...DIFFERENTIAL_FOUR_PORT_PINS, ...amplifierSupplyPins(-4 * GRID_SIZE)],
     symbol: "differentialComparator"
   }),
-  idealGm: {
-    ...fourTerminal("idealGm", "gm", "idealgm", "gm", IDEAL_GM_PINS, TRANSCONDUCTANCE_VALUE),
-    centeredRefLabel: true
-  },
   inverter: component({
     type: "inverter",
     label: "INV",
     hotLabel: "inverter",
     terminalClass: "fourTerminal",
-    valuePrefix: "X",
-    editablePinVisibility: true,
-    editablePinVisibilityIds: ["vdd", "gnd"],
-    defaultValues: { "pinVisible:vdd": "false", "pinVisible:gnd": "false" },
+    nameFormat: "indexed",
+    ...optionalLogicSupplyPins(),
     size: INVERTER_SIZE,
     pins: INVERTER_SUPPLY_PINS,
     symbol: "inverter",
@@ -786,10 +850,11 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     type: "digitalBuffer",
     label: "BUF",
     hotLabel: "dbuffer",
-    terminalClass: "twoTerminal",
-    valuePrefix: "X",
+    terminalClass: "fourTerminal",
+    nameFormat: "indexed",
+    ...optionalLogicSupplyPins(),
     size: INVERTER_SIZE,
-    pins: INVERTER_PINS,
+    pins: INVERTER_SUPPLY_PINS.map(pin => pin.id === "out" ? { ...pin, x: 30 } : pin),
     symbol: "digitalBuffer"
   }),
   and: logicGate("and", "AND"),
@@ -805,8 +870,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, ComponentDef> = {
     terminalClass: "dynamic",
     valuePrefix: "DFF",
     nameFormat: "indexed",
-    editablePinVisibility: true,
-    editablePinVisibilityIds: ["q", "qbar"],
+    ...optionalLogicSupplyPins(["q", "qbar"]),
     size: DFF_SIZE,
     pins: dffPins(DEFAULT_DFF_SETTINGS),
     symbol: "dff"
@@ -1019,11 +1083,13 @@ export const PALETTE_ORDER: ComponentType[] = [
   "inductor",
   "diode",
   "impedance",
+  "admittance",
   "voltageSource",
   "currentSource",
   "battery",
   "iprobe",
-  "diffProbe",
+  "diffIProbe",
+  "voltageProbe",
   "plus",
   "multiply",
   "adc",
@@ -1032,6 +1098,7 @@ export const PALETTE_ORDER: ComponentType[] = [
   "differentiator",
   "delay",
   "filter",
+  "slicer",
   "vcvs",
   "vccs",
   "cccs",
@@ -1039,11 +1106,9 @@ export const PALETTE_ORDER: ComponentType[] = [
   "opAmp",
   "ota",
   "comparator",
-  "slicer",
   "diffAmp",
   "diffOta",
   "diffComparator",
-  "idealGm",
   "inverter",
   "digitalBuffer",
   "and",
@@ -1052,13 +1117,13 @@ export const PALETTE_ORDER: ComponentType[] = [
   "nor",
   "xor",
   "xnor",
+  "transmissionGate",
   "dff",
   "analogBuffer",
   "amp",
   "gm",
   "switch",
   "spntSwitch",
-  "transmissionGate",
   "rectangle",
   "triangle",
   "circle",
@@ -1081,7 +1146,19 @@ export function getComponentVariants(type: ComponentType) {
 
 /** Effective instance definition: disabled pins are absent from rendering and connectivity. */
 export function resolveComponentDef(component: ComponentInstance | ComponentType): ComponentDef {
+  if (typeof component !== "string" && shortPinsEnabled(component)) {
+    const standard = visibleComponentDefinition(component, resolveComponentConfiguration(component));
+    return scaleComponentDefinition(resolveShortPinGeometry(component, standard), componentScale(component));
+  }
+  return resolveStandardComponentDef(component);
+}
+
+export function resolveStandardComponentDef(component: ComponentInstance | ComponentType): ComponentDef {
   const definition = scaleComponentDefinition(resolveComponentConfiguration(component), typeof component === "string" ? 1 : componentScale(component));
+  return visibleComponentDefinition(component, definition);
+}
+
+function visibleComponentDefinition(component: ComponentInstance | ComponentType, definition: ComponentDef) {
   if (!definition.editablePinVisibility) return definition;
   const values = typeof component === "string" ? definition.defaultValues : component.values;
   return {
@@ -1096,6 +1173,9 @@ export function resolveComponentDef(component: ComponentInstance | ComponentType
 
 /** Full pin choices for configuration and validation, including pins currently disabled. */
 export function resolveComponentPinOptions(component: ComponentInstance | ComponentType) {
+  if (typeof component !== "string" && shortPinsEnabled(component)) {
+    return scaleComponentDefinition(resolveShortPinGeometry(component, resolveComponentConfiguration(component)), componentScale(component)).pins;
+  }
   return scaleComponentDefinition(resolveComponentConfiguration(component), typeof component === "string" ? 1 : componentScale(component)).pins;
 }
 
@@ -1141,14 +1221,17 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
         variantLabel: "layout"
       };
     }
+    const symbol = inductorSymbolStyle(component) === "plan" ? "inductor-plan" : base.symbol;
     if (tap !== "none") {
       return {
         ...base,
         terminalClass: "threeTerminal",
         size: { ...TAPPED_INDUCTOR_SIZE },
-        pins: tappedInductorPins(tap)
+        pins: tappedInductorPins(),
+        symbol
       };
     }
+    return { ...base, symbol, variantId: "coil", variantLabel: "schematic" };
   }
   if (base.type === "dff") {
     const settings = typeof component === "string"
@@ -1185,7 +1268,8 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
     valueLabel: variant.valueLabel ?? base.valueLabel,
     valuePlaceholder: variant.valuePlaceholder ?? base.valuePlaceholder,
     variantId: variant.id,
-    variantLabel: variant.label
+    variantLabel: variant.label,
+    centeredRefLabel: base.type === "voltageProbe" ? variant.id === "polarity" : base.centeredRefLabel
   } : base;
   const resolvedWithClock = typeof component !== "string"
     && componentClockForInstance(component) !== "none"
@@ -1209,7 +1293,26 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
         )
       }
     : resolvedWithCircle;
+  const resolvedWithConverter = typeof component !== "string"
+    && (base.type === "adc" || base.type === "dac")
+    ? {
+        ...resolvedWithOutputOrder,
+        pins: resolvedWithOutputOrder.pins.map((pin) => {
+          const busPinId = base.type === "adc" ? "out" : "in";
+          if (pin.id !== busPinId) return pin;
+          const bits = converterBitCount(component);
+          return {
+            ...pin,
+            label: converterBusName(converterBitsValue(component)),
+            ...(bits === null ? {} : { busWidth: bits })
+          };
+        })
+      }
+    : resolvedWithOutputOrder;
   if (typeof component !== "string") {
+    if (base.type === "switch" && switchControlPosition(component) === "bottom") {
+      return { ...resolved, pins: resolved.pins.map(pin => pin.id === "ctrl" ? { ...pin, y: -pin.y } : pin) };
+    }
     if (base.type === "spntSwitch") {
       return { ...resolvedWithOutputOrder, symbol: spntSymbolId(spntThrowCount(component), spntPosition(component)) };
     }
@@ -1217,7 +1320,7 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
       return { ...resolvedWithOutputOrder, symbol: `voltageSource-ramp-${voltageSourceFieldValue(component, "vsource:ramp:direction")}` };
     }
   }
-  if (!isFunctionBlockType(base.type)) return resolvedWithOutputOrder;
+  if (!isFunctionBlockType(base.type)) return resolvedWithConverter;
   const model = resolveFunctionBlockModel({
     type: base.type,
     variantId: variantId ?? base.defaultVariantId,
@@ -1240,25 +1343,32 @@ function resolveComponentConfiguration(component: ComponentInstance | ComponentT
 }
 
 function resolveClockedDefinition(definition: ComponentDef): ComponentDef {
-  if (definition.type === "adc" || definition.type === "dac") {
+  if (definition.type === "adc") {
     return {
       ...definition,
       terminalClass: "threeTerminal",
-      pins: clonePins(CONVERTER_CLOCKED_PINS)
+      pins: clonePins(ADC_CLOCKED_PINS)
+    };
+  }
+  if (definition.type === "dac") {
+    return {
+      ...definition,
+      terminalClass: "threeTerminal",
+      pins: clonePins(DAC_CLOCKED_PINS)
     };
   }
   if (definition.type === "comparator") {
     return {
       ...definition,
       terminalClass: "fourTerminal",
-      pins: clonePins(CLOCKED_THREE_TERMINAL_AMP_PINS)
+      pins: [...CLOCKED_THREE_TERMINAL_AMP_PINS, ...amplifierSupplyPins(-2 * GRID_SIZE)]
     };
   }
   if (definition.type === "diffComparator") {
     return {
       ...definition,
       terminalClass: "fiveTerminal",
-      pins: clonePins(CLOCKED_DIFFERENTIAL_FIVE_PORT_PINS)
+      pins: [...CLOCKED_DIFFERENTIAL_FIVE_PORT_PINS, ...amplifierSupplyPins(-4 * GRID_SIZE)]
     };
   }
   if (definition.type === "slicer") {

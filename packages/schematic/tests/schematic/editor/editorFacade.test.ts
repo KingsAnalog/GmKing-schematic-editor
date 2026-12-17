@@ -398,7 +398,7 @@ describe("schematic editor public facade", () => {
     );
     expect(cancelTool).toContain('this.transientToolSession.transition(intent.nextMode, "cancel");');
     expect(restoreHistoryContent.indexOf("this.transientToolSession.prepareHistoryRestore();")).toBeLessThan(
-      restoreHistoryContent.indexOf("this.restoreDocumentState(documentFromContent(content));")
+      restoreHistoryContent.indexOf("this.restoreDocumentState(")
     );
     expect(activateHostedDocument.indexOf("this.transientToolSession.prepareDocumentSwitch(preserveCopy);")).toBeLessThan(
       activateHostedDocument.indexOf("this.restoreDocumentState(input.document);")

@@ -3,7 +3,6 @@ import type { NoteGraphic } from "./notes/noteSizing";
 import { buildCopyPreviewNoteView } from "./notes/noteModel";
 import { componentCellAttrs, PREVIEW_WIRE_ID, type WireCellRenderOptions } from "./renderer";
 import type { ComponentInstance, NetLabel, Point, SchematicDocument, SchematicNote, Wire, WireAppearance, WireRouteMode } from "./types";
-import type { SymbolTemplateId } from "./symbolTemplateModel";
 import { schematicTextFontStack, type SchematicTextFont } from "./schematicFont";
 import { wireEndpointConnections } from "./wire/wireEndpointConnection";
 
@@ -113,7 +112,6 @@ export interface SchematicPreviewGraphAdapter<Cell extends RemovablePreviewHandl
 }
 
 export interface SchematicPreviewRendererOptions<Cell extends SchematicPreviewCell> {
-  symbolTemplate?: () => SymbolTemplateId | undefined;
   defaultTextFont?: () => SchematicTextFont | undefined;
   graphAdapter: SchematicPreviewGraphAdapter<Cell>;
   noteLayerElement: HTMLElement;
@@ -229,7 +227,6 @@ export class SchematicPreviewRenderer<Cell extends SchematicPreviewCell = Schema
   private makePreviewComponentCell(instance: ComponentInstance) {
     const cell = this.options.makeComponentCell(instance);
     const attrs = componentCellAttrs(instance, {
-      symbolTemplate: this.options.symbolTemplate?.(),
       preview: true, presentationMode: this.options.presentationMode()
     });
     cell.set("preview", true);

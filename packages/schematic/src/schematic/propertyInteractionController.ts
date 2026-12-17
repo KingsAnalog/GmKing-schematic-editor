@@ -1,7 +1,11 @@
 import type { ComponentType, ComponentVariantId, GainPolarity, OperatorPinMode } from "./types";
 import type { ComponentClock } from "./clockModel";
 import type { DffSettingProperty, DffSettings } from "./dffModel";
+import { isDffTimingKey } from "./dffModel";
 import type { FilterKind, FunctionBlockTimeDomain } from "./functionBlockModel";
+import { isFunctionBlockFieldKey } from "./continuousFunctionBlockModel";
+import { isDigitalTimingKey } from "./digitalModel";
+import { CONVERTER_REF_HIGH_VALUE_KEY, CONVERTER_REF_LOW_VALUE_KEY } from "./converterModel";
 import type { MosViewSettings } from "./mosViewModel";
 import type { WireDecorationPatch } from "./wire/wireDecoration";
 import { executeSchematicPropertyBatchCommand, type SchematicPropertyBatchCommand, type SchematicPropertyBatchCommandResult, type SchematicPropertyBatchSelection } from "./propertyBatchCommands";
@@ -168,14 +172,6 @@ export class SchematicPropertyInteractionController {
     this.run({ kind: "component-pin-mode", pinId, mode });
   }
 
-  private setSelectedComponentPinSymbolVisibility(pinId: string, visible: boolean) {
-    this.run({
-      kind: "component-pin-symbol-visibility",
-      pinId,
-      visible
-    });
-  }
-
   private setSelectedNoteBackground(value: string | null) {
     this.run({ kind: "note-background", color: value });
   }
@@ -187,6 +183,7 @@ export class SchematicPropertyInteractionController {
   callbacks(special: SchematicPropertyPanelControllerCallbacks): SchematicPropertyPanelControllerCallbacks {
     return {
       ...special,
+      onComponentInductorSymbolChange: (symbol) => this.run({ kind: "component-inductor-symbol", symbol }),
       onComponentInductorLayoutChange: (layout) => this.run({ kind: "component-inductor-layout", layout }),
       onComponentCellChange: (value) => this.setSelectedComponentCell(value),
       onComponentColorChange: (value) => this.setSelectedComponentColor(value),
@@ -211,7 +208,8 @@ export class SchematicPropertyInteractionController {
         { kind: "ink-color", color: value }
       ),
       onNetworkColorCancel: () => this.cancel("network-color"),
-      onWireLineWidthChange: (value) => this.setSelectedWireDecoration({ lineWidth: value }),
+      onWireStrokeWidthChange: (value) => this.setSelectedWireDecoration({ strokeWidth: value.trim() ? Number(value) : null }),
+      onReferenceFontSizeChange: (value) => this.run({ kind: "component-reference-font", value }),
       onWireStartMarkerChange: (value) => this.setSelectedWireDecoration({ startMarker: value }),
       onWireEndMarkerChange: (value) => this.setSelectedWireDecoration({ endMarker: value }),
       onWireDigitalSlashChange: (visible) => this.setSelectedWireDecoration({ digitalSlash: visible }),
@@ -241,10 +239,10 @@ export class SchematicPropertyInteractionController {
       onComponentValueVisibilityChange: (visible) => this.setSelectedComponentValueVisibility(visible),
       onComponentGainPolarityChange: (polarity) => this.setSelectedComponentGainPolarity(polarity),
       onComponentDifferentialOutputsChange: (same) => this.setSelectedComponentDifferentialOutputs(same),
-      onVoltageSourceFieldChange: (key, value) => this.run({ kind: "voltage-source-field", key, value }),
+      onVoltageSourceFieldChange: (key, value) => this.run(sourceFieldCommand(key, value)),
       onVoltageSourceFieldEditStart: key => this.begin(`source-field:${key}`),
       onVoltageSourceFieldCommit: (key, value) => this.commit(
-        `source-field:${key}`, { kind: "voltage-source-field", key, value }
+        `source-field:${key}`, sourceFieldCommand(key, value)
       ),
       onVoltageSourceFieldCancel: key => this.cancel(`source-field:${key}`),
       onComponentValueChange: (value) => this.setSelectedComponentValue(value),
@@ -275,10 +273,6 @@ export class SchematicPropertyInteractionController {
         this.cancel(libraryShapeStyleEditKind(property)),
       onRectanglePropertyEditStart: (property) =>
         this.begin(rectanglePropertyEditKind(property)),
-      onTrianglePinsEditStart: edge => this.begin(`triangle-pins:${edge}`),
-      onTrianglePinsInput: (edge, value) => this.preview(`triangle-pins:${edge}`, { kind: "triangle-pins", edge, value }),
-      onTrianglePinsCommit: (edge, value) => this.commit(`triangle-pins:${edge}`, { kind: "triangle-pins", edge, value }),
-      onTrianglePinsCancel: edge => this.cancel(`triangle-pins:${edge}`),
       onRectanglePropertyInput: (property, value) => this.preview(
         rectanglePropertyEditKind(property),
         rectanglePropertyCommand(property, value)
@@ -290,6 +284,7 @@ export class SchematicPropertyInteractionController {
       onRectanglePropertyCancel: (property) =>
         this.cancel(rectanglePropertyEditKind(property)),
       onComponentVariantChange: (value) => this.setSelectedComponentVariant(value),
+      onShortPinChange: enabled => this.run({ kind: "component-short-pin", enabled }),
       onComponentScaleChange: scale => this.run({ kind: "component-scale", scale }),
       onComponentClockChange: (value) => this.setSelectedComponentClock(value),
       onComponentDffSettingChange: (property, value) =>
@@ -299,9 +294,9 @@ export class SchematicPropertyInteractionController {
       onComponentMosViewChange: (patch) => this.setSelectedComponentMosView(patch),
       onComponentTransistorCircleChange: (visible) => this.setSelectedComponentTransistorCircle(visible),
       onComponentMosThickGateChange: (thick) => this.run({ kind: "component-mos-thick-gate", thick }),
+      onSwitchControlPositionChange: position => this.run({ kind: "switch-control-position", position }),
       onComponentPinVisibilityChange: (pinId, visible) => this.setSelectedComponentPinVisibility(pinId, visible),
       onComponentPinModeChange: (pinId, mode) => this.setSelectedComponentPinMode(pinId, mode),
-      onComponentPinSymbolVisibilityChange: (pinId, visible) => this.setSelectedComponentPinSymbolVisibility(pinId, visible),
       onNoteBackgroundChange: (value) => this.setSelectedNoteBackground(value),
       onNoteTextColorChange: color => this.run({ kind: "note-text-color", color }),
       onNoteTextColorEditStart: () => this.begin("note-text-color"),
@@ -338,17 +333,22 @@ export class SchematicPropertyInteractionController {
   }
 }
 
+function sourceFieldCommand(key: string, value: string): SchematicPropertyBatchCommand {
+  if (key.startsWith("amp:")) return { kind: "amplifier-field", key, value };
+  if (isFunctionBlockFieldKey(key) || isDigitalTimingKey(key) || isDffTimingKey(key)
+    || key === CONVERTER_REF_LOW_VALUE_KEY || key === CONVERTER_REF_HIGH_VALUE_KEY) {
+    return { kind: "component-field", key, value };
+  }
+  return { kind: "voltage-source-field", key, value };
+}
+
 function libraryShapeStyleEditKind(property: LibraryShapeStyleProperty) {
   return `library-shape-style:${property}` as const;
 }
 
 const RECTANGLE_EDIT_KINDS = {
   width: "rectangle-width",
-  height: "rectangle-height",
-  leftPins: "rectangle-left-pins",
-  rightPins: "rectangle-right-pins",
-  topPins: "rectangle-top-pins",
-  bottomPins: "rectangle-bottom-pins"
+  height: "rectangle-height"
 } as const satisfies Record<RectangleProperty, SchematicPropertyEditKind>;
 
 function rectanglePropertyEditKind(property: RectangleProperty) {

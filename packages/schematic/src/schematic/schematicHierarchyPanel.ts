@@ -2,8 +2,10 @@ import { renderComponentSvg } from "./componentSvgRenderer";
 import { hasUniquePortNames, isPortName, parseBusName } from "./busName";
 import { blockGeometry, nextPortSlot, PORT_IDENTIFIER, PORT_SIDES, PORT_TYPES, readSheetPort, sheetPorts, type PortSide, type PortType } from "./hierarchyPins";
 import { blockFields, blockTarget, canReferenceSheet, type SchematicProject, type SchematicSheet } from "./schematicProject";
-import { createEmptySchematicContent } from "./document/documentModel";
+import { contentFromDocument, createEmptySchematicContent, documentFromContent } from "./document/documentModel";
+import { executeSchematicPropertyBatchCommand } from "./propertyBatchCommands";
 import { t } from "./schematicI18n";
+import { setShortPins, shortPinsEnabled } from "./shortPinModel";
 import type { ComponentInstance } from "./types";
 
 export interface HierarchyStep { sheetId: string; instanceId?: string }
@@ -370,7 +372,7 @@ export class SchematicHierarchyPanel {
 
   private openPinDialog() {
     if (!this.activeSheet()) return;
-    const { name, type, side, fields } = this.pinFields();
+    const { name, type, side, shortPin, fields } = this.pinFields();
     type.addEventListener("change", () => {
       side.value = ({ input: "left", output: "right", supply: "top", ground: "bottom" } as Partial<Record<PortType, PortSide>>)
         [type.value as PortType] ?? "left";
@@ -379,10 +381,12 @@ export class SchematicHierarchyPanel {
       const ref = this.portName(name.value);
       const ports = sheetPorts(this.activeSheet()!.content.components);
       this.checkPinName(ref);
-      this.actions.arm({ id: this.actions.id(), type: "sheetPort", ref, x: 0, y: 0, rotation: 0, mirrored: false,
+      const pin: ComponentInstance = { id: this.actions.id(), type: "sheetPort", ref, x: 0, y: 0, rotation: 0, mirrored: false,
         values: { "port:type": type.value, "port:side": side.value,
           "port:order": String(Math.max(-1, ...ports.map(port => port.order)) + 1),
-          "port:slot": String(nextPortSlot(ports, side.value as PortSide)) } });
+          "port:slot": String(nextPortSlot(ports, side.value as PortSide)) } };
+      setShortPins(pin, shortPin.value === "true");
+      this.actions.arm(pin);
     });
   }
 
@@ -390,31 +394,44 @@ export class SchematicHierarchyPanel {
     const sheet = this.selectedId ? this.activeSheet() : undefined;
     const component = sheet?.content.components.find(item => item.id === this.selectedId);
     const port = component?.type === "sheetPort" ? readSheetPort(component) : undefined;
+    const compact = !!component && shortPinsEnabled(component);
     this.properties.parentElement?.classList.toggle("has-hierarchy-pin", !!port);
-    const signature = port ? JSON.stringify([sheet?.id, port, t("hierarchy.pinName", "Pin Name")]) : "";
+    const signature = port ? JSON.stringify([sheet?.id, port, compact, t("hierarchy.pinName", "Pin Name")]) : "";
     if (signature === this.propertySignature) return;
     this.propertySignature = signature;
     this.properties.replaceChildren();
     this.properties.hidden = !port;
     if (!port) return;
-    const { name, type, side, fields } = this.pinFields(port);
+    const { name, type, side, shortPin, fields } = this.pinFields(port, compact);
     const edit = () => {
       if (!this.apply(project => {
         const ref = this.portName(name.value);
         this.checkPinName(ref, port.id);
         const active = project.sheets.find(item => item.id === sheet!.id)!;
-        const pin = active.content.components.find(item => item.id === port.id)!;
+        const document = documentFromContent(active.content);
+        const pin = document.components.find(item => item.id === port.id)!;
+        const enabled = shortPin.value === "true";
+        const applyLength = (on: boolean) => {
+          const result = executeSchematicPropertyBatchCommand(document, { selectedIds: [pin.id], selectedNoteIds: [] },
+            { kind: "component-short-pin", enabled: on });
+          if (result.kind === "rejected") throw new Error(result.status);
+        };
+        // Input and output artwork lie on opposite sides of the placement point.
+        if (compact && ((port.type === "output") !== (type.value === "output"))) applyLength(false);
         pin.ref = ref;
         pin.values["port:type"] = type.value;
         if (side.value !== port.direction) {
           pin.values["port:side"] = side.value;
           pin.values["port:slot"] = String(nextPortSlot(sheetPorts(active.content.components).filter(item => item.id !== port.id), side.value as PortSide));
         }
-      })) { name.value = port.name; type.value = port.type; side.value = port.direction; }
+        applyLength(enabled);
+        active.content = contentFromDocument(document);
+      })) { name.value = port.name; type.value = port.type; side.value = port.direction; shortPin.value = String(compact); }
     };
     name.addEventListener("change", edit);
     type.addEventListener("change", edit);
     side.addEventListener("change", edit);
+    shortPin.addEventListener("change", edit);
     name.addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); name.blur(); }
       if (event.key === "Escape") { event.preventDefault(); name.value = port.name; name.blur(); }
@@ -425,22 +442,33 @@ export class SchematicHierarchyPanel {
       content.components = content.components.filter(item => item.id !== port.id);
       delete content.connections.pins[port.id];
     })));
-    this.properties.append(...fields, controls);
+    const divider = () => {
+      const line = this.element("div", "property-divider");
+      line.setAttribute("aria-hidden", "true");
+      return line;
+    };
+    const [nameField, typeField, sideField, shortPinField] = fields;
+    this.properties.append(nameField, divider(), typeField, sideField, divider(), shortPinField, controls);
   }
 
-  private pinFields(port?: ReturnType<typeof readSheetPort>) {
+  private pinFields(port?: ReturnType<typeof readSheetPort>, compact = false) {
     const name = this.nameInput(port?.name ?? "");
     name.maxLength = 80;
-    name.placeholder = "OUT<7:0>";
+    name.placeholder = "OUT, OUT<7:0>, OUT<3>";
     name.dataset.pinName = "";
     const type = this.selectField(PORT_TYPES, port?.type ?? "input");
     const side = this.selectField(PORT_SIDES, port?.direction ?? "left");
+    const shortPin = this.selectField(["false", "true"], String(compact));
+    shortPin.options[0].textContent = t("ui.off", "Off");
+    shortPin.options[1].textContent = t("ui.on", "On");
+    shortPin.dataset.pinShort = "";
     type.dataset.pinType = "";
     side.dataset.pinDirection = "";
-    return { name, type, side, fields: [
+    return { name, type, side, shortPin, fields: [
       this.field(this.caption("pinName", "Pin Name"), name),
       this.field(this.caption("pinType", "Type"), type),
-      this.field(this.caption("direction", "Direction"), side)
+      this.field(this.caption("direction", "Direction"), side),
+      this.field(t("ui.shortPin", "Short pin"), shortPin)
     ] };
   }
 

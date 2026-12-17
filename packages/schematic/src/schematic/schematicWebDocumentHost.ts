@@ -18,7 +18,9 @@ import type {
 import type { SchematicDocumentExportFormat, SchematicDocumentTabsOptions } from "./schematicDocumentTabs";
 import type { SchematicDocument } from "./types";
 import { defaultSchematicView } from "./viewAdapter";
-import { singleSheetProject } from "./schematicProject";
+import { serializeSchematicProject, singleSheetProject } from "./schematicProject";
+import { assertSchematicDocumentFileSize, serializeSchematicDocumentFile } from "./schematicDocumentCodec";
+import { t, uiFormat } from "./schematicI18n";
 
 const CLOSED_TAB_UNDO_WINDOW_MS = 10_000;
 
@@ -66,6 +68,7 @@ implements SchematicDocumentHostPort<EditorState> {
         title: "Imported schematic",
         document: await this.options.clipboard.readDocument()
       }), "Clipboard import failed"),
+      onCopyToClipboard: () => this.copyActiveToClipboard(),
       onExport: (format, includeHidden) => this.exportActive(format, includeHidden),
       onRetrySave: () => this.runAction(() => this.retrySave())
     });
@@ -415,6 +418,28 @@ implements SchematicDocumentHostPort<EditorState> {
       this.options.bridge.setStatus(
         error instanceof Error ? `Export failed: ${error.message}` : "Export failed."
       );
+    }
+  }
+
+  private async copyActiveToClipboard() {
+    const session = this.activeSession();
+    if (!session) return;
+    const isCurrent = () => !this.destroyed && this.activeDocumentId === session.id;
+    try {
+      this.options.bridge.finishActiveEdits();
+      this.options.bridge.captureActiveSession(session);
+      const project = session.state?.project;
+      const text = project ? serializeSchematicProject({ ...project, name: session.title })
+        : serializeSchematicDocumentFile(this.options.bridge.currentDocument());
+      assertSchematicDocumentFileSize(new TextEncoder().encode(text).length);
+      if (!this.options.clipboard.writeText) throw new Error("Text clipboard is not available.");
+      await this.options.clipboard.writeText(text);
+      if (isCurrent()) this.options.bridge.setStatus(t("document.copiedJson", "Copied this tab's schematic JSON to clipboard."));
+    } catch (error) {
+      if (isCurrent()) this.options.bridge.setStatus(uiFormat(
+        "document.copyJsonFailed", "Could not copy schematic JSON to clipboard: {reason}",
+        { reason: error instanceof Error ? error.message : String(error) }
+      ));
     }
   }
 

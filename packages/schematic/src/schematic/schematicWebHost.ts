@@ -3,7 +3,7 @@ import { SchematicContextMenuController } from "./contextMenuController";
 import type { SchematicEditorHandle } from "./editorHandle";
 import { mountSchematicEditorFacade } from "./schematicEditorFacade";
 import type { SchematicEditorMountElements } from "./schematicTabShell";
-import { readSchematicClipboardText, readSchematicDocumentFromClipboard } from "./schematicClipboardWebAdapter";
+import { readSchematicClipboardText, readSchematicDocumentFromClipboard, writeSchematicClipboardText } from "./schematicClipboardWebAdapter";
 import {
   downloadSchematicDocumentFile,
   downloadSchematicDocumentImage
@@ -115,6 +115,7 @@ export function createSchematicWebHostServices(root: HTMLElement, options: Schem
   };
   const clipboardPort: SchematicEditorHostServices["clipboard"] = {
     readDocument: () => readSchematicDocumentFromClipboard(ownerWindow.navigator.clipboard),
+    writeText: (text) => writeSchematicClipboardText(text, ownerWindow.navigator.clipboard),
     async readImport() {
       const source = await readSchematicClipboardText(ownerWindow.navigator.clipboard);
       assertSchematicDocumentFileSize(new Blob([source]).size);
@@ -157,11 +158,7 @@ export function createSchematicWebHostServices(root: HTMLElement, options: Schem
       ...options,
       ownerDocument,
       viewport: () => ({ width: ownerWindow.innerWidth, height: ownerWindow.innerHeight }),
-      copyTextToClipboard: async (text) => {
-        const clipboard = ownerWindow.navigator.clipboard;
-        if (!clipboard?.writeText) throw new Error("Text clipboard is not available.");
-        await clipboard.writeText(text);
-      }
+      copyTextToClipboard: clipboardPort.writeText
     })
   };
 }

@@ -1,8 +1,32 @@
+import {
+  AMPLIFIER_PRIMARY_POLE_KEY,
+  AMPLIFIER_PRIMARY_POLE_MODES,
+  AMPLIFIER_SECONDARY_POLE_KEY,
+  AMPLIFIER_SECONDARY_POLE_MODES,
+  amplifierFields,
+  amplifierGainDisplay,
+  amplifierPoleModes,
+  amplifierValueKey,
+  isBehavioralAmplifier,
+  isDbGainAmplifier,
+  isSingleInputAmplifier,
+  singleInputAmplifierFields
+} from "./amplifierModel";
+import { switchControlPosition } from "./switchModel";
+import {
+  DIFFERENTIATOR_HIGH_FREQUENCY_KEY,
+  FILTER_F0_VALUE_KEY,
+  FILTER_Q_VALUE_KEY,
+  FUNCTION_BLOCK_LEAK_FREQUENCY_KEY,
+  functionBlockFieldValue,
+  isContinuousFunctionBlockType
+} from "./continuousFunctionBlockModel";
+import { shortPinsEnabled, supportsShortPins } from "./shortPinModel";
 import { DEFAULT_NOTE_ANCHOR } from "./notes/noteGeometry";
 import { COMPONENT_SCALES, componentScale, supportsComponentScale } from "./componentScaleModel";
 import { componentSupportsProperty } from "./componentValueSchema";
 import { noteBackgroundColor, noteFillStyle, noteTextColor } from "./notes/noteAppearance";
-import { VOLTAGE_SOURCE_TYPES, voltageSourceType, voltageSourceFields, voltageSourceFieldValue, voltageSourcePairCount } from "./voltageSourceModel";
+import { SINE_MODE_KEY, VOLTAGE_SOURCE_TYPES, voltageSourceType, voltageSourceFields, voltageSourceFieldValue, voltageSourcePairCount } from "./voltageSourceModel";
 import {
   getComponentDef,
   getComponentVariants,
@@ -14,6 +38,7 @@ import {
   DEFAULT_MOS_VIEW_SETTINGS,
   isMosComponentType,
   mosThickGate,
+  mosViewForPins,
   parseMosViewVariantId
 } from "./mosViewModel";
 import {
@@ -56,7 +81,9 @@ import {
   netNameForJunction,
   type NetResolution
 } from "./netResolution";
-import { resolvedWireAppearance } from "./wire/wireDecoration";
+import { resolvedWireAppearance, wireStrokeWidth } from "./wire/wireDecoration";
+import { referenceFontSize, supportsReferenceStyle } from "./componentReferenceStyle";
+import { resolveComponentVisualModel } from "./componentVisualModel";
 import { rectangleSettings } from "./rectangleComponentModel";
 import {
   isLibraryShapeType,
@@ -69,6 +96,8 @@ import {
   filterKindForInstance,
   functionBlockTimeDomainForInstance
 } from "./functionBlockModel";
+import { DELAY_PADE_ORDER_KEY, DELAY_PADE_ORDER_OPTIONS } from "./delayModel";
+import { DIGITAL_TIMING_KEYS, DIGITAL_TIMING_LABELS, digitalTimingValue, isDigitalLogicType } from "./digitalModel";
 import {
   transistorCircleVisible
 } from "./transistorCircleModel";
@@ -76,20 +105,33 @@ import {
   differentialOutputsSame,
   supportsDifferentialOutputOrder
 } from "./differentialOutputModel";
-import { dffSettings } from "./dffModel";
+import {
+  DFF_TIMING_KEYS,
+  DFF_TIMING_LABELS,
+  dffSettings,
+  dffTimingValue
+} from "./dffModel";
 import { isLogicGateType } from "./logicGateModel";
 import {
   couplingPartnerId,
   findInductorCoupling,
   inductorCouplingCustomColor,
-  inductorCouplingRatio,
+  inductorCouplingLabelFontSize,
+  inductorCouplingTurns,
   inductorCouplingsFor
 } from "./inductorCouplingModel";
-import { inductorDotTerminal, inductorTap, isPlanarInductor, inductorLayout } from "./inductorModel";
+import { inductorDotTerminal, inductorTap, isPlanarInductor, inductorLayout, inductorSymbolStyle } from "./inductorModel";
 import {
   COMPONENT_CLOCK_OPTIONS,
   componentClockForInstance,
 } from "./clockModel";
+import {
+  CONVERTER_BITS_VALUE_KEY,
+  CONVERTER_REF_HIGH_VALUE_KEY,
+  CONVERTER_REF_LOW_VALUE_KEY,
+  converterBitsValue,
+  converterReferenceValue
+} from "./converterModel";
 
 export interface SchematicPropertySelectionTargets {
   components: readonly ComponentInstance[];
@@ -204,9 +246,17 @@ function buildComponentInput(
   const first = components[0];
   const input: SchematicPropertyPanelComponentInput = {
     ref: aggregateValues(components.map((component) => component.ref)),
+    refFontSize: components.every(component => supportsReferenceStyle(component.type))
+      ? aggregateValues(components.map(component => {
+        const size = referenceFontSize(component.values.refFontSize)
+          ?? resolveComponentVisualModel(component).refLabelHeadFontSize;
+        return String(Number(size.toFixed(2)));
+      })) : undefined,
     labelVisible: aggregateValues(components.map(componentLabelVisible)),
     libraryShape: components.every(component => isLibraryShapeType(component.type)),
     color: aggregateValues(components.map(componentCustomColor)),
+    shortPin: components.every(component => supportsShortPins(component.type))
+      ? aggregateValues(components.map(shortPinsEnabled)) : undefined,
     scale: {
       label: "Size",
       options: COMPONENT_SCALES.filter(scale => components.every(component => supportsComponentScale(component.type, scale))).map(scale => ({ id: String(scale), label: `×${scale}` })),
@@ -299,36 +349,51 @@ function buildComponentInput(
 
   const valueFingerprint = componentValueFingerprint(definitions[0]);
   if (definitions.every((definition) => !!definition.valueKey)) {
-    input.valueVisible = aggregateValues(components.map(componentValueVisible));
+    input.valueVisible = aggregateValues(components.map(component => componentValueVisible(component)));
   }
   if (
     valueFingerprint
     && definitions.every((definition) => componentValueFingerprint(definition) === valueFingerprint)
   ) {
     const definition = definitions[0];
-    input.value = {
-      label: definition.valueLabel ?? "Value",
-      value: aggregateValues(components.map((component, index) => {
-        const currentDefinition = definitions[index];
-        const key = currentDefinition.valueKey!;
-        return component.values[key] ?? currentDefinition.defaultValues?.[key] ?? "";
-      })),
-      placeholder: definition.valuePlaceholder ?? "",
-      ...(definition.valueUnit ? { unit: definition.valueUnit } : {})
-    };
+    const rawValues = components.map((component, index) => {
+      const currentDefinition = definitions[index];
+      const key = currentDefinition.valueKey!;
+      if ((currentDefinition.type === "adc" || currentDefinition.type === "dac")
+        && key === CONVERTER_BITS_VALUE_KEY) {
+        return converterBitsValue(component);
+      }
+      return component.values[key] ?? currentDefinition.defaultValues?.[key] ?? "";
+    });
+    if (definitions.every(definition => isDbGainAmplifier(definition.type))) {
+      const displays = rawValues.map(raw => amplifierGainDisplay(raw));
+      const symbolic = displays.every(display => display.symbolic);
+      const inverting = displays.length > 0 && displays.every(display => display.inverting);
+      input.value = {
+        label: symbolic ? "Gain (symbol)" : inverting ? "Gain (inverting)" : definition.valueLabel ?? "Value",
+        value: aggregateValues(displays.map(display => display.value)),
+        placeholder: symbolic ? definition.valuePlaceholder ?? "" : "0",
+        ...(symbolic ? {} : { unit: "dB" })
+      };
+    } else {
+      input.value = {
+        label: definition.valueLabel ?? "Value",
+        value: aggregateValues(rawValues),
+        placeholder: definition.valuePlaceholder ?? "",
+        ...(definition.valueUnit ? { unit: definition.valueUnit } : {})
+      };
+    }
   }
 
   if (components.every((component) => isMosComponentType(component.type))) {
     input.mosThickGate = aggregateValues(components.map(mosThickGate));
-    const settings = components.map((component, index) =>
+    const settings = components.map((component, index) => mosViewForPins(
       parseMosViewVariantId(component.variantId ?? definitions[index].defaultVariantId)
       ?? { ...DEFAULT_MOS_VIEW_SETTINGS }
-    );
+    ));
     input.mosView = {
       pins: aggregateValues(settings.map((setting) => setting.pins)),
-      gateStyle: aggregateValues(settings.map((setting) => setting.gateStyle)),
-      arrow: aggregateValues(settings.map((setting) => setting.arrow)),
-      noneAllowed: settings.every((setting) => setting.gateStyle)
+      arrow: aggregateValues(settings.map((setting) => setting.arrow))
     };
   } else {
     const variantGroups = components.map((component) => getComponentVariants(component.type));
@@ -337,10 +402,16 @@ function buildComponentInput(
       fingerprint
       && variantGroups.every((variants) => variantFingerprint(variants) === fingerprint)
     ) {
+      input.variantInSymbolGroup = input.timeDomain !== undefined || components.every(({ type }) =>
+        type === "resistor" || type === "capacitor" || type === "inductor" || type === "inverter"
+          || type === "iprobe" || type === "diffIProbe" || type === "voltageProbe"
+      );
       input.variants = {
         label: components.every((component) => isLogicGateType(component.type))
           ? "Inputs"
           : components.every((component) => component.type === "spntSwitch") ? "Throws"
+          : components.every((component) => component.type === "adc" || component.type === "analogBuffer") ? "Mode"
+          : components.every((component) => component.type === "switch") ? "State"
           : "View",
         options: variantGroups[0].map((variant) => ({ id: variant.id, label: variant.label })),
         value: aggregateValues(components.map((component, index) => {
@@ -356,6 +427,10 @@ function buildComponentInput(
 
   if (components.every((component) => componentSupportsProperty(component, "transistorCircle"))) {
     input.transistorCircle = aggregateValues(components.map(transistorCircleVisible));
+  }
+
+  if (components.every(component => component.type === "inductor" && !isPlanarInductor(component))) {
+    input.inductorSymbol = aggregateValues(components.map(inductorSymbolStyle));
   }
 
   if (components.every(isPlanarInductor)) {
@@ -403,11 +478,127 @@ function buildComponentInput(
     delete input.value;
     if (sourceTypes.state === "uniform") {
       const pairs = aggregateValues(components.map(voltageSourcePairCount));
-      input.sourceFields = voltageSourceFields(sourceTypes.value, pairs.state === "uniform" ? pairs.value : 0)
+      const sineMode = components.every(component => voltageSourceFieldValue(component, SINE_MODE_KEY) === "dual") ? "dual" : "single";
+      input.sourceFields = voltageSourceFields(sourceTypes.value, pairs.state === "uniform" ? pairs.value : 0, sineMode)
         .map(field => ({ ...field, value: aggregateValues(components.map(component => voltageSourceFieldValue(component, field.key))) }));
     }
   }
 
+  if (components.every(component => component.type === first.type)
+    && (isBehavioralAmplifier(first.type) || isSingleInputAmplifier(first.type))) {
+    const fields = isBehavioralAmplifier(first.type)
+      ? amplifierFields(first.type, true)
+      : singleInputAmplifierFields(first.type);
+    const modeSets = components.map(component => amplifierPoleModes(component));
+    const fieldEntry = (field: string) => {
+      const meta = fields.find(candidate => candidate.field === field)!;
+      const key = amplifierValueKey(field);
+      return {
+        key,
+        label: meta.label,
+        unit: meta.unit,
+        value: aggregateValues(components.map(component => component.values[key] ?? ""))
+      };
+    };
+    const showPrimary = (mode: string) => modeSets.some(entry => entry.primary === mode);
+    const showSecondary = (mode: string) => modeSets.some(entry => entry.secondary === mode);
+    input.sourceFields = [
+      {
+        key: AMPLIFIER_PRIMARY_POLE_KEY,
+        label: "Dominant pole",
+        options: [...AMPLIFIER_PRIMARY_POLE_MODES],
+        value: aggregateValues(modeSets.map(entry => entry.primary))
+      },
+      ...(showPrimary("gbw") ? [fieldEntry("gbw")] : []),
+      ...(showPrimary("fp1") ? [fieldEntry("fp1")] : []),
+      {
+        key: AMPLIFIER_SECONDARY_POLE_KEY,
+        label: "Second pole",
+        options: [...AMPLIFIER_SECONDARY_POLE_MODES],
+        value: aggregateValues(modeSets.map(entry => entry.secondary))
+      },
+      ...(showSecondary("fp2") ? [fieldEntry("fp2")] : []),
+      ...(showSecondary("rc") ? [fieldEntry("r2"), fieldEntry("c2")] : []),
+      ...fields
+        .filter(({ field }) => !["gbw", "fp1", "fp2", "r2", "c2"].includes(field))
+        .map(({ field }) => fieldEntry(field))
+    ];
+  }
+
+  if (components.every(component => component.type === first.type)
+    && isContinuousFunctionBlockType(first.type)) {
+    const fields = first.type === "filter"
+      ? [
+          { key: "gain", label: "Gain", unit: "" },
+          { key: FILTER_F0_VALUE_KEY, label: "Natural frequency", unit: "Hz" },
+          { key: FILTER_Q_VALUE_KEY, label: "Q", unit: "" }
+        ]
+      : first.type === "integrator"
+        ? [{ key: FUNCTION_BLOCK_LEAK_FREQUENCY_KEY, label: "Leakage pole", unit: "Hz" }]
+        : [{ key: DIFFERENTIATOR_HIGH_FREQUENCY_KEY, label: "High-frequency pole", unit: "Hz" }];
+    input.sourceFields = fields.map(({ key, label, unit }) => ({
+      key, label, unit, value: aggregateValues(components.map(component => functionBlockFieldValue(component, key)))
+    }));
+  }
+
+  if (components.every(component => component.type === "delay")) {
+    input.sourceFields = [{
+      key: DELAY_PADE_ORDER_KEY,
+      label: "Padé order",
+      options: [...DELAY_PADE_ORDER_OPTIONS],
+      value: aggregateValues(components.map(component => functionBlockFieldValue(component, DELAY_PADE_ORDER_KEY)))
+    }];
+  }
+
+  if (components.every(component => component.type === "adc" || component.type === "dac")) {
+    input.sourceFields = [
+      {
+        key: CONVERTER_REF_LOW_VALUE_KEY,
+        label: "Reference low",
+        unit: "V",
+        value: aggregateValues(components.map(component => converterReferenceValue(component, CONVERTER_REF_LOW_VALUE_KEY)))
+      },
+      {
+        key: CONVERTER_REF_HIGH_VALUE_KEY,
+        label: "Reference high",
+        unit: "V",
+        value: aggregateValues(components.map(component => converterReferenceValue(component, CONVERTER_REF_HIGH_VALUE_KEY)))
+      }
+    ];
+  }
+
+  if (components.every(component => isDigitalLogicType(component.type) || component.type === "dff"
+    || component.type === "comparator" || component.type === "diffComparator"
+    || component.type === "adc" || component.type === "dac")) {
+    const dff = components.every(component => component.type === "dff");
+    const timingFields = dff
+      ? DFF_TIMING_KEYS.map(key => ({
+          key,
+          label: DFF_TIMING_LABELS[key],
+          unit: "s",
+          value: aggregateValues(components.map(component => dffTimingValue(component, key)))
+        }))
+      : DIGITAL_TIMING_KEYS.map(key => ({
+          key,
+          label: DIGITAL_TIMING_LABELS[key],
+          unit: "s",
+          value: aggregateValues(components.map(component => digitalTimingValue(component, key)))
+        }));
+    input.sourceFields = [...(input.sourceFields ?? []), ...timingFields];
+  }
+
+  if (components.every(component => component.type === "transmissionGate")) {
+    input.sourceFields = [{
+      key: "td",
+      label: DIGITAL_TIMING_LABELS.td,
+      unit: "s",
+      value: aggregateValues(components.map(component => digitalTimingValue(component, "td")))
+    }];
+  }
+
+  if (components.every(component => component.type === "switch")) {
+    input.switchControlPosition = aggregateValues(components.map(switchControlPosition));
+  }
   const pinSettings = commonPinSettings(components, definitions);
   if (pinSettings.length > 0) input.pinSettings = pinSettings;
   return input;
@@ -428,7 +619,8 @@ function buildInductorCouplingInput(
     coefficientAuto: coupling.coefficientAuto,
     labelMode: coupling.labelMode,
     showLabel: coupling.showLabel,
-    ratioAvailable: inductorCouplingRatio(document, coupling) !== null,
+    labelFontSize: inductorCouplingLabelFontSize(coupling),
+    turnsRatio: inductorCouplingTurns(document, coupling),
     showArc: coupling.showArc,
     showCore: coupling.showCore,
     arcFlipped: coupling.arcFlipped,
@@ -458,7 +650,7 @@ function buildWireInput(
     netName: aggregateValues(wires.map((wire) => resolution?.wireNetNames.get(wire.id) ?? "")),
     color: aggregateValues(wires.map(wireCustomColor)),
     wire: {
-      lineWidth: aggregateValues(appearances.map((appearance) => appearance.lineWidth)),
+      strokeWidth: aggregateValues(wires.map(wire => wireStrokeWidth(wire, resolution?.busWireIds.has(wire.id)))),
       startMarker: aggregateValues(appearances.map((appearance) => appearance.startMarker)),
       endMarker: aggregateValues(appearances.map((appearance) => appearance.endMarker)),
       digitalSlash: aggregateValues(appearances.map((appearance) => appearance.digitalSlash)),
@@ -551,6 +743,7 @@ function editablePins(component: ComponentInstance, definition: ComponentDef) {
 function componentValueFingerprint(definition: ComponentDef) {
   if (!definition.valueKey) return "";
   return JSON.stringify([
+    isDbGainAmplifier(definition.type) ? "db" : "linear",
     definition.valueLabel ?? "Value",
     definition.valueUnit ?? "",
     definition.valuePlaceholder ?? ""

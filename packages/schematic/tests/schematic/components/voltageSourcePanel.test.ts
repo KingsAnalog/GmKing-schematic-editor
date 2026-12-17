@@ -69,6 +69,25 @@ describe("shared voltage-source property controls", () => {
     f.controller.destroy();
   });
 
+  it("shows the second tone only in dual mode and preserves its edits", () => {
+    const f = fixture("sine");
+    const mode = (value: string) => f.root.querySelector<HTMLButtonElement>('[data-property-vsource-segment-value="' + value + '"]')!;
+    expect(mode("single").getAttribute("aria-pressed")).toBe("true");
+    expect(f.input("vsource:sine:frequency2")).toBeNull();
+    mode("dual").click();
+    expect(mode("dual").getAttribute("aria-pressed")).toBe("true");
+    const second = f.input("vsource:sine:frequency2");
+    expect(second.getAttribute("aria-label")).toBe("Frequency 2");
+    second.value = "20k";
+    second.dispatchEvent(new Event("input", { bubbles: true }));
+    second.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    mode("single").click();
+    expect(f.input("vsource:sine:frequency2")).toBeNull();
+    mode("dual").click();
+    expect(f.input("vsource:sine:frequency2").value).toBe("20k");
+    f.controller.destroy();
+  });
+
   it("commits a text field once on Enter and restores its previous text on Escape", () => {
     const f = fixture("sine");
     const input = f.input("vsource:sine:frequency");

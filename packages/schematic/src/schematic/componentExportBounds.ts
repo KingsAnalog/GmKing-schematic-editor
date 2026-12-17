@@ -31,14 +31,14 @@ export function componentExportBounds(instance: ComponentInstance, options: Comp
   const isArc = instance.type === "arc";
   if (isArc || instance.type === "circle" || instance.type === "polygon") {
     const { x, y, width, height } = rects[0];
-    const padding = model.symbolStrokeWidth * model.artworkScale / 2;
+    const padding = model.symbolStrokeWidth * model.artworkScale * (isArc && model.lineEnds === "square" ? Math.SQRT1_2 : 0.5);
     rects[0] = { x: x - padding, y: y - padding, width: width + 2 * padding, height: height + 2 * padding };
     if (!isArc || !model.markerPath) return rects[0];
   }
 
   if (isArc || instance.type === "polyline") {
     const paths = [{ path: model.markerPath, padding: 0 }];
-    if (!isArc) paths.push({ path: model.path, padding: model.symbolStrokeWidth / 2 });
+    if (!isArc) paths.push({ path: model.path, padding: model.symbolStrokeWidth * (model.lineEnds === "square" ? 2 : 0.5) });
     paths.forEach(({ path, padding }) => {
       const bounds = svgPathBounds(path);
       if (!bounds) return;

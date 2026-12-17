@@ -16,7 +16,7 @@ import { createSchematicDocumentHistoryAdapter } from "../support/documentHistor
 const thickBar = "M 18 36 L 24 36 L 24 64 L 18 64 Z";
 
 describe("MOS thick gate", () => {
-  it.each(["nmos", "pmos"] as const)("uses a 3a gate extended only to the right with unchanged pins, channel and frame in every %s view", type => {
+  it.each(["nmos", "pmos"] as const)("thickens the gate with unchanged pins and frame in every %s view", type => {
     for (const variant of getComponentVariants(type)) {
       for (const circle of [false, true]) {
         const instance = { ...fixtureComponent(type, "M1", 200, 200), variantId: variant.id };
@@ -32,11 +32,13 @@ describe("MOS thick gate", () => {
         for (const rotation of [0, 90, 180, 270]) {
           Object.assign(instance, { rotation, mirrored: rotation >= 180 });
           const cell = makeComponentCell(instance);
-          expect(cell.attr("symbolMarker/d")).toContain(thickBar);
+          const marker = String(cell.attr("symbolMarker/d"));
+          const bar = marker.slice(0, marker.indexOf(" Z") + 2);
+          expect(bar).toBe(thickBar);
           expect(cell.attr("symbolAccent/d")).toBe("M 28 32 L 28 68");
           expect(cell.attr("symbolAccent/strokeWidth")).toBe(4);
           expect(cell.attr("symbolBody/strokeWidth")).toBe(2);
-          expect(renderComponentSvg(instance)).toContain(thickBar);
+          expect(renderComponentSvg(instance)).toContain(bar);
         }
         expect(componentValueIssue(instance)).toBeNull();
         expect(setMosThickGate(instance, false).kind).toBe("changed");

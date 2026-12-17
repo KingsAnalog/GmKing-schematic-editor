@@ -1,0 +1,32 @@
+{
+  "format": "adc-helper/schematic",
+  "schematic": {
+    "components": [
+      {
+        "type": "voltageSource", "ref": "V1", "x": 160, "y": 300, "rotation": 90, "mirrored": false, "variantId": "dc", "id": "V1",
+        "values": {"main": "1"}
+      },
+      {
+        "type": "resistor", "ref": "R1", "x": 310, "y": 200, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "R1",
+        "values": {"main": "R1"}
+      },
+      {
+        "type": "capacitor", "ref": "C1", "x": 470, "y": 300, "rotation": 90, "mirrored": false, "variantId": "fixed", "id": "C1",
+        "values": {"main": "C1"}
+      },
+      {"type": "gnd", "ref": "GND1", "x": 260, "y": 430, "rotation": 0, "mirrored": false, "id": "GND1",
+        "values": {}}
+    ],
+    "wires": [
+      {"points": [{"x": 160, "y": 260}, {"x": 160, "y": 200}, {"x": 270, "y": 200}], "routeMode": "orthogonal", "id": "w1"},
+      {"points": [{"x": 350, "y": 200}, {"x": 470, "y": 200}, {"x": 470, "y": 260}], "routeMode": "orthogonal", "id": "w2"},
+      {"points": [{"x": 470, "y": 200}, {"x": 540, "y": 200}], "routeMode": "orthogonal", "id": "w3"},
+      {"points": [{"x": 160, "y": 340}, {"x": 160, "y": 410}, {"x": 260, "y": 410}, {"x": 470, "y": 410}, {"x": 470, "y": 340}], "routeMode": "orthogonal", "id": "w4"}
+    ],
+    "connections": {"wires": {"w1": ["node-13", "node-1", "node-15"], "w2": ["node-16", "node-4", "node-17"], "w3": ["node-4", "node-7"], "w4": ["node-14", "node-9", "node-19", "node-11", "node-18"]}, "pins": {"V1": {"p": "node-13", "n": "node-14"}, "R1": {"p": "node-15", "n": "node-16"}, "C1": {"p": "node-17", "n": "node-18"}, "GND1": {"g": "node-19"}}},
+    "junctionAppearances": [],
+    "netLabels": [{"id": "label-IN", "name": "IN", "attachment": {"wireId": "w1", "point": {"x": 205, "y": 200}}}, {"id": "label-OUT", "name": "OUT", "attachment": {"wireId": "w3", "point": {"x": 540, "y": 200}}}],
+    "layers": [{"id": "layer-1", "name": "Layer 1", "visible": true, "locked": false}],
+    "notes": []
+  }
+}

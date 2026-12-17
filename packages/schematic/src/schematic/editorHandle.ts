@@ -1,7 +1,6 @@
 import type { InstancePaletteItem } from "./instanceSelector";
 import type { SchematicSelectionExportInput } from "./selection/selectionExport";
 import type { SchematicContent, SchematicViewState, WireRouteMode, WireVariant } from "./types";
-import type { SymbolTemplateId } from "./symbolTemplateModel";
 
 export type SchematicEditorHistoryMode = "push" | "reset" | "none";
 
@@ -44,7 +43,6 @@ export interface SchematicEditorMutationOptions {
 }
 
 export type SchematicEditorCommand =
-  | { kind: "symbol-template"; templateId: SymbolTemplateId }
   | { kind: "instance"; item?: InstancePaletteItem }
   | { kind: "wire"; variant: WireVariant }
   | { kind: "wire-route"; routeMode: WireRouteMode | "toggle" }

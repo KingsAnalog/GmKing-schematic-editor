@@ -7,14 +7,7 @@ export const RECTANGLE_MIN_SIZE_GRID = 2;
 export const RECTANGLE_FREE_SHAPE_MIN_SIZE_GRID = GRID_SIZE / SYMBOL_GRID_SIZE;
 export const RECTANGLE_MAX_SIZE_GRID = 4096;
 
-/** Legacy property ids remain accepted by the command API, but rectangles have no pins. */
-export type RectangleProperty =
-  | "width"
-  | "height"
-  | "leftPins"
-  | "rightPins"
-  | "topPins"
-  | "bottomPins";
+export type RectangleProperty = "width" | "height";
 
 export interface RectangleSettings {
   widthGrid: number;
@@ -80,7 +73,7 @@ export function setRectangleProperty(
   property: RectangleProperty,
   value: string | number
 ): RectanglePropertyMutationResult {
-  if (component.type !== "rectangle" || (property !== "width" && property !== "height")) {
+  if (component.type !== "rectangle") {
     return { kind: "noop", reason: "unsupported" };
   }
   const parsed = normalizeRectangleDimensionInput(value);

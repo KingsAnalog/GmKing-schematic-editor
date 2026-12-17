@@ -48,6 +48,7 @@ export type ClientPointLike = {
 export type SchematicViewPaper = {
   scale(x: number, y: number): void;
   translate(x: number, y: number): void;
+  matrix?: (transform: { a: number; b: number; c: number; d: number; e: number; f: number }) => unknown;
   clientToLocalPoint?: (...args: unknown[]) => unknown;
 };
 
@@ -74,8 +75,13 @@ export function cloneSchematicView(view: SchematicView): SchematicView {
 }
 
 export function applySchematicView(paper: SchematicViewPaper, view: SchematicView) {
-  paper.scale(view.zoom, view.zoom);
-  paper.translate(view.translate.x, view.translate.y);
+  if (paper.matrix) {
+    // One viewport transform only redraws the grid once.
+    paper.matrix({ a: view.zoom, b: 0, c: 0, d: view.zoom, e: view.translate.x, f: view.translate.y });
+  } else {
+    paper.scale(view.zoom, view.zoom);
+    paper.translate(view.translate.x, view.translate.y);
+  }
 }
 
 export function computeFitView(bounds: Rect | null, viewport: SchematicViewport, padding: number, options: FitViewOptions): FitViewResult {

@@ -71,7 +71,8 @@ describe("library shape property panel", () => {
 
     const size = f.root.querySelector("[data-property-scale-row]")!;
     const fill = f.root.querySelector("[data-property-library-shape-fill-fields]")!;
-    expect(size.nextElementSibling).toBe(fill);
+    expect(size.parentElement?.dataset.propertyComponentGroup).toBe("dimensions");
+    expect(fill.previousElementSibling?.className).toBe("property-divider");
     expect((f.root.querySelector("[data-property-library-shape-fill-color]") as HTMLInputElement).value).toBe("#ffffff");
     expect((f.root.querySelector("[data-property-library-shape-fill-opacity]") as HTMLInputElement).value).toBe("1");
     expect((f.root.querySelector("[data-property-library-shape-fill-color]") as HTMLInputElement).disabled).toBe(true);
@@ -87,6 +88,7 @@ describe("library shape property panel", () => {
     f.sync(f.resistor);
     expect(f.root.querySelector("[data-property-ref]")).not.toBeNull();
     expect(f.root.querySelector("[data-property-label-visible]")).not.toBeNull();
+    expect(f.root.querySelector("[data-property-ref-size-row]:not([hidden])")).not.toBeNull();
     expect(f.root.querySelector<HTMLElement>("[data-property-library-shape-stroke-fields]")?.hidden).toBe(true);
     f.sync(f.rectangle);
     expect(f.root.querySelector("[data-property-ref]")).toBeNull();

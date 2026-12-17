@@ -22,6 +22,7 @@ export interface SchematicDocumentTabsOptions {
   onRename?: SchematicTabAction<[id: string, title: string]>;
   onImport?: SchematicTabAction<[file: File]>;
   onImportFromClipboard?: SchematicTabAction;
+  onCopyToClipboard?: SchematicTabAction;
   onExport?: SchematicTabAction<[format: SchematicDocumentExportFormat, includeHidden: boolean]>;
   onRetrySave?: SchematicTabAction;
 }
@@ -222,6 +223,10 @@ export class SchematicDocumentTabs {
     }
     if (target?.closest("[data-schematic-document-paste]")) {
       this.options.onImportFromClipboard?.();
+      return;
+    }
+    if (target?.closest("[data-schematic-document-copy]")) {
+      void this.options.onCopyToClipboard?.();
       return;
     }
     if (target?.closest("[data-schematic-document-export]")) {

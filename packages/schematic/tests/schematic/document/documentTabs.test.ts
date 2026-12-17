@@ -209,6 +209,7 @@ function createFixture() {
   const importButton = appendHook(root, "schematicDocumentImport");
   const pasteButton = appendHook(root, "schematicDocumentPaste");
   const exportButton = appendHook(root, "schematicDocumentExport");
+  const copyButton = appendHook(root, "schematicDocumentCopy");
   const exportDialog = appendHook(root, "schematicDocumentExportDialog");
   const exportHidden = appendHook(exportDialog, "schematicExportHidden");
   const exportSvg = appendHook(exportDialog, "schematicExportFormat");
@@ -232,6 +233,7 @@ function createFixture() {
     importButton,
     pasteButton,
     exportButton,
+    copyButton,
     exportDialog,
     exportHidden,
     exportSvg,
@@ -449,10 +451,11 @@ describe("SchematicDocumentTabs", () => {
     expect(closed).toEqual(["doc"]);
   });
 
-  it("routes file import, clipboard import, and export through dedicated controls", () => {
+  it("routes file import, clipboard import, clipboard copy and export through dedicated controls", () => {
     const fixture = createFixture();
     const imported: File[] = [];
     let pasted = 0;
+    let copied = 0;
     const exports: Array<[string, boolean]> = [];
     const controller = new SchematicDocumentTabs(fixture.root as unknown as HTMLElement, {
       onActivate: () => {},
@@ -462,6 +465,7 @@ describe("SchematicDocumentTabs", () => {
       onImportFromClipboard: () => {
         pasted += 1;
       },
+      onCopyToClipboard: () => { copied += 1; },
       onExport: (format, includeHidden) => { exports.push([format, includeHidden]); }
     });
     controller.bind();
@@ -476,11 +480,13 @@ describe("SchematicDocumentTabs", () => {
     fixture.importInput.value = "schematic.json";
     dispatch(fixture.root, "change", fixture.importInput);
     dispatch(fixture.root, "click", fixture.pasteButton);
+    dispatch(fixture.root, "click", fixture.copyButton);
     dispatch(fixture.root, "click", fixture.exportButton);
 
     expect(imported).toEqual([file]);
     expect(fixture.importInput.value).toBe("");
     expect(pasted).toBe(1);
+    expect(copied).toBe(1);
     expect(fixture.exportDialog.open).toBe(true);
     expect(fixture.exportHidden.checked).toBe(false);
     fixture.exportHidden.checked = true;

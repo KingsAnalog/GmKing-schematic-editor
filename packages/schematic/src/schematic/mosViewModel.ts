@@ -48,6 +48,12 @@ export function normalizeMosViewSettings(settings: MosViewSettings): MosViewSett
   return { pins, gateStyle, arrow: !gateStyle && arrow === "none" ? "current" : arrow };
 }
 
+export function mosViewForPins({ pins, arrow }: MosViewSettings): MosViewSettings {
+  const supportedArrow = arrow === "none" && pins === "4pin" || arrow === "bulk" && pins === "3pin"
+    ? "current" : arrow;
+  return { pins, arrow: supportedArrow, gateStyle: supportedArrow === "none" };
+}
+
 export function mosViewVariantId(settings: MosViewSettings): string {
   const normalized = normalizeMosViewSettings(settings);
   return `${normalized.pins}-${findMosViewStyle(normalized).id}`;

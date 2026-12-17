@@ -109,6 +109,30 @@ function resultWithDiagnostic(diagnostic: string): AnalysisResult {
 }
 
 describe("SchematicAnalysisWorkerClient", () => {
+  it("terminates a timed-out worker and starts a fresh worker for the next request", async () => {
+    vi.useFakeTimers();
+    try {
+      const workers: FakeWorker[] = [];
+      const client = new SchematicAnalysisWorkerClient(() => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker;
+      }, 25);
+      const payload = { document: sampleDocument(), selection: sampleSelection() };
+      const expired = expect(client.run(1, payload)).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(25);
+      await expired;
+      expect(workers[0].terminateCalls).toBe(1);
+      const request = client.run(2, payload);
+      const result = resultWithDiagnostic("done");
+      workers[1].emitMessage(2, result);
+      await expect(request).resolves.toBe(result);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lazy creates one worker and posts the id, document, and selection", async () => {
     const { client, workers } = createHarness();
     const document = sampleDocument();
@@ -284,5 +308,20 @@ describe("Worker failure recovery", () => {
     client.cancel();
     client.cancel();
     expect(worker.terminateCalls).toBe(1);
+  });
+
+  it("forwards the shared frequency sweep options for differential requests", async () => {
+    const { client, workers } = createHarness();
+    const pending = client.run(7, {
+      document: sampleDocument(),
+      differential: sampleSelection(),
+      sweep: { startHz: 10, stopHz: 1e6, points: 64, parameters: { R: 1e3 } }
+    });
+    expect(workers[0].postedMessages[0]).toMatchObject({
+      id: 7,
+      sweep: { startHz: 10, stopHz: 1e6, points: 64, parameters: { R: 1e3 } }
+    });
+    workers[0].emitMessage(7, resultWithDiagnostic("swept"));
+    await expect(pending).resolves.toEqual(resultWithDiagnostic("swept"));
   });
 });

@@ -2,9 +2,10 @@ import { dia, shapes } from "@joint/core";
 import { pointKey } from "./geometry";
 import { junctionId } from "./junctionIdentity";
 import { SYMBOL_STROKE_WIDTH } from "./symbols/symbolPrimitives";
-import type { Point, Wire, WireAppearance } from "./types";
+import type { Point, SchematicDisplaySettings, Wire, WireAppearance } from "./types";
+import { junctionRadius, lineEndAttrs } from "./lineDisplay";
 import type { NetLabel } from "./types";
-import { NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT, netLabelPosition, netLabelWidth } from "./netLabelModel";
+import { NET_LABEL_FONT_SIZE, NET_LABEL_HEIGHT, netLabelPosition, netLabelTransform, netLabelWidth } from "./netLabelModel";
 import type { NetLabelStatus } from "./netResolution";
 import { wireColor } from "./networkColorModel";
 import { schematicTextFontStack, type SchematicTextFont } from "./schematicFont";
@@ -76,7 +77,7 @@ export function wireAppearance(wire: Wire): WireAppearance {
   return resolvedWireAppearance(wire);
 }
 
-export function wireLineAttrs(wire: Wire, options: { preview?: boolean; selected?: boolean; bus?: boolean } = {}) {
+export function wireLineAttrs(wire: Wire, options: WireCellRenderOptions = {}) {
   const preview = !!options.preview;
   const deleted = !!wire.temporarilyDeleted;
   const baseStroke = wireColor(wire);
@@ -84,8 +85,7 @@ export function wireLineAttrs(wire: Wire, options: { preview?: boolean; selected
   return {
     stroke: preview ? SCHEMATIC_SELECTION_COLOR : deleted ? "#b00020" : baseStroke,
     strokeWidth: preview ? Math.max(2, baseWidth) : baseWidth,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
+    ...lineEndAttrs(options.lineEnds),
     strokeDasharray: preview ? "5 4" : deleted ? "7 5" : "none",
     opacity: preview ? 0.62 : deleted ? 0.48 : 1,
     targetMarker: null,
@@ -94,13 +94,13 @@ export function wireLineAttrs(wire: Wire, options: { preview?: boolean; selected
   };
 }
 
-export function wireSelectionHaloAttrs(wire: Wire, options: { preview?: boolean; selected?: boolean; bus?: boolean } = {}) {
+export function wireSelectionHaloAttrs(wire: Wire, options: WireCellRenderOptions = {}) {
   const baseWidth = wireStrokeWidth(wire, options.bus);
   return {
     stroke: SCHEMATIC_SELECTION_COLOR,
     strokeWidth: baseWidth + 3,
     strokeLinecap: "butt",
-    strokeLinejoin: "round",
+    strokeLinejoin: lineEndAttrs(options.lineEnds).strokeLinejoin,
     strokeDasharray: "3 3",
     opacity: options.selected && !options.preview ? 1 : 0,
     targetMarker: null,
@@ -154,6 +154,7 @@ export interface WireCellRenderOptions {
   preview?: boolean;
   selected?: boolean;
   bus?: boolean;
+  lineEnds?: SchematicDisplaySettings["lineEnds"];
   endpointConnections?: WireEndpointConnections;
 }
 
@@ -279,12 +280,13 @@ function localPolygonPath(points: readonly Point[], origin: Point) {
   )).join(" ") + " Z";
 }
 
-export function makeJunctionCell(point: Point, options: { selected?: boolean; color?: string | null } = {}) {
+export function makeJunctionCell(point: Point, options: { selected?: boolean; color?: string | null; radius?: number } = {}) {
   const id = junctionId(point);
+  const radius = options.radius ?? junctionRadius();
   const cell = new shapes.standard.Circle({
     id,
-    position: { x: point.x - JUNCTION_MARKER_RADIUS, y: point.y - JUNCTION_MARKER_RADIUS },
-    size: { width: JUNCTION_MARKER_DIAMETER, height: JUNCTION_MARKER_DIAMETER },
+    position: { x: point.x - radius, y: point.y - radius },
+    size: { width: radius * 2, height: radius * 2 },
     attrs: {
       body: junctionBodyAttrs(options)
     }
@@ -325,6 +327,7 @@ export function makeNetLabelCell(
   options: { selected?: boolean; status?: NetLabelStatus; preview?: boolean; documentFont?: SchematicTextFont } = {}
 ) {
   const position = netLabelPosition(label);
+  const transform = netLabelTransform(label);
   const cell = new shapes.standard.Rectangle({
     id: label.id,
     position,
@@ -333,10 +336,12 @@ export function makeNetLabelCell(
       body: {
         fill: "transparent",
         stroke: "none",
-        pointerEvents: options.preview ? "none" : "all"
+        pointerEvents: options.preview ? "none" : "all",
+        transform
       },
       label: {
         ...netLabelTextAttrs({ ...options, fontFamily: label.fontFamily }),
+        transform,
         text: label.name
       }
     }

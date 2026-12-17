@@ -89,6 +89,7 @@ function apply(cells: FakeCell[], options: Partial<Parameters<typeof applySchema
     document,
     selectedIds: options.selectedIds ?? new Set<string>(),
     hoverIds: options.hoverIds ?? new Set<string>(),
+    resizeHandlesId: options.resizeHandlesId,
     presentationMode: options.presentationMode ?? false
   });
 }
@@ -232,6 +233,25 @@ describe("schematic view styling", () => {
 
     expect(selected.attrCalls).toEqual([componentCellAttrs(resistor, { selected: true, presentationMode: true })]);
     expect(hovered.attrCalls).toEqual([componentCellAttrs(resistor, { selected: true, presentationMode: true })]);
+  });
+
+  it("updates handles with the shape's selection styles in a single attribute write", () => {
+    const rectangle = fixtureComponent("rectangle", "RECT1", 100, 120);
+    const arc = fixtureComponent("arc", "ARC1", 200, 120);
+    const document = fixtureDocument({ components: [rectangle, arc] });
+    const rectangleCell = new FakeCell(rectangle.id, { componentId: rectangle.id });
+    const arcCell = new FakeCell(arc.id, { componentId: arc.id });
+    apply([rectangleCell, arcCell], { document, selectedIds: new Set([rectangle.id]), resizeHandlesId: rectangle.id });
+    apply([rectangleCell, arcCell], { document, selectedIds: new Set([arc.id]), resizeHandlesId: arc.id });
+    apply([arcCell], { document, selectedIds: new Set([arc.id]), resizeHandlesId: arc.id, presentationMode: true });
+
+    expect(rectangleCell.attrCalls).toHaveLength(2);
+    expect(rectangleCell.attrCalls[0]).toMatchObject({ rectangleResizeNw: { opacity: 1 } });
+    expect(rectangleCell.attrCalls[1]).toMatchObject({ rectangleResizeNw: { opacity: 0 } });
+    expect(arcCell.attrCalls).toHaveLength(3);
+    expect(arcCell.attrCalls[0]).toMatchObject({ arcHandles: { display: "none" } });
+    expect(arcCell.attrCalls[1]).toMatchObject({ arcHandles: { display: "inline" } });
+    expect(arcCell.attrCalls[2]).toMatchObject({ arcHandles: { display: "none" } });
   });
 
   it("does not resolve schematic nets when styling component cells only", () => {

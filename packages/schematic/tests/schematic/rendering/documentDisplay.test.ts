@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { createSchematicDocument } from "../../../src/schematic/document/documentModel";
 import { renderSchematicDocumentSvg } from "../../../src/schematic/documentSvgRenderer";
 import { parseSchematicDocumentFile, serializeSchematicDocumentFile } from "../../../src/schematic/schematicDocumentFile";
-import { wireHopPaths } from "../../../src/schematic/wire/wireCrossings";
+import { wireCrossingPaths, wireHopPaths } from "../../../src/schematic/wire/wireCrossings";
 import { mountReadonlySchematicViewer } from "../../../src/schematic/viewer";
+import { component } from "../support/testHelpers";
+import { junctionDisplayRadii } from "../../../src/schematic/lineDisplay";
 import type { Wire } from "../../../src/schematic/types";
 
 const horizontal: Wire = { id: "horizontal", points: [{ x: 0, y: 50 }, { x: 100, y: 50 }], routeMode: "orthogonal" };
@@ -32,6 +34,41 @@ describe("schematic display", () => {
     expect(wireHopPaths([{ ...vertical, points: [{ x: 50, y: 48 }, { x: 50, y: 52 }] }, horizontal], []).size).toBe(0);
   });
 
+  it("gaps the flatter wire in plain mode, with clearance for adjustable stroke widths", () => {
+    const thick = { ...vertical, appearance: { variant: "signal", strokeWidth: 8 } } as const;
+    const crossing = { x: 50, y: 50 };
+    for (const wires of [[horizontal, thick], [thick, horizontal]]) {
+      expect(wireCrossingPaths(wires, [], "plain").get("horizontal")).toBe("M 0 50 L 43 50 M 57 50 L 100 50");
+      expect(wireCrossingPaths(wires, [], "plain").has("vertical")).toBe(false);
+      expect(wireCrossingPaths(wires, [crossing], "plain").size).toBe(0);
+    }
+    const endAtCrossing = { ...thick, points: [thick.points[0], crossing] };
+    expect(wireCrossingPaths([horizontal, endAtCrossing], [], "plain").size).toBe(0);
+  });
+
+  it("round-trips line ends, junction size, custom width and reference styling into the SVG", () => {
+    const mos = component("nmos", "M1", 150, 150, 90);
+    const point = { x: 50, y: 50 };
+    const connected: Wire = { ...vertical, points: [vertical.points[0], point], appearance: { variant: "signal", strokeWidth: 8 } };
+    const document = createSchematicDocument({
+      wires: [horizontal, connected],
+      components: [{ ...mos, values: { ...mos.values, refFontSize: "22", refOffsetX: "30", refOffsetY: "-40" } }],
+      display: { lineEnds: "square", junctionSize: "small" }
+    });
+    const restored = parseSchematicDocumentFile(serializeSchematicDocumentFile(document));
+    const rendered = renderSchematicDocumentSvg(restored, { namespace: "styles" });
+    expect(restored.display).toEqual(document.display);
+    expect(rendered.svg).toMatch(/data-wire-id="vertical"[^<]*><polyline[^>]+stroke-width="8" stroke-linecap="square" stroke-linejoin="miter"/);
+    expect(rendered.svg).toContain('data-junction="50,50"');
+    expect(rendered.svg).toMatch(/data-junction="50,50"[^>]+r="6.007"/);
+    expect(rendered.svg).toMatch(/data-selector="refLabel" transform="translate\(-40 -30\) rotate\(-90 /);
+    expect(rendered.svg).toMatch(/data-selector="refLabelHead"[^>]+font-size="22"/);
+    const sizes = [junctionDisplayRadii([point], restored.wires, "small")[0],
+      junctionDisplayRadii([point], restored.wires)[0], junctionDisplayRadii([point], restored.wires, "large")[0]];
+    expect(sizes[0]).toBeLessThan(sizes[1]);
+    expect(sizes[1]).toBeLessThan(sizes[2]);
+  });
+
   it("round-trips display settings and font overrides and leaves connectivity unchanged", () => {
     const document = createSchematicDocument({
       wires: [horizontal, vertical],
@@ -56,6 +93,7 @@ describe("schematic display", () => {
     expect(hop.topology.junctions).toHaveLength(0);
     expect(hop.svg).toMatch(/<g data-wire-id="vertical"><path d="[^"]*C /);
     expect(plain.svg).toContain('<g data-wire-id="vertical"><polyline');
+    expect(plain.svg).toMatch(/<g data-wire-id="horizontal"><path d="M 0 50 L 46 50 M 54 50 L 100 50"/);
     expect(hop.svg).toMatch(/data-net-label-id="label"[^>]+font-family="Consolas/);
     expect(hop.svg).toMatch(/font-family="Georgia[^>]+>[\s\S]*?注释/);
     const container = window.document.createElement("div");

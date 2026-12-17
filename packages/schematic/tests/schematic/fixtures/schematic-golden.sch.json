@@ -1,7 +1,6 @@
 {
   "format": "adc-helper/schematic",
   "schematic": {
-    "symbolTemplate": "razavi",
     "components": [
       {
         "type": "resistor", "ref": "R1", "x": 40, "y": 60, "rotation": 0, "mirrored": false, "variantId": "fixed", "id": "resistor-1",

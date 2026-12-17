@@ -7,7 +7,6 @@ import type { NetLabelStatus } from "../netResolution";
 import type { SchematicSelectionProjection } from "./selectionProjection";
 import type { InductorCoupling, JunctionAppearance, Point, SchematicDocument } from "../types";
 import type { Rect } from "../view-geometry";
-import type { SymbolTemplateId } from "../symbolTemplateModel";
 
 export type SelectionCopyExportProjection = Pick<
   SchematicSelectionProjection,
@@ -28,11 +27,9 @@ export function buildSelectionExportInput(
   presentationMode: boolean,
   netLabelStatuses: Readonly<Record<string, NetLabelStatus>> = {},
   junctionColors: Readonly<Record<string, string>> = {},
-  connections?: SchematicDocument["connections"],
-  symbolTemplate?: SymbolTemplateId
+  connections?: SchematicDocument["connections"]
 ): SchematicSelectionExportInput {
   return {
-    symbolTemplate,
     components: selection.components,
     inductorCouplings: selection.relatedInductorCouplings ?? [],
     wires: selection.wires,
@@ -59,11 +56,9 @@ export function buildSelectionCopySource(
   selection: SelectionCopyExportProjection,
   junctionAppearances: JunctionAppearance[],
   inductorCouplings: InductorCoupling[] = [],
-  connections: SchematicDocument["connections"],
-  symbolTemplate?: SymbolTemplateId
+  connections: SchematicDocument["connections"]
 ): CopySource {
   return buildCopySource({
-    symbolTemplate,
     components: selection.components,
     wires: selection.wires,
     netLabels: selection.netLabels,
@@ -88,7 +83,6 @@ export function buildTargetCopySource(document: SchematicDocument, ids: string[]
   const junctionKeys = new Set(junctionPoints.map((point) => pointKey(snapPoint(point))));
   const notes = document.notes.filter((note) => uniqueNoteIds.includes(note.id));
   const source = buildCopySource({
-    symbolTemplate: document.symbolTemplate,
     components,
     wires,
     netLabels,

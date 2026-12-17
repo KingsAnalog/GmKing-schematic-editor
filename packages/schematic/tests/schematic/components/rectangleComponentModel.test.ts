@@ -88,13 +88,12 @@ describe("rectangle pure library shape", () => {
     expect(resolveComponentDef(parsed.components[0]).pins).toEqual([]);
   });
 
-  it("accepts half-unit dimensions and rejects unsupported legacy pin edits", () => {
+  it("accepts half-unit dimensions", () => {
     const rectangle = fixtureComponent("rectangle", "X1", 200, 200);
     expect(setRectangleProperty(rectangle, "width", 1.5).kind).toBe("changed");
     expect(setRectangleProperty(rectangle, "height", 0.5).kind).toBe("changed");
     expect(rectangleSettings(rectangle)).toEqual({ widthGrid: 1.5, heightGrid: 0.5 });
     expect(setRectangleProperty(rectangle, "width", 1.25)).toEqual({ kind: "noop", reason: "invalid" });
-    expect(setRectangleProperty(rectangle, "leftPins", 2)).toEqual({ kind: "noop", reason: "unsupported" });
     expect(resolveComponentDef(rectangle).pins).toEqual([]);
   });
 
@@ -120,23 +119,6 @@ describe("rectangle pure library shape", () => {
         }
       }
     }
-  });
-
-  it("removes legacy pin and hidden-label values when loading old documents", () => {
-    const rectangle = fixtureComponent("rectangle", "X1", 200, 200);
-    Object.assign(rectangle.values, {
-      labelVisible: "true",
-      "rectanglePinCount:left": "2",
-      "rectanglePinCount:right": "2",
-      "pinVisible:left-1": "true"
-    });
-    const parsed = parseSchematicDocumentFile(
-      serializeSchematicDocumentFile(fixtureDocument({ components: [rectangle] }))
-    ).components[0];
-    expect(parsed.values["rectanglePinCount:left"]).toBeUndefined();
-    expect(parsed.values["pinVisible:left-1"]).toBeUndefined();
-    expect(parsed.values.labelVisible).toBeUndefined();
-    expect(resolveComponentDef(parsed).pins).toEqual([]);
   });
 
   it("blocks symbolic analysis with a missing black-box model diagnostic", () => {

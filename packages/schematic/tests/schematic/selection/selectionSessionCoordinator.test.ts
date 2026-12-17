@@ -283,7 +283,7 @@ describe("SchematicSelectionSessionCoordinator", () => {
       netName: { state: "uniform", value: "OUT" },
       color: { state: "uniform", value: "#0072b2" },
       wire: {
-        lineWidth: { state: "uniform", value: "a" },
+        strokeWidth: { state: "uniform", value: 2 },
         startMarker: { state: "uniform", value: "arrow" },
         endMarker: { state: "uniform", value: "circle" },
         digitalSlash: { state: "uniform", value: true },

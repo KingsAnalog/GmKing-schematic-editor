@@ -81,8 +81,7 @@ describe("schematic layer object tree", () => {
     const lower = { ...fixtureComponent("rectangle", "X1", 0, 0), id: "lower" };
     const higher = {
       ...fixtureComponent("rectangle", "X2", 20, 0),
-      id: "higher",
-      values: { "layer:z": "3" }
+      id: "higher"
     };
     const stale = {
       ...fixtureComponent("resistor", "R1", 40, 0),
@@ -91,6 +90,7 @@ describe("schematic layer object tree", () => {
       temporarilyDeleted: true
     };
     document.components.push(lower, higher, stale);
+    document.layerObjectStates = { higher: { z: 3 } };
 
     const [group] = buildSchematicLayerObjectTree(document);
     expect(group?.layer.id).toBe("layer-1");
@@ -103,8 +103,7 @@ describe("schematic layer object tree", () => {
     const document = createEmptySchematicDocument();
     document.components.push({
       ...fixtureComponent("rectangle", "X1", 0, 0),
-      id: "shape",
-      values: { "layer:z": "10" }
+      id: "shape"
     });
     document.wires.push(fixtureWire("wire", [{ x: 0, y: 0 }, { x: 40, y: 0 }]));
     document.notes.push(fixtureNote("note"));

@@ -14,10 +14,8 @@ import {
   type DeviceLibraryId
 } from "./deviceLibrary";
 import { applySchematicMessage, message, t, type SchematicMessage } from "./schematicI18n";
-import type { SymbolTemplateId } from "./symbolTemplateModel";
 
 interface InstanceBrowserEvents {
-  symbolTemplate: () => SymbolTemplateId | undefined;
   netlistProcess: () => SchematicDocument["netlistProcess"];
   onPick: (item: InstancePaletteItem, properties?: PlacementProperties) => void;
   onClose?: () => void;
@@ -174,8 +172,14 @@ export class InstanceBrowser {
       const item = button?.dataset.cellItem as InstancePaletteItem | undefined;
       if (!item) return;
       const index = this.filteredCells().indexOf(item);
-      if (index >= 0) this.cellIndex = index;
-      this.renderCells();
+      if (index < 0) return;
+      this.cellIndex = index;
+      for (const option of cellList.querySelectorAll<HTMLElement>("[data-cell-item]")) {
+        option.classList.toggle("is-active", option === button);
+        option.setAttribute("aria-selected", String(option === button));
+      }
+      button?.focus({ preventScroll: true });
+      this.renderSymbol(item);
     }, { signal });
     cellList.addEventListener("dblclick", (event) => {
       if ((event.target as HTMLElement | null)?.closest("[data-cell-item]")) this.pick();
@@ -228,7 +232,7 @@ export class InstanceBrowser {
     if (!this.layer || !this.openState) return;
     this.openState = false;
     this.layer.hidden = true;
-    this.properties?.show(undefined, this.events.symbolTemplate());
+    this.properties?.show(undefined);
     const focus = this.previousFocus;
     this.previousFocus = null;
     if (focus && focus.isConnected) focus.focus({ preventScroll: true });
@@ -243,6 +247,11 @@ export class InstanceBrowser {
       return;
     }
     const target = event.target as HTMLElement | null;
+    if (event.key === "Enter" && target?.closest("[data-cell-item]")) {
+      event.preventDefault();
+      this.pick();
+      return;
+    }
     if (target === this.libraryInput) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -331,7 +340,7 @@ export class InstanceBrowser {
         button.setAttribute("aria-selected", String(index === this.cellIndex));
         button.classList.toggle("is-active", index === this.cellIndex);
         const preview = element(doc, "span", "browser-cell-preview");
-        preview.append(createSchematicSvgElement(doc, paletteItemPreview(item, { symbolTemplate: this.events.symbolTemplate() })));
+        preview.append(createSchematicSvgElement(doc, paletteItemPreview(item)));
         const copy = element(doc, "span", "browser-cell-copy");
         copy.append(element(doc, "span", "browser-option-name", deviceItemName(item)));
         const badge = element(doc, "span", "browser-cell-badge", deviceItemLabel(item));
@@ -350,8 +359,7 @@ export class InstanceBrowser {
   }
 
   private renderSymbol(item: InstancePaletteItem | undefined) {
-    const symbolTemplate = this.events.symbolTemplate();
-    this.properties?.show(item, symbolTemplate);
+    this.properties?.show(item);
     if (this.symbolName) this.symbolName.textContent = item ? deviceItemName(item) : "";
     if (this.symbolMeta) {
       if (!item) {

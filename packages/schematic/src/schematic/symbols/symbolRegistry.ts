@@ -14,10 +14,15 @@ import {
   batteryPlateStrokeWidth,
   batteryPlateSymbol,
   batterySymbol,
-  diffProbeFrameSymbol,
-  diffProbeStrokeWidth,
-  diffProbeSymbol,
+  differentialCurrentProbeFrame,
+  differentialCurrentProbeSymbol,
   controlledSourceSymbol,
+  controlledSourceOutputSymbol,
+  controlledCurrentMarker,
+  currentProbeArrowLeads,
+  currentProbeArrowMarker,
+  voltageProbeSymbol,
+  voltageProbePolaritySymbol,
   currentSourceArrowSymbol,
   currentSourceSymbol,
   impedanceBoxStrokeWidth,
@@ -40,6 +45,7 @@ import {
   capacitorPlateSymbol,
   capacitorSymbol,
   inductorSymbol,
+  inductorPlanSymbol,
   resistorSymbol,
   variableCapacitorSymbol,
   variablePassiveArrowMarkerSymbol,
@@ -69,6 +75,7 @@ import {
   differentialOtaLeadSymbol,
   opAmpBodySymbol,
   otaBodySymbol,
+  otaLeadSymbol,
   singleInputAmplifierBodySymbol,
   singleInputAmplifierLeadSymbol,
   singleEndedAmpLeadSymbol,
@@ -158,6 +165,7 @@ const SYMBOL_DEFINITIONS: Record<string, SymbolDefinition> = {
     marker: variablePassiveArrowMarkerSymbol
   },
   inductor: { body: inductorSymbol },
+  "inductor-plan": { body: inductorPlanSymbol },
   "inductor-planar": {
     body: planarInductorLeads,
     accent: (width, height) => planarInductorBody(width, height),
@@ -206,11 +214,17 @@ const SYMBOL_DEFINITIONS: Record<string, SymbolDefinition> = {
     accent: iprobeFrameSymbol,
     accentStrokeWidth: iprobeStrokeWidth
   },
-  diffProbe: {
-    body: diffProbeSymbol,
-    accent: diffProbeFrameSymbol,
-    accentStrokeWidth: diffProbeStrokeWidth
+  diffIProbe: {
+    body: differentialCurrentProbeSymbol,
+    accent: differentialCurrentProbeFrame,
+    accentStrokeWidth: iprobeStrokeWidth
   },
+  "iprobe-arrow": { body: (w, h) => currentProbeArrowLeads(w, h), marker: (w, h) => currentProbeArrowMarker(w, h) },
+  "diffIProbe-arrow": { body: (w, h) => currentProbeArrowLeads(w, h, true), marker: (w, h) => currentProbeArrowMarker(w, h, true) },
+  voltageProbe: { body: voltageProbeSymbol },
+  "voltageProbe-polarity": { body: (w, h) => voltageProbePolaritySymbol(w, h) },
+  controlledVoltageSource: { body: (w, h) => controlledSourceOutputSymbol(w, h, false) },
+  controlledCurrentSource: { body: (w, h) => controlledSourceOutputSymbol(w, h, true), marker: controlledCurrentMarker },
   plus: {
     body: plusSymbol,
     accent: plusAccentSymbol,
@@ -246,7 +260,7 @@ const SYMBOL_DEFINITIONS: Record<string, SymbolDefinition> = {
   },
   ota: {
     body: otaBodySymbol,
-    accent: singleEndedAmpLeadSymbol,
+    accent: otaLeadSymbol,
     strokeWidth: (lineWidth) => 2 * lineWidth
   },
   comparator: {

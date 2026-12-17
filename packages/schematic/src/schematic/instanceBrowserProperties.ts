@@ -1,5 +1,6 @@
+import { CONTROL_PROBE_KEY } from "./controlledSourceModel";
 import { getComponentDef } from "./catalog";
-import { syncDeviceModelFields, syncMosParameterFields } from "./componentNetlistFields";
+import { bindDiodeAreaPreview, syncControlProbeField, syncDeviceModelFields, syncInstanceParameterFields } from "./componentNetlistFields";
 import { deviceItemName } from "./deviceLibrary";
 import { assignRestoredSchematicDocument, createEmptySchematicDocument, createSchematicDocument } from "./document/documentModel";
 import { isLibraryShapeType } from "./libraryShapeStyleModel";
@@ -13,7 +14,6 @@ import { createSchematicSvgElement } from "./schematicSvgDom";
 import { localizeSchematicStatus } from "./schematicUiText";
 import { renderSchematicSvgScene } from "./svgRenderer";
 import type { InstancePaletteItem } from "./instanceSelector";
-import type { SymbolTemplateId } from "./symbolTemplateModel";
 import { isSchematicTemplateId } from "./templates";
 import type { ComponentInstance, SchematicDocument } from "./types";
 
@@ -64,9 +64,10 @@ export class InstanceBrowserProperties {
       this.interaction.flush();
       this.sync();
     }, { signal });
+    bindDiodeAreaPreview(root, signal);
     root.addEventListener("change", event => this.changeNetlistField(event.target), { signal });
     root.addEventListener("keydown", event => {
-      const field = (event.target as Element | null)?.closest("[data-property-mos-param], [data-property-model-input]");
+      const field = (event.target as Element | null)?.closest("[data-property-instance-param], [data-property-model-input], [data-control-probe-input]");
       if (field && event.key === "Enter" && !event.isComposing) {
         event.preventDefault();
         this.changeNetlistField(field);
@@ -78,7 +79,7 @@ export class InstanceBrowserProperties {
     return this.draft.components[this.componentPicker.selectedIndex < 0 ? 0 : this.componentPicker.selectedIndex] ?? null;
   }
 
-  show(item: InstancePaletteItem | undefined, symbolTemplate: SymbolTemplateId | undefined) {
+  show(item: InstancePaletteItem | undefined) {
     if (item !== this.item) {
       this.interaction.dispose();
       this.item = item;
@@ -101,7 +102,6 @@ export class InstanceBrowserProperties {
       this.status.hidden = true;
       this.root.scrollTop = 0;
     }
-    this.draft.symbolTemplate = symbolTemplate ?? this.draft.symbolTemplate;
     this.root.hidden = !this.component;
     if (this.component) this.sync();
     else this.preview.replaceChildren();
@@ -138,7 +138,8 @@ export class InstanceBrowserProperties {
       }
     }
     this.panel.sync(input);
-    syncMosParameterFields(this.root, component, true);
+    syncControlProbeField(this.root, component, true);
+    syncInstanceParameterFields(this.root, component, true);
     syncDeviceModelFields(this.root, component, this.process(), true);
     this.renderPreview();
   }
@@ -146,13 +147,13 @@ export class InstanceBrowserProperties {
   private changeNetlistField(target: EventTarget | null) {
     const component = this.component;
     const control = (target as Element | null)?.closest<HTMLInputElement | HTMLSelectElement>(
-      "[data-property-mos-param], [data-property-model-input], [data-property-model-select]"
+      "[data-property-instance-param], [data-property-model-input], [data-property-model-select], [data-control-probe-input]"
     );
     if (!component || !control) return;
-    const parameter = control.dataset.propertyMosParam;
     const value = control.value.trim();
-    const key = parameter ? `mos:${parameter}` : NETLIST_MODEL_VALUE_KEY;
-    if (!parameter && !isNetlistModelText(value)) {
+    const key = control.hasAttribute("data-control-probe-input") ? CONTROL_PROBE_KEY
+      : control.dataset.propertyInstanceParam ?? NETLIST_MODEL_VALUE_KEY;
+    if (!isNetlistModelText(value)) {
       control.value = component.values[key] ?? "";
       return;
     }
@@ -168,7 +169,6 @@ export class InstanceBrowserProperties {
     const image = renderSchematicSvgScene({
       components: this.draft.components,
       wires: this.draft.wires,
-      symbolTemplate: this.draft.symbolTemplate,
       junctionPoints: [],
       netLabels: [],
       notes: []

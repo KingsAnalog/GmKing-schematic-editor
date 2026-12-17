@@ -35,6 +35,7 @@ interface FrozenBranchAttachment {
   wireId: string;
   appearance?: WireAppearance;
   routeMode?: Wire["routeMode"];
+  layerId?: Wire["layerId"];
 }
 
 type FrozenPinAttachment = FrozenEndpointAttachment | FrozenBranchAttachment;

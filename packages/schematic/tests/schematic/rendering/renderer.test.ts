@@ -49,11 +49,14 @@ describe("schematic renderer", () => {
     expect(junctionCell.get("junctionKey")).toBe("20,40");
     expect(JUNCTION_MARKER_DIAMETER).toBe(5 * SYMBOL_STROKE_WIDTH);
     expect(JUNCTION_MARKER_RADIUS).toBe(JUNCTION_MARKER_DIAMETER / 2);
-    expect(junctionCell.position()).toEqual({ x: 20 - JUNCTION_MARKER_RADIUS, y: 40 - JUNCTION_MARKER_RADIUS });
-    expect(junctionCell.size()).toEqual({ width: JUNCTION_MARKER_DIAMETER, height: JUNCTION_MARKER_DIAMETER });
+    const radius = (2 / Math.SQRT2 + 0.35 + JUNCTION_MARKER_RADIUS) / 2;
+    expect(junctionCell.position()).toEqual({ x: 20 - radius, y: 40 - radius });
+    expect(junctionCell.size()).toEqual({ width: 2 * radius, height: 2 * radius });
+    expect(makeJunctionCell({ x: 20, y: 40 }, { radius: JUNCTION_MARKER_RADIUS }).size())
+      .toEqual({ width: JUNCTION_MARKER_DIAMETER, height: JUNCTION_MARKER_DIAMETER });
 
     const selectedJunction = makeJunctionCell({ x: 20, y: 40 }, { selected: true });
-    expect(selectedJunction.size()).toEqual({ width: JUNCTION_MARKER_DIAMETER, height: JUNCTION_MARKER_DIAMETER });
+    expect(selectedJunction.size()).toEqual({ width: 2 * radius, height: 2 * radius });
   });
 
   it("uses exported renderer attrs for component, wire, and junction selection styles", () => {

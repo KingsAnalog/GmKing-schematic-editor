@@ -134,11 +134,12 @@ export class SchematicIncrementalRenderCoordinator<
         cell.target({ ...points[points.length - 1] });
         cell.vertices(points.slice(1, -1));
         const bus = this.options.isBusWire?.(wireId);
-        const line = wireLineAttrs(wire, { bus });
+        const lineEnds = this.options.document.display?.lineEnds;
+        const line = wireLineAttrs(wire, { bus, lineEnds });
         cell.attr({
           line,
           selectionHalo: wireSelectionHaloAttrs(wire, {
-            selected: this.options.isWireSelected(wire.id), bus
+            selected: this.options.isWireSelected(wire.id), bus, lineEnds
           }),
           wrapper: { pointerEvents: "stroke" }
         });

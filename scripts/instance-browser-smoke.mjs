@@ -23,6 +23,10 @@ try {
   await assertPreview("resistor");
   await assertVisible(field("data-property-value"));
   assert.equal(await visible(templateComponent), false);
+  await selectCell("resistor");
+  await key("Escape", "Escape");
+  assert.equal(await visible(dialog), false, "Escape must close Add Instance after a mouse selection");
+  await openBrowser();
   await selectLibrary("shapes");
   for (const shape of ["rectangle", "triangle", "circle", "polygon", "polyline", "arc"]) {
     await selectCell(shape);
@@ -36,7 +40,10 @@ try {
   await change(shapeStroke, "8");
   await clickSelector(page, field("data-property-library-shape-fill-enabled"));
   await change(field("data-property-library-shape-fill-opacity"), "0.5");
-  await clickSelector(page, ".browser-place");
+  // The property control currently has focus. Click the selected cell again before pressing Enter.
+  await selectCell("triangle");
+  await key("Enter", "Enter");
+  assert.equal(await visible(dialog), false, "Enter must accept the cell selected by mouse");
   await clickCanvas(650, 320);
   await clickCanvas(580, 440);
   await clickCanvas(720, 440);
@@ -68,7 +75,56 @@ try {
   assert.equal(template.components.find(item => item.type === "nmos").values["mos:w"], "3u");
   assert(template.wires.length >= 3, "Template wires were not retained");
 
+  await openBrowser();
+  await selectLibrary("templates");
+  await selectCell("flipped_amp_diff");
+  await clickSelector(page, ".browser-place");
+  await clickCanvas(830, 600);
+  await key("Escape", "Escape");
+  await waitFor(page, () => {
+    const { activeDocumentId } = JSON.parse(localStorage.getItem("schematic-workspace"));
+    const doc = JSON.parse(localStorage.getItem("adc-helper-schematic:" + activeDocumentId))?.state.document;
+    const amp = doc?.components.find(item => item.type === "diffAmp");
+    if (!amp) return false;
+    return [[-80, -20], [-80, 20], [40, -20], [40, 20]].every(([dx, dy]) =>
+      doc.wires.some(wire => [wire.points[0], wire.points.at(-1)].some(point =>
+        point.x === amp.x + dx && point.y === amp.y + dy)));
+  }, "flipped_amp_diff wires do not meet the four shortened amplifier pins");
+
+  await openBrowser();
+  await selectLibrary("amplifiers");
+  await selectCell("gm");
+  await assertPreview("gm");
+  await assertGmThumbnail();
+  assert.equal(await evaluate(page, () => document.querySelector('[data-cell-item="opAmp"] .browser-cell-badge').textContent), "OPA");
+  assert.equal(await visible('[data-cell-item="idealGm"]'), false);
+  await selectLibrary("sources");
+  assert.equal(await evaluate(page, () => document.querySelector('[data-cell-item="diffIProbe"] .browser-option-name').textContent), "different_iprobe");
+  await selectLibrary("passives");
+  await selectCell("inductor");
+  await assertPreview("four-turn 3D inductor");
+  const coil = field('data-property-inductor-symbol-value="3d"');
+  const plan = field('data-property-inductor-symbol-value="plan"');
+  assert.equal(await evaluate(page, selector => document.querySelector(selector).ariaPressed, coil), "true");
+  assert(await evaluate(page, () => {
+    const panel = document.querySelector("[data-browser-properties]");
+    const symbol = panel.querySelector("[data-property-inductor-symbol-row]");
+    const dot = panel.querySelector("[data-property-inductor-dot-row]");
+    return symbol.nextElementSibling === dot;
+  }));
+  await clickExposed(plan);
+  assert.equal(await evaluate(page, selector => document.querySelector(selector).ariaPressed, plan), "true");
+  await clickSelector(page, ".browser-place");
+  await clickCanvas(700, 650);
+  await key("Escape", "Escape");
+  await waitFor(page, () => {
+    const { activeDocumentId } = JSON.parse(localStorage.getItem("schematic-workspace"));
+    return JSON.parse(localStorage.getItem("adc-helper-schematic:" + activeDocumentId))?.state.document.components
+      .some(item => item.type === "inductor" && item.values.inductorSymbol === "plan");
+  }, "The placed inductor did not retain its plan-style symbol");
+
   await clickSelector(page, "[data-schematic-open-options]");
+  await change("[data-schematic-language-select]", "zh");
   await change("[data-schematic-theme-select]", "dark");
   await clickSelector(page, "[data-schematic-options-close]");
   await viewport(375);
@@ -81,8 +137,22 @@ try {
   await selectCell("inverter_mos");
   await assertPreview("inverter at 375px in dark mode");
   await assertVisible(templateComponent);
+  await selectCell("flipped_amp_diff");
+  await assertPreview("flipped_amp_diff at 375px in dark mode");
+  await selectLibrary("passives");
+  await selectCell("inductor");
+  await assertPreview("3D inductor at 375px in dark mode");
+  await selectLibrary("transistors");
+  const transistorNames = await evaluate(page, () => ["nmos", "pmos", "npn", "pnp"].map(type =>
+    document.querySelector(`[data-cell-item="${type}"] .browser-option-name`).textContent));
+  assert.deepEqual(transistorNames, ["NMOS", "PMOS", "NPN", "PNP"]);
+  await selectLibrary("amplifiers");
+  assert.equal(await evaluate(page, () => document.querySelector('[data-cell-item="ota"] .browser-option-name').textContent), "OTA");
+  await selectCell("gm");
+  await assertPreview("gm at 375px in dark mode");
+  await assertGmThumbnail();
   assert.equal(await evaluate(page, () => document.documentElement.dataset.effectiveTheme), "dark");
-  console.log("Add Instance previews, shape styles, template component properties and placement passed at desktop and 375px.");
+  console.log("Add Instance passed at desktop and 375px, including the gm thumbnail, catalog names, inductor styles, shapes and templates.");
 } finally {
   page?.close();
   await browser?.close();
@@ -119,6 +189,20 @@ async function assertPreview(label) {
       box.top >= preview.previousElementSibling.getBoundingClientRect().bottom - 1 &&
       box.bottom <= preview.nextElementSibling.getBoundingClientRect().top + 1;
   }), `${label} preview overflows or overlaps its properties`);
+}
+
+async function assertGmThumbnail() {
+  assert(await evaluate(page, () => {
+    const svg = document.querySelector('[data-cell-item="gm"] .browser-cell-preview svg');
+    const view = svg.viewBox.baseVal;
+    return [...svg.querySelectorAll("path")].every(path => {
+      const box = path.getBBox();
+      const pad = Number(path.getAttribute("stroke-width")) / 2;
+      return box.x - pad >= view.x && box.y - pad >= view.y &&
+        box.x + box.width + pad <= view.x + view.width &&
+        box.y + box.height + pad <= view.y + view.height;
+    });
+  }), "gm thumbnail clips the symbol outline");
 }
 
 async function visible(selector) {

@@ -318,14 +318,12 @@ describe("schematic wire creation model", () => {
     ]);
   });
 
-  it("routes through a second pin without committing until finish", () => {
+  it("commits when a second connection is clicked", () => {
     const start = handleWirePinRouteClick(createEmptyWireRouteSession(), { x: 40, y: 0 });
     expect(start.kind).toBe("pending");
     if (start.kind !== "pending") throw new Error("expected pending start");
 
-    const pending = handleWirePinRouteClick(start.session, { x: 80, y: 40 });
-    if (pending.kind !== "pending") throw new Error("expected pending pin waypoint");
-    const finish = finishWireRoute(pending.session, null);
+    const finish = handleWirePinRouteClick(start.session, { x: 80, y: 40 });
     expect(finish).toEqual({
       kind: "commit",
       points: [

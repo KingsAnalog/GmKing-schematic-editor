@@ -48,6 +48,9 @@ export function dffBodySymbol(
     if (pin.id === "clk" && settings.clockEdge === "falling") {
       return line(point.x, point.y, geometry.clockBubbleCx - geometry.bubbleRadius, point.y);
     }
+    if (pin.id === "vdd" || pin.id === "gnd") {
+      return line(point.x, point.y, point.x, pin.id === "vdd" ? geometry.bodyTopY : geometry.bodyBottomY);
+    }
     if (pin.x < 0) return line(point.x, point.y, geometry.bodyLeftX, point.y);
     return line(geometry.bodyRightX, point.y, point.x, point.y);
   }));

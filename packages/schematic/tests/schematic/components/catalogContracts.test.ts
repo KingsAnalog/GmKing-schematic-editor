@@ -1,4 +1,5 @@
 import { fixtureDocument } from "../support/fixtureDocument";
+import { fixtureComponent } from "../support/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   resolveComponentAnalysisModel,
@@ -17,7 +18,13 @@ import {
 import { COMPONENT_CLOCK_VALUE_KEY } from "../../../src/schematic/clockModel";
 import { renderComponentSvg } from "../../../src/schematic/componentSvgRenderer";
 import { makeComponentCell } from "../../../src/schematic/renderer";
-import { polarityMark, SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
+import { componentPinVisible } from "../../../src/schematic/componentPropertyModel";
+import { setComponentPinVisibility } from "../../../src/schematic/pinConfigurationModel";
+import { SYMBOL_STROKE_WIDTH } from "../../../src/schematic/symbols/symbolPrimitives";
+import {
+  CONVERTER_CLOCK_BUBBLE_RADIUS,
+  converterClockBubbleSymbol
+} from "../../../src/schematic/symbols/converterSymbols";
 import {
   CONVERTER_LABEL_FONT_SIZE,
   CONVERTER_QUANTIZER_LABEL_FONT_SIZE,
@@ -64,15 +71,17 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   resistor: "resistor",
   capacitor: "capacitor",
   inductor: "inductor",
-  diode: "blackBox",
+  diode: "diode",
   impedance: "impedance",
+  admittance: "admittance",
   voltageSource: "voltageSource",
   currentSource: "currentSource",
   battery: "voltageSource",
-  iprobe: "annotation",
-  diffProbe: "annotation",
-  plus: "annotation",
-  multiply: "annotation",
+  iprobe: "currentProbe",
+  diffIProbe: "differentialCurrentProbe",
+  voltageProbe: "annotation",
+  plus: "sum",
+  multiply: "multiply",
   adc: "annotation",
   dac: "annotation",
   vcvs: "vcvs",
@@ -86,7 +95,6 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   diffAmp: "diffAmp",
   diffOta: "diffOta",
   diffComparator: "annotation",
-  idealGm: "idealGm",
   inverter: "annotation",
   digitalBuffer: "annotation",
   and: "annotation",
@@ -96,15 +104,15 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   xor: "annotation",
   xnor: "annotation",
   dff: "annotation",
-  analogBuffer: "annotation",
-  amp: "annotation",
-  gm: "annotation",
+  analogBuffer: "singleInputAmplifier",
+  amp: "singleInputAmplifier",
+  gm: "singleInputAmplifier",
   nmos: "mosfet",
   pmos: "mosfet",
   npn: "bjt",
   pnp: "bjt",
-  switch: "annotation",
-  spntSwitch: "annotation",
+  switch: "fixedSwitch",
+  spntSwitch: "fixedSwitch",
   transmissionGate: "blackBox",
   rectangle: "blackBox",
   triangle: "blackBox",
@@ -112,10 +120,10 @@ const EXPECTED_ANALYSIS_MODELS: Readonly<Record<ComponentType, AnalysisModel>> =
   arc: "blackBox",
   circle: "blackBox",
   polygon: "blackBox",
-  integrator: "blackBox",
-  differentiator: "blackBox",
-  delay: "blackBox",
-  filter: "blackBox",
+  integrator: "functionBlock",
+  differentiator: "functionBlock",
+  delay: "delay",
+  filter: "functionBlock",
   annotation: "annotation",
   sheetPort: "annotation",
   sheetBlock: "blackBox"
@@ -139,27 +147,22 @@ describe("schematic catalog contracts", () => {
     const impedance = getComponentDef("impedance");
     const battery = getComponentDef("battery");
     const iprobe = getComponentDef("iprobe");
-    const diffProbe = getComponentDef("diffProbe");
     expect(capacitor.size).toEqual(resistor.size);
     expect(inductor.size).toEqual(resistor.size);
     expect(impedance.size).toEqual(resistor.size);
     expect(battery.size).toEqual(resistor.size);
     expect(iprobe.size).toEqual(resistor.size);
-    expect(diffProbe.size).toEqual(resistor.size);
     expect(capacitor.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
     expect(inductor.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
     expect(impedance.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
     expect(battery.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
     expect(iprobe.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
-    expect(diffProbe.pins.map((pin) => ({ x: pin.x, y: pin.y }))).toEqual(resistor.pins.map((pin) => ({ x: pin.x, y: pin.y })));
     expect(analysisModel("impedance")).toBe("impedance");
     expect(impedance.valuePrefix).toBe("Z");
     expect(analysisModel("battery")).toBe("voltageSource");
     expect(battery.valuePrefix).toBe("V");
-    expect(analysisModel("iprobe")).toBe("annotation");
+    expect(analysisModel("iprobe")).toBe("currentProbe");
     expect(iprobe.valuePrefix).toBe("IP");
-    expect(analysisModel("diffProbe")).toBe("annotation");
-    expect(diffProbe.valuePrefix).toBe("VP");
   });
 
   it("declares editable scalar values and units independently from reference prefixes", () => {
@@ -167,7 +170,6 @@ describe("schematic catalog contracts", () => {
       resistor: { label: "Resistance", unit: "Ω" },
       capacitor: { label: "Capacitance", unit: "F" },
       inductor: { label: "Inductance", unit: "H" },
-      impedance: { label: "Impedance", unit: "Ω" },
       vdd: { label: "Voltage", unit: "V" },
       voltageSource: { label: "Voltage", unit: "V" },
       currentSource: { label: "Current", unit: "A" },
@@ -182,10 +184,10 @@ describe("schematic catalog contracts", () => {
       ota: { label: "Transconductance", unit: "S" },
       comparator: { label: "Levels" },
       slicer: { label: "Levels" },
+      multiply: { label: "Gain" },
       diffAmp: { label: "Gain" },
       diffOta: { label: "Transconductance", unit: "S" },
       diffComparator: { label: "Levels" },
-      idealGm: { label: "Transconductance", unit: "S" },
       amp: { label: "Gain" },
       gm: { label: "Transconductance", unit: "S" },
       spntSwitch: { label: "Position (0 = open)" },
@@ -213,10 +215,12 @@ describe("schematic catalog contracts", () => {
     expect(noScalarTypes).toEqual([
       "gnd",
       "diode",
+      "impedance",
+      "admittance",
       "iprobe",
-      "diffProbe",
+      "diffIProbe",
+      "voltageProbe",
       "plus",
-      "multiply",
       "filter",
       "inverter",
       "digitalBuffer",
@@ -276,7 +280,7 @@ describe("schematic catalog contracts", () => {
       size: { width: 80, height: 80 },
       symbol: "plus"
     });
-    expect(analysisModel("plus")).toBe("annotation");
+    expect(analysisModel("plus")).toBe("sum");
     expect(plus.pins.map(({ id, role, x, y }) => ({ id, role, x, y }))).toEqual([
       { id: "left", role: "in", x: -40, y: 0 },
       { id: "top", role: "in", x: 0, y: -40 },
@@ -310,9 +314,16 @@ describe("schematic catalog contracts", () => {
     configuredPins.values["pinMode:top"] = "negative";
     configuredPins.values["pinSymbolVisible:bottom"] = "false";
     const configuredCell = makeComponentCell(configuredPins);
-    expect(configuredCell.attr("symbolPinMarks/d")).toBe(
-      polarityMark("minus", cx - 8 * a, (cy - circleRadius) / 2, 3 * a)
-    );
+    expect(configuredCell.attr("symbolPinMarks/d")).toBe(plusPinRoleSymbols(
+      plus.size.width,
+      plus.size.height,
+      new Map([
+        ["left", { mode: "output", symbolVisible: true, visible: true }],
+        ["top", { mode: "negative", symbolVisible: true, visible: true }],
+        ["right", { mode: "positive", symbolVisible: true, visible: true }],
+        ["bottom", { mode: "negative", symbolVisible: false, visible: true }]
+      ])
+    ));
 
     const netlist = extractNetlist(fixtureDocument({
 
@@ -322,7 +333,7 @@ describe("schematic catalog contracts", () => {
     expect(netlist.pins.map(({ pinId, pinRole }) => ({ pinId, pinRole }))).toEqual([
       { pinId: "left", pinRole: "out" },
       { pinId: "top", pinRole: "n" },
-      { pinId: "right", pinRole: "out" },
+      { pinId: "right", pinRole: "p" },
       { pinId: "bottom", pinRole: "n" }
     ]);
 
@@ -355,12 +366,12 @@ describe("schematic catalog contracts", () => {
       terminalClass: "fourTerminal",
       valuePrefix: "MUL",
       editablePinVisibility: true,
-      defaultValues: { "pinVisible:top": "false" },
+      defaultValues: { "pinVisible:top": "false", main: "1" },
       size: { width: 80, height: 80 },
       symbol: "multiply"
     });
     expect(multiply.editablePinMode).toBeUndefined();
-    expect(analysisModel("multiply")).toBe("annotation");
+    expect(analysisModel("multiply")).toBe("multiply");
     expect(multiply.pins).toEqual(plus.pins);
     expect(multiplySymbol(multiply.size.width, multiply.size.height)).toBe(
       operatorSymbol(multiply.size.width, multiply.size.height)
@@ -417,25 +428,64 @@ describe("schematic catalog contracts", () => {
     const expectedDacLeads = `M ${cx - 40} ${cy} L ${leftX} ${cy} M ${rightApexX} ${cy} L ${cx + 40} ${cy}`;
     const expectedDacPentagon = `M ${leftX} ${topY} L ${rightShoulderX} ${topY} L ${rightApexX} ${cy} L ${rightShoulderX} ${bottomY} L ${leftX} ${bottomY} Z`;
 
-    [adc, dac].forEach((def) => {
+    [
+      { def: adc, supplyX: 0 },
+      { def: dac, supplyX: 0 }
+    ].forEach(({ def, supplyX }) => {
       expect(def).toMatchObject({
         terminalClass: "twoTerminal",
         valueKey: CONVERTER_BITS_VALUE_KEY,
         valueLabel: "Bits",
         valuePlaceholder: DEFAULT_CONVERTER_BITS,
         valueUnit: "b",
-        defaultValues: { [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS },
+        defaultValues: {
+          [CONVERTER_BITS_VALUE_KEY]: DEFAULT_CONVERTER_BITS,
+          "pinVisible:vdd": "false",
+          "pinVisible:vss": "false"
+        },
         defaultLabelVisible: false,
         size: { width: 100, height: 80 }
       });
       expect(def.pins.map(({ id, role, x, y }) => ({ id, role, x, y }))).toEqual([
         { id: "in", role: "in", x: -40, y: 0 },
-        { id: "out", role: "out", x: 40, y: 0 }
+        { id: "out", role: "out", x: 40, y: 0 },
+        { id: "vdd", role: "p", x: supplyX, y: -40 },
+        { id: "vss", role: "n", x: supplyX, y: 40 }
       ]);
       expect(symbolStrokeWidth(def.symbol)).toBe(a);
       expect(symbolAccentStrokeWidth(def.symbol)).toBe(2 * a);
       expect(analysisModel(def.type, def.defaultVariantId)).toBe("annotation");
     });
+
+    for (const { instance, signalPin } of [
+      { instance: fixtureComponent("adc", "ADC1", 40, 40), signalPin: "out" },
+      { instance: fixtureComponent("dac", "DAC1", 40, 40), signalPin: "in" }
+    ]) {
+      expect(resolveComponentDef(instance).pins.map(pin => pin.id)).toEqual(["in", "out"]);
+      expect(componentPinVisible(instance, signalPin)).toBe(true);
+      expect(componentPinVisible(instance, "vdd")).toBe(false);
+      expect(componentPinVisible(instance, "vss")).toBe(false);
+      expect(makeComponentCell(instance).getPort("vdd")).toBeUndefined();
+      expect(setComponentPinVisibility(instance, "vdd", true).kind).toBe("changed");
+      expect(componentPinVisible(instance, "vdd")).toBe(true);
+      expect(componentPinVisible(instance, "vss")).toBe(false);
+      expect(resolveComponentDef(instance).pins.map(pin => pin.id)).toEqual(["in", "out", "vdd"]);
+      expect(makeComponentCell(instance).getPort("vdd")).toBeTruthy();
+    }
+
+    for (const { type, supplyX } of [
+      { type: "adc" as const, supplyX: 0 },
+      { type: "dac" as const, supplyX: 0 }
+    ]) {
+      const supplied = component(type, type.toUpperCase() + "SUP", 100, 120);
+      supplied.values["pinVisible:vdd"] = "true";
+      supplied.values["pinVisible:vss"] = "true";
+      const body = makeComponentCell(supplied).attr("symbolBody/d") as string;
+      const pinX = cx + supplyX;
+      const bodyX = pinX;
+      expect(body, type).toContain(`M ${pinX} ${cy - 40} L ${bodyX} ${topY}`);
+      expect(body, type).toContain(`M ${pinX} ${cy + 40} L ${bodyX} ${bottomY}`);
+    }
 
     expect(adcSymbol(adc.size.width, adc.size.height)).toBe(expectedAdcLeads);
     expect(adcQuantizerSymbol(adc.size.width, adc.size.height)).toBe(
@@ -460,13 +510,10 @@ describe("schematic catalog contracts", () => {
     expect(converterLabelText(adc.symbol)).toBe("ADC");
     expect(converterLabelText(dac.symbol)).toBe("DAC");
     expect(converterBitsLabel("3")).toBe("3b");
-    expect(converterBitsLabel("k1")).toBe("k1 b");
     expect(converterLabelText(adc.symbol, "3")).toBe("3b\nADC");
-    expect(converterLabelText(adc.symbol, "k1")).toBe("k1 b\nADC");
-    expect(converterLabelText(dac.symbol, "k1")).toBe("k1 b\nDAC");
     expect(converterLabelText("adc-quantizer")).toBe("");
     expect(converterLabelText("adc-quantizer", "3")).toBe("3b ADC");
-    expect(converterLabelFontSize(adc.symbol, "k1")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
+    expect(converterLabelFontSize(adc.symbol, "3")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(converterLabelFontSize("adc-quantizer", "3")).toBe(CONVERTER_QUANTIZER_LABEL_FONT_SIZE);
     expect(converterLabelPosition(adc.symbol, adc.size.width, adc.size.height)).toEqual({ x: cx + a, y: cy });
     expect(converterLabelPosition(dac.symbol, dac.size.width, dac.size.height)).toEqual({ x: cx - a, y: cy });
@@ -484,15 +531,18 @@ describe("schematic catalog contracts", () => {
     expect(dacCell.attr("label/text")).toBe("DAC");
     expect(dacCell.attr("label/opacity")).toBe(1);
     expect(dacCell.attr("refLabel/opacity")).toBe(0);
-    expect(quantizerCell.attr("symbolBody/d")).toBe(`${expectedAdcLeads} ${expectedQuantizerStaircase}`);
+    expect(quantizerCell.attr("symbolBody/d")).toBe(
+      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), DEFAULT_QUANTIZER_LEVELS, true)
+    );
     expect(quantizerCell.attr("symbolBody/strokeWidth")).toBe(a);
     expect(quantizerCell.attr("symbolAccent/strokeWidth")).toBe(2 * a);
-    expect(quantizerCell.attr("label/text")).toBe("");
-    expect(quantizerCell.attr("label/opacity")).toBe(0);
+    expect(quantizerCell.attr("label/text")).toBe("8b ADC");
+    expect(quantizerCell.attr("label/opacity")).toBe(1);
     expect(adcCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
     expect(dacCell.attr("label/fontSize")).toBe(CONVERTER_LABEL_FONT_SIZE);
 
-    const clockLead = converterClockLeadSymbol(adc.size.width, adc.size.height);
+    const adcClockLead = converterClockLeadSymbol(adc.size.width, adc.size.height, "rising", "adc");
+    const dacClockLead = converterClockLeadSymbol(adc.size.width, adc.size.height, "rising", "dac");
     const clockedAdc = component("adc", "ADCclk", 100, 120);
     clockedAdc.values[COMPONENT_CLOCK_VALUE_KEY] = "rising";
     const clockedDac = component("dac", "DACclk", 100, 120);
@@ -500,18 +550,34 @@ describe("schematic catalog contracts", () => {
     const clockedQuantizer = component("adc", "ADCQclk", 100, 120);
     clockedQuantizer.variantId = "quantizer";
     clockedQuantizer.values[COMPONENT_CLOCK_VALUE_KEY] = "rising";
-    [clockedAdc, clockedDac, clockedQuantizer].forEach((instance) => {
+    [
+      { instance: clockedAdc, clockX: 10, clockLead: adcClockLead },
+      { instance: clockedDac, clockX: -10, clockLead: dacClockLead },
+      { instance: clockedQuantizer, clockX: 10, clockLead: adcClockLead }
+    ].forEach(({ instance, clockX, clockLead }) => {
       const resolved = resolveComponentDef(instance);
       expect(resolved.terminalClass).toBe("threeTerminal");
       expect(resolved.pins.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
         { id: "in", x: -40, y: 0 },
         { id: "out", x: 40, y: 0 },
-        { id: "clk", x: 0, y: 40 }
+        { id: "clk", x: clockX, y: 40 }
       ]);
       expect(makeComponentCell(instance).attr("symbolBody/d")).toContain(clockLead);
     });
     expect(resolveComponentDef(clockedAdc).symbol).toBe("adc");
     expect(resolveComponentDef(clockedDac).symbol).toBe("dac");
+
+    const fallingAdc = component("adc", "ADCfall", 100, 120);
+    fallingAdc.values[COMPONENT_CLOCK_VALUE_KEY] = "falling";
+    const fallingDac = component("dac", "DACfall", 100, 120);
+    fallingDac.values[COMPONENT_CLOCK_VALUE_KEY] = "falling";
+    expect(CONVERTER_CLOCK_BUBBLE_RADIUS).toBe(4);
+    expect(converterClockBubbleSymbol(adc.size.width, adc.size.height, "falling", "adc"))
+      .toContain("A 4 4");
+    expect(converterClockBubbleSymbol(adc.size.width, adc.size.height, "falling", "dac"))
+      .toContain("A 4 4");
+    expect(makeComponentCell(fallingAdc).attr("symbolClockBubble/d")).toContain("A 4 4");
+    expect(makeComponentCell(fallingDac).attr("symbolClockBubble/d")).toContain("A 4 4");
 
     const valuedAdc = component("adc", "ADCV", 100, 120);
     const valuedDac = component("dac", "DACV", 100, 120);
@@ -522,16 +588,16 @@ describe("schematic catalog contracts", () => {
     expect(CONVERTER_VALUE_LABEL_FONT_SIZE).toBe(CONVERTER_LABEL_FONT_SIZE);
     expect(valuedAdcCell.attr("label/fontSize")).toBe(13);
     expect(valuedDacCell.attr("label/fontSize")).toBe(13);
-    expect(valuedAdcCell.attr("label/text")).toBe("k1 b\nADC");
+    expect(valuedAdcCell.attr("label/text")).toBe("8b\nADC");
     expect(valuedAdcCell.attr("label/fontSize")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(valuedAdcCell.attr("label/lineHeight")).toBe("1em");
     expect(valuedAdcCell.attr("label/textVerticalAnchor")).toBe("middle");
     expect(valuedAdcCell.attr("refLabel/opacity")).toBe(0);
-    expect(valuedDacCell.attr("label/text")).toBe("k1 b\nDAC");
+    expect(valuedDacCell.attr("label/text")).toBe("8b\nDAC");
     expect(valuedDacCell.attr("label/fontSize")).toBe(CONVERTER_VALUE_LABEL_FONT_SIZE);
     expect(valuedDacCell.attr("refLabel/opacity")).toBe(0);
     expect(renderComponentSvg(valuedAdc)).toMatch(
-      /<tspan x="[^"]+" dy="-0\.2em">k1 b<\/tspan><tspan x="[^"]+" dy="1em">ADC<\/tspan>/
+      /<tspan x="[^"]+" dy="-0\.2em">8b<\/tspan><tspan x="[^"]+" dy="1em">ADC<\/tspan>/
     );
 
     expect(quantizerLevelCount("1")).toBe(2);
@@ -544,7 +610,7 @@ describe("schematic catalog contracts", () => {
 
     quantizer.values[CONVERTER_BITS_VALUE_KEY] = "3";
     expect(makeComponentCell(quantizer).attr("symbolBody/d")).toBe(
-      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), 8)
+      adcQuantizerSymbol(adc.size.width, adc.size.height, a, new Set(["in", "out"]), 8, true)
     );
     quantizer.values.valueVisible = "true";
     const valuedQuantizerCell = makeComponentCell(quantizer);
@@ -561,7 +627,8 @@ describe("schematic catalog contracts", () => {
         adc.size.height,
         a,
         new Set(["in", "out"]),
-        DEFAULT_QUANTIZER_LEVELS
+        DEFAULT_QUANTIZER_LEVELS,
+        true
       )
     );
 
@@ -633,7 +700,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Aop",
         size: { width: 116, height: 92 },
         symbol: "opAmp",
-        pinIds: ["inp", "inn", "out"]
+        pinIds: ["inp", "inn", "out", "vdd", "vss"]
       },
       {
         type: "ota",
@@ -642,7 +709,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Gm",
         size: { width: 116, height: 92 },
         symbol: "ota",
-        pinIds: ["inp", "inn", "out"]
+        pinIds: ["inp", "inn", "out", "vdd", "vss"]
       },
       {
         type: "diffAmp",
@@ -651,7 +718,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Ad",
         size: { width: 240, height: 176 },
         symbol: "differentialAmp",
-        pinIds: ["inp", "inn", "outp", "outn"]
+        pinIds: ["inp", "inn", "outp", "outn", "vdd", "vss"]
       },
       {
         type: "diffOta",
@@ -660,7 +727,7 @@ describe("schematic catalog contracts", () => {
         valuePrefix: "Gm",
         size: { width: 240, height: 176 },
         symbol: "differentialOta",
-        pinIds: ["inp", "inn", "outp", "outn"]
+        pinIds: ["inp", "inn", "outp", "outn", "vdd", "vss"]
       }
     ];
 
@@ -676,10 +743,10 @@ describe("schematic catalog contracts", () => {
     });
 
     expect(getComponentDef("ota").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual(
-      getComponentDef("opAmp").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))
+      getComponentDef("opAmp").pins.map(({ id, x, y }) => ({ id, x: id === "out" ? 30 : x, y }))
     );
     expect(getComponentDef("diffOta").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))).toEqual(
-      getComponentDef("diffAmp").pins.map((pin) => ({ id: pin.id, x: pin.x, y: pin.y }))
+      getComponentDef("diffAmp").pins.map(({ id, x, y }) => ({ id, x: x > 0 ? 10 : x, y }))
     );
   });
 
@@ -728,6 +795,16 @@ describe("schematic catalog contracts", () => {
       terminalClass: "fourTerminal"
     });
     expect(resolveComponentDef(clocked).pins.map((pin) => pin.id)).toEqual(["inp", "inn", "out", "clk"]);
+
+    for (const [type, expected] of [
+      ["comparator", "M 38 -4 L 38 16 M 38 96 L 38 76"],
+      ["diffComparator", "M 80 38 L 80 58 M 80 138 L 80 118"]
+    ] as const) {
+      const supplied = component(type, type === "comparator" ? "CMPS1" : "DCMPS1", 0, 0);
+      supplied.values["pinVisible:vdd"] = "true";
+      supplied.values["pinVisible:vss"] = "true";
+      expect(makeComponentCell(supplied).attr("symbolPinMarks/d"), type).toBe(expected);
+    }
   });
 
   it("declares a 2-by-2-grid square slicer with optional clocking", () => {

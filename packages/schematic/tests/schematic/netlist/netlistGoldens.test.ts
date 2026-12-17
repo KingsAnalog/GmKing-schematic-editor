@@ -95,16 +95,24 @@ function assertFixtureGrammar(text: string, format: "spice" | "spectre") {
   if (format === "spice") {
     expect(lines.shift()).toMatch(/^\* [\x20-\x7e]+$/);
     expect(lines.shift()).toMatch(new RegExp(`^\\.subckt schematic(?: ${node})+$`));
+    const end = lines.indexOf(".ends schematic");
+    expect(end).toBeGreaterThan(0);
+    const definitions = lines.splice(end + 1).filter(line => line.length > 0);
     expect(lines.pop()).toBe(".ends schematic");
-    const device = new RegExp(`^  (?:[RC][A-Za-z0-9_]+ ${node} ${node} ${number}|[VI][A-Za-z0-9_]+ ${node} ${node} DC ${number}|X[A-Za-z0-9_]+(?: ${node}){4} ${identifier}(?: ${assignment})+)$`);
+    const device = new RegExp(`^  (?:[RC][A-Za-z0-9_]+ ${node} ${node} ${number}|[VI][A-Za-z0-9_]+ ${node} ${node} DC ${number}|[MX][A-Za-z0-9_]+(?: ${node}){4} ${identifier}(?: ${assignment})+)$`);
     lines.forEach(line => expect(line).toMatch(device));
+    definitions.forEach(line => expect(line).toMatch(/^\.model /));
   } else {
     expect(lines.shift()).toMatch(/^\/\/ [\x20-\x7e]+$/);
     expect(lines.shift()).toBe("simulator lang=spectre");
     expect(lines.shift()).toMatch(new RegExp(`^subckt schematic \\(${node}(?: ${node})*\\)$`));
+    const end = lines.indexOf("ends schematic");
+    expect(end).toBeGreaterThan(0);
+    const definitions = lines.splice(end + 1).filter(line => line.length > 0);
     expect(lines.pop()).toBe("ends schematic");
     const device = new RegExp(`^  ${identifier} \\(${node}(?: ${node})+\\) ${identifier}(?: ${assignment})+$`);
     lines.forEach(line => expect(line).toMatch(device));
+    definitions.forEach(line => expect(line).toMatch(/^model /));
   }
 }
 

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmptySchematicDocument } from "../../../src/schematic/document/documentModel";
+import { parseSchematicDocumentFile } from "../../../src/schematic/schematicDocumentCodec";
+import { decodeSchematicProject, singleSheetProject } from "../../../src/schematic/schematicProject";
 import type {
   SchematicDocumentHostBridge,
   SchematicDocumentTabsPort,
@@ -16,6 +18,34 @@ interface EditorState {
 }
 
 describe("SchematicWebDocumentHost", () => {
+  it("copies the full active tab as importable JSON, including any child sheets", async () => {
+    const fixture = createFixture();
+    await fixture.host.init();
+    const document = createEmptySchematicDocument();
+    document.notes.push({ id: "note", x: 10, y: 20, width: 100, height: 40, anchor: "upperLeft", text: "Active tab" });
+    fixture.bridge.currentDocument.mockReturnValue(document);
+    await fixture.tabsOptions.onCopyToClipboard?.();
+    expect(parseSchematicDocumentFile(fixture.writeText.mock.calls[0][0]).notes[0].text).toBe("Active tab");
+
+    const project = singleSheetProject("project", "Old title", document);
+    project.sheets.push({ ...project.sheets[0], id: "child", name: "Child" });
+    fixture.bridge.captureActiveSession.mockImplementation(session => { session.state = { document, project }; });
+    await fixture.tabsOptions.onCopyToClipboard?.();
+    const copy = decodeSchematicProject(JSON.parse(fixture.writeText.mock.calls[1][0]));
+    expect(copy.name).toBe("Schematic 1");
+    expect(copy.sheets.map(sheet => sheet.name)).toEqual([project.sheets[0].name, "Child"]);
+    expect(fixture.bridge.setStatus).toHaveBeenLastCalledWith("Copied this tab's schematic JSON to clipboard.");
+    expect(fixture.bridge.finishActiveEdits).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports clipboard write failure on the active tab", async () => {
+    const fixture = createFixture();
+    await fixture.host.init();
+    fixture.writeText.mockRejectedValueOnce(new Error("Permission denied"));
+    await fixture.tabsOptions.onCopyToClipboard?.();
+    expect(fixture.bridge.setStatus).toHaveBeenLastCalledWith("Could not copy schematic JSON to clipboard: Permission denied");
+  });
+
   it("keeps a failed inactive draft open and its warning visible until retry succeeds", async () => {
     const fixture = createFixture({ activeDocumentId: "a", documents: [{ id: "a", title: "A" }, { id: "b", title: "B" }] });
     await fixture.host.init();
@@ -259,6 +289,7 @@ function createFixture(
     clearStorageError: vi.fn()
   };
   let tabsOptions!: SchematicDocumentTabsOptions;
+  const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
   let stateNumber = 0;
   const bridge: SchematicDocumentHostBridge<EditorState> = {
     createEditorState: vi.fn(() => ({ token: `state-${++stateNumber}` })),
@@ -284,7 +315,7 @@ function createFixture(
       download: vi.fn(),
       downloadImage: vi.fn(async () => {})
     },
-    clipboard: { readDocument: vi.fn(() => clipboardResult) },
+    clipboard: { readDocument: vi.fn(() => clipboardResult), writeText },
     createId: vi.fn(() => `doc-${stateNumber + 1}`),
     setTimeout: vi.fn(() => 1),
     clearTimeout: vi.fn(),
@@ -297,6 +328,7 @@ function createFixture(
 
   return {
     host,
+    writeText,
     workspace: workspace as SchematicWorkspacePort & {
       persistDocument: ReturnType<typeof vi.fn>;
       persistManifest: ReturnType<typeof vi.fn>;
@@ -311,6 +343,7 @@ function createFixture(
       return tabsOptions;
     },
     bridge: bridge as SchematicDocumentHostBridge<EditorState> & {
+      currentDocument: ReturnType<typeof vi.fn>;
       createEditorState: ReturnType<typeof vi.fn>;
       captureActiveSession: ReturnType<typeof vi.fn>;
       restoreInitialSession: ReturnType<typeof vi.fn>;
